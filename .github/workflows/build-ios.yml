@@ -10,14 +10,16 @@ on:
 jobs:
   build-ios:
     runs-on: macos-15
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - name: Select Xcode and iOS SDK
         run: |
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
+          echo "SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)"
           xcrun --sdk iphoneos --show-sdk-path
 
       - name: Install CMake and Ninja
@@ -25,16 +27,33 @@ jobs:
           brew install cmake ninja
 
       - name: Build OpenSSL for iOS ARM64
+        shell: bash
         run: |
+          export CROSS_TOP="$(xcode-select -p)/Platforms/iPhoneOS.platform/Developer"
+          export CROSS_SDK="iPhoneOS.sdk"
+          export CC="$(xcrun --sdk iphoneos --find clang)"
+
+          echo "CROSS_TOP=$CROSS_TOP"
+          echo "CROSS_SDK=$CROSS_SDK"
+          echo "CC=$CC"
+
+          test -d "$CROSS_TOP/SDKs/$CROSS_SDK"
+
           git clone --depth 1 --branch openssl-3.5.4 \
             https://github.com/openssl/openssl.git openssl-src
+
           cd openssl-src
-          mkdir -p ../openssl-ios
+
           ./Configure ios64-cross \
             no-shared no-tests no-apps \
             --prefix="$GITHUB_WORKSPACE/openssl-ios"
+
+          grep -E '^(CROSS_TOP|CROSS_SDK|CC)=' Makefile || true
+
           make -j2
           make install_sw
+
+          file "$GITHUB_WORKSPACE/openssl-ios/lib/libcrypto.a"
 
       - name: Configure Chiaki-ng Core
         run: |
@@ -63,6 +82,7 @@ jobs:
           mkdir -p artifacts/include artifacts/lib
           cp -R vendor/chiaki-ng-core/include/libchiaking artifacts/include/
           find build-ios -name '*.a' -exec cp {} artifacts/lib/ \;
+          cp openssl-ios/lib/libcrypto.a artifacts/lib/
           tar -czf chiaki-ng-ios-arm64.tar.gz artifacts
 
       - name: Upload iOS library
