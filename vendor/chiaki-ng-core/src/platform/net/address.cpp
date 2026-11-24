@@ -121,8 +121,10 @@ class IpAddressText {
 
   static auto format_ipv4(const IpAddress& address) -> std::string {
     const auto octets = address.ipv4_bytes();
-    return std::format("{}.{}.{}.{}", octets[0], octets[1], octets[2],
-                       octets[3]);
+    return std::to_string(octets[0]) + "." +
+           std::to_string(octets[1]) + "." +
+           std::to_string(octets[2]) + "." +
+           std::to_string(octets[3]);
   }
 
   static auto groups_of(const IpAddress& address) -> Groups {

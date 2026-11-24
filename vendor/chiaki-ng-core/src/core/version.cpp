@@ -1,5 +1,4 @@
 #include "libchiaking/version.hpp"
-
 #include "version_config.hpp"
 
 #include <string>
@@ -16,10 +15,17 @@ auto Version::text() const -> std::string {
   auto formatted = std::to_string(major_) + "." +
                    std::to_string(minor_) + "." +
                    std::to_string(patch_);
-  if (!prerelease_.empty()) formatted += "-";
+
+  if (!prerelease_.empty()) {
+    formatted += "-";
     formatted.append(prerelease_);
-  if (!commit_.empty()) formatted += "+";
+  }
+
+  if (!commit_.empty()) {
+    formatted += "+";
     formatted.append(commit_);
+  }
+
   return formatted;
 }
 
