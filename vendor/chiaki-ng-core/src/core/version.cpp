@@ -16,8 +16,10 @@ auto Version::text() const -> std::string {
   auto formatted = std::to_string(major_) + "." +
                    std::to_string(minor_) + "." +
                    std::to_string(patch_);
-  if (!prerelease_.empty()) formatted += "-" + prerelease_;
-  if (!commit_.empty()) formatted += "+" + commit_;
+  if (!prerelease_.empty()) formatted += "-";
+    formatted.append(prerelease_);
+  if (!commit_.empty()) formatted += "+";
+    formatted.append(commit_);
   return formatted;
 }
 
