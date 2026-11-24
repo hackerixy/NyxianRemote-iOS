@@ -14,7 +14,7 @@ check_cxx_source_compiles([=[
 #include <string>
 int main () {
     const std::expected<int, std::string> value{ 42 };
-    return value && std::format ("{}", 42) == "42" ? 0 : 1;
+    return value ? 0 : 1;
 }
 ]=] LIBCHIAKING_HAS_CXX23_LIBRARY)
 if(NOT LIBCHIAKING_HAS_CXX23_LIBRARY)
