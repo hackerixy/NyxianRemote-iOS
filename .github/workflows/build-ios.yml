@@ -64,6 +64,7 @@ jobs:
           export CC="$(xcrun --sdk iphoneos --find clang)"
           export CXX="$(xcrun --sdk iphoneos --find clang++)"
 
+          set -o pipefail
           cmake -S vendor/chiaki-ng-core -B build-ios -G Ninja \
             -DCMAKE_C_COMPILER="$CC" \
             -DCMAKE_CXX_COMPILER="$CXX" \
@@ -81,7 +82,7 @@ jobs:
             -DLIBCHIAKING_CRYPTO_OPENSSL=ON \
             -DLIBCHIAKING_CRYPTO_BORINGSSL=OFF \
             -DOPENSSL_ROOT_DIR="$GITHUB_WORKSPACE/openssl-ios" \
-            -DOPENSSL_USE_STATIC_LIBS=TRUE
+            -DOPENSSL_USE_STATIC_LIBS=TRUE 2>&1 | tee /tmp/chiaki-cmake-configure.log
 
       - name: Upload CMake diagnostics
         if: always()
@@ -94,9 +95,14 @@ jobs:
             build-ios/CMakeFiles/CMakeOutput.log
           if-no-files-found: warn
 
-      - name: Stop if configuration failed
+      - name: Print configure failure
         if: steps.configure.outcome == 'failure'
-        run: exit 1
+        run: |
+          echo "===== CMake configure output ====="
+          cat /tmp/chiaki-cmake-configure.log || true
+          echo "===== CMake error log ====="
+          cat build-ios/CMakeFiles/CMakeError.log || true
+          exit 1
 
       - name: Build core and crypto
         run: |
