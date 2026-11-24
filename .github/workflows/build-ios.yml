@@ -51,7 +51,7 @@ jobs:
       - name: Verify OpenSSL artifacts
         run: |
           echo "===== OpenSSL files ====="
-          find "$GITHUB_WORKSPACE/openssl-ios" -type f \\( -name 'libcrypto*' -o -name 'libssl*' -o -name 'opensslv.h' \\) -print
+          find "$GITHUB_WORKSPACE/openssl-ios" -type f | grep -E 'libcrypto|libssl|opensslv.h' || true
           echo "===== OpenSSL library details ====="
           ls -lah "$GITHUB_WORKSPACE/openssl-ios/lib/" || true
           echo "===== OpenSSL architecture ====="
