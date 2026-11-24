@@ -41,6 +41,20 @@ jobs:
           make -j2
           make install_sw
 
+      - name: Diagnose C++23 standard library
+        run: |
+          cat > /tmp/cxx23-test.cpp <<'CPP'
+          #include <expected>
+          #include <format>
+          #include <string>
+          int main() {
+              const std::expected<int, std::string> value{42};
+              return value && std::format("{}", *value) == "42" ? 0 : 1;
+          }
+          CPP
+
+          xcrun --sdk iphoneos clang++             -std=c++23             -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)"             -c /tmp/cxx23-test.cpp             -o /tmp/cxx23-test.o
+
       - name: Configure Chiaki-ng Core
         id: configure
         continue-on-error: true
