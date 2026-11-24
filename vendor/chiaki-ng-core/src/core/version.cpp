@@ -2,7 +2,7 @@
 
 #include "version_config.hpp"
 
-#include <format>
+#include <string>
 
 namespace libchiaking {
 
@@ -13,9 +13,11 @@ auto Version::current() noexcept -> Version {
 }
 
 auto Version::text() const -> std::string {
-  auto formatted = std::format("{}.{}.{}", major_, minor_, patch_);
-  if (!prerelease_.empty()) formatted += std::format("-{}", prerelease_);
-  if (!commit_.empty()) formatted += std::format("+{}", commit_);
+  auto formatted = std::to_string(major_) + "." +
+                   std::to_string(minor_) + "." +
+                   std::to_string(patch_);
+  if (!prerelease_.empty()) formatted += "-" + prerelease_;
+  if (!commit_.empty()) formatted += "+" + commit_;
   return formatted;
 }
 
