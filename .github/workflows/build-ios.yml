@@ -41,6 +41,13 @@ jobs:
           make -j2
           make install_sw
 
+          echo "===== OpenSSL installation ====="
+          find "$GITHUB_WORKSPACE/openssl-ios" -maxdepth 4 -type f | sort | head -100
+          echo "===== OpenSSL libraries ====="
+          ls -lah "$GITHUB_WORKSPACE/openssl-ios/lib" || true
+          echo "===== OpenSSL headers ====="
+          ls -lah "$GITHUB_WORKSPACE/openssl-ios/include/openssl" | head -30 || true
+
       - name: Diagnose C++23 standard library
         run: |
           cat > /tmp/cxx23-test.cpp <<'CPP'
