@@ -100,6 +100,9 @@ jobs:
             -DLIBCHIAKING_CRYPTO_OPENSSL=ON \
             -DLIBCHIAKING_CRYPTO_BORINGSSL=OFF \
             -DOPENSSL_ROOT_DIR="$GITHUB_WORKSPACE/openssl-ios" \
+            -DOPENSSL_INCLUDE_DIR="$GITHUB_WORKSPACE/openssl-ios/include" \
+            -DOPENSSL_CRYPTO_LIBRARY="$GITHUB_WORKSPACE/openssl-ios/lib/libcrypto.a" \
+            -DOPENSSL_SSL_LIBRARY="$GITHUB_WORKSPACE/openssl-ios/lib/libssl.a" \
             -DOPENSSL_USE_STATIC_LIBS=TRUE 2>&1 | tee /tmp/chiaki-cmake-configure.log
 
       - name: Upload CMake diagnostics
