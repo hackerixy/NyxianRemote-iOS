@@ -1,0 +1,72 @@
+name: Build Chiaki-ng Core for iOS
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'vendor/chiaki-ng-core/**'
+      - '.github/workflows/build-ios.yml'
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Install CMake and Ninja
+        run: |
+          brew install cmake ninja
+
+      - name: Build OpenSSL for iOS ARM64
+        run: |
+          git clone --depth 1 --branch openssl-3.5.4 \
+            https://github.com/openssl/openssl.git openssl-src
+          cd openssl-src
+          mkdir -p ../openssl-ios
+          ./Configure ios64-cross \
+            no-shared no-tests no-apps \
+            --prefix="$GITHUB_WORKSPACE/openssl-ios"
+          make -j2
+          make install_sw
+
+      - name: Configure Chiaki-ng Core
+        run: |
+          cmake -S vendor/chiaki-ng-core -B build-ios -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+            -DLIBCHIAKING_BUILD_TESTS=OFF \
+            -DLIBCHIAKING_KAKUSAN=OFF \
+            -DLIBCHIAKING_CURL=OFF \
+            -DLIBCHIAKING_CRYPTO_OPENSSL=ON \
+            -DLIBCHIAKING_CRYPTO_BORINGSSL=OFF \
+            -DOPENSSL_ROOT_DIR="$GITHUB_WORKSPACE/openssl-ios" \
+            -DOPENSSL_USE_STATIC_LIBS=TRUE
+
+      - name: Build core and crypto
+        run: |
+          cmake --build build-ios --parallel 2 \
+            --target libchiaking libchiaking_crypto_openssl
+
+      - name: Package build artifacts
+        run: |
+          mkdir -p artifacts/include artifacts/lib
+          cp -R vendor/chiaki-ng-core/include/libchiaking artifacts/include/
+          find build-ios -name '*.a' -exec cp {} artifacts/lib/ \;
+          tar -czf chiaki-ng-ios-arm64.tar.gz artifacts
+
+      - name: Upload iOS library
+        uses: actions/upload-artifact@v4
+        with:
+          name: chiaki-ng-ios-arm64
+          path: chiaki-ng-ios-arm64.tar.gz

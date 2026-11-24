@@ -1,0 +1,4 @@
+Repository: https://github.com/chiaki-ng/chiaki-ng-core
+Commit: 083f6e36deda83396e443ed48387844d660bcaee
+Kakusan: OFF
+Purpose: NyxianRemote native iOS integration
