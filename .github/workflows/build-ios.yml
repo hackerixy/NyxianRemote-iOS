@@ -131,7 +131,7 @@ jobs:
       - name: Build core and crypto
         run: |
           cmake --build build-ios --parallel 2 \
-            --target libchiaking libchiaking_crypto_openssl
+            --target libchiaking libchiaking_crypto_openssl libchiaking_chiaki_ng
 
       - name: Package build artifacts
         run: |
