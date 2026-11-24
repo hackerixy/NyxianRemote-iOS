@@ -1,3 +1,6 @@
+#include <cstdlib>
+#include <cmath>
+#include <cerrno>
 #include "src/core/psn/rest/kamaji/kamaji_client.hpp"
 
 #include "src/core/net/transport/http/status.hpp"
@@ -132,10 +135,11 @@ auto KamajiClient::preview_of(const net::http::Response& response)
     const auto price = scalar_text(*cart.total_price_value);
     if (!price)
       return unexpected(StoreError{StoreError::Reason::malformed, status});
-    const auto* end = price->data() + price->size();
-    const auto [parsed_end, error] =
-        std::from_chars(price->data(), end, amount);
-    if (error != std::errc{} || parsed_end != end)
+    char* parsed_end = nullptr;
+    errno = 0;
+    amount = std::strtod(price->c_str(), &parsed_end);
+    if (errno == ERANGE || parsed_end != price->c_str() + price->size() ||
+        parsed_end == price->c_str() || !std::isfinite(amount))
       return unexpected(StoreError{StoreError::Reason::malformed, status});
   }
   CheckoutPreview preview;

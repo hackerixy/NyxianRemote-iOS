@@ -1,3 +1,4 @@
+#include <cerrno>
 /// @file
 /// @brief Declares how the library reads PS's JSON replies and writes its
 /// request bodies: the glaze options for each, and value types that cope
@@ -111,10 +112,27 @@ class LenientNumber {
   static auto from_text(std::string_view text) noexcept
       -> std::optional<LenientNumber> {
     Number parsed{};
-    const auto* last = text.data() + text.size();
-    const auto [stop, failed] = std::from_chars(text.data(), last, parsed);
-    if (text.empty() || failed != std::errc{} || stop != last)
+    if (text.empty())
       return std::nullopt;
+
+    if constexpr (std::is_floating_point_v<Number>) {
+      std::string input{text};
+      char* stop = nullptr;
+      errno = 0;
+      const double value = std::strtod(input.c_str(), &stop);
+      if (errno == ERANGE || stop != input.c_str() + input.size() ||
+          stop == input.c_str() || !std::isfinite(value))
+        return std::nullopt;
+      parsed = static_cast<Number>(value);
+      if (!std::isfinite(parsed))
+        return std::nullopt;
+    } else {
+      const auto* last = text.data() + text.size();
+      const auto [stop, failed] = std::from_chars(text.data(), last, parsed);
+      if (failed != std::errc{} || stop != last)
+        return std::nullopt;
+    }
+
     return LenientNumber{parsed};
   }
 
