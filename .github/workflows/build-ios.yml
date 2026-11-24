@@ -89,6 +89,7 @@ jobs:
         with:
           name: ios-cmake-diagnostics
           path: |
+            build-ios/CMakeFiles/CMakeConfigureLog.yaml
             build-ios/CMakeFiles/CMakeError.log
             build-ios/CMakeFiles/CMakeOutput.log
           if-no-files-found: warn
