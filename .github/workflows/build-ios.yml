@@ -48,6 +48,17 @@ jobs:
           echo "===== OpenSSL headers ====="
           ls -lah "$GITHUB_WORKSPACE/openssl-ios/include/openssl" | head -30 || true
 
+      - name: Verify OpenSSL artifacts
+        run: |
+          echo "===== OpenSSL files ====="
+          find "$GITHUB_WORKSPACE/openssl-ios" -type f \\( -name 'libcrypto*' -o -name 'libssl*' -o -name 'opensslv.h' \\) -print
+          echo "===== OpenSSL library details ====="
+          ls -lah "$GITHUB_WORKSPACE/openssl-ios/lib/" || true
+          echo "===== OpenSSL architecture ====="
+          file "$GITHUB_WORKSPACE/openssl-ios/lib/libcrypto.a" || true
+          echo "===== OpenSSL headers ====="
+          test -f "$GITHUB_WORKSPACE/openssl-ios/include/openssl/opensslv.h" && echo "Header exists" || echo "Header missing"
+
       - name: Diagnose C++23 standard library
         run: |
           cat > /tmp/cxx23-test.cpp <<'CPP'
