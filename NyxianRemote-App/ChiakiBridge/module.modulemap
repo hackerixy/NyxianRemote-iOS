@@ -1,0 +1,4 @@
+module ChiakiBridge {
+    header "ChiakiBridge.h"
+    export *
+}
