@@ -3,8 +3,8 @@
 /// when signing in.
 #pragma once
 
-#include "libchiaking/detail/secret_string.hpp"
-#include "libchiaking/detail/wire_sizes.hpp"
+#include "../secret_string.hpp"
+#include "../wire_sizes.hpp"
 
 #include <cstddef>
 #include <optional>

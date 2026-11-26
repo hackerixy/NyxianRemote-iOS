@@ -19,7 +19,7 @@
 #include "../../detail/expected.hpp"
 #include "../../detail/secret_string.hpp"
 #include "values.hpp"
-#include <libchiaking/platform/runtime/threading.hpp>
+#include "../runtime/threading.hpp"
 
 namespace libchiaking::platform {
 
