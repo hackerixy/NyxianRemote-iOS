@@ -2,7 +2,7 @@
 
 #include "ChiakiRecordStore.hpp"
 
-#include <libchiaking/detail/play/datacenter.hpp>
+#include "../include/libchiaking/detail/play/datacenter.hpp"
 
 #include <mutex>
 #include <optional>
