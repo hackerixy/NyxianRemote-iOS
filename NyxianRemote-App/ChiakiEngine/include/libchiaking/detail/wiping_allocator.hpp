@@ -3,7 +3,7 @@
 /// before releasing it.
 #pragma once
 
-#include <libchiaking/detail/secure_zero.hpp>
+#include "secure_zero.hpp"
 
 #include <cstddef>
 #include <memory>

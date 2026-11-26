@@ -1,4 +1,5 @@
 #include "ChiakiDatacenterStore.hpp"
+#include <algorithm>
 
 #include <array>
 #include <cstddef>

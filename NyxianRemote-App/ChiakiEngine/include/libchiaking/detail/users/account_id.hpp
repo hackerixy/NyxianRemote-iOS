@@ -2,7 +2,7 @@
 /// @brief Declares AccountId, the number that identifies a PSN account.
 #pragma once
 
-#include "libchiaking/detail/wire_sizes.hpp"
+#include "../wire_sizes.hpp"
 
 #include <array>
 #include <charconv>
