@@ -3,7 +3,7 @@
 /// from them.
 #pragma once
 
-#include <libchiaking/detail/users/credential.hpp>
+#include "credential.hpp"
 
 #include <cstddef>
 #include <string_view>
