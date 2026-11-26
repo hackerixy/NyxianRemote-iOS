@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-#include <libchiaking/detail/expected.hpp>
+#include "../../detail/expected.hpp"
 #include <libchiaking/detail/secret_string.hpp>
 #include <libchiaking/platform/http/values.hpp>
 #include <libchiaking/platform/runtime/threading.hpp>

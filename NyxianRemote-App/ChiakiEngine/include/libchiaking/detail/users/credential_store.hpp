@@ -3,7 +3,7 @@
 /// and the rows it holds.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
+#include "../expected.hpp"
 #include "libchiaking/detail/users/account_context.hpp"
 #include "libchiaking/detail/users/account_id.hpp"
 #include "libchiaking/detail/users/credentials.hpp"

@@ -45,6 +45,7 @@
 	<string>1.0</string>
 	<key>NXClangFlags</key>
 	<array>
+		<string>-std=c++23</string>
 		<string>-target</string>
 		<string>arm64-apple-ios$(NXDeploymentTarget)</string>
 		<string>-isysroot</string>

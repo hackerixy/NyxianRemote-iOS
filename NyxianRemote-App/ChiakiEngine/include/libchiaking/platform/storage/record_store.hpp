@@ -4,7 +4,7 @@
 /// report.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
+#include "../../detail/expected.hpp"
 
 #include <chrono>
 #include <compare>
