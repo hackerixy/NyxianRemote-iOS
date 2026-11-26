@@ -1,6 +1,6 @@
 #pragma once
 
-#include <libchiaking/platform/storage/record_store.hpp>
+#include "../include/libchiaking/platform/storage/record_store.hpp"
 
 #include <filesystem>
 #include <mutex>

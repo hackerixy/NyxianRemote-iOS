@@ -2,7 +2,7 @@
 
 #import <Foundation/Foundation.h>
 
-#include <libchiaking/platform/http/provider.hpp>
+#include "../include/libchiaking/platform/http/provider.hpp"
 
 namespace nyxian {
 
