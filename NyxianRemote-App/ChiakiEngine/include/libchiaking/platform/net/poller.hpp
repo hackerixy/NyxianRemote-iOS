@@ -3,10 +3,10 @@
 /// result types, Poller and PollerProvider.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/net/error.hpp>
-#include <libchiaking/platform/net/socket.hpp>
-#include <libchiaking/platform/runtime/threading.hpp>
+#include "../../detail/expected.hpp"
+#include "error.hpp"
+#include "socket.hpp"
+#include "../runtime/threading.hpp"
 
 #include <chrono>
 #include <cstdint>

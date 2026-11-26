@@ -2,8 +2,8 @@
 /// @brief Declares AccountConsole, a console as PSN lists it on an account.
 #pragma once
 
-#include "libchiaking/detail/consoles/device_uid.hpp"
-#include "libchiaking/detail/consoles/firmware.hpp"
+#include "device_uid.hpp"
+#include "firmware.hpp"
 
 #include <cstddef>
 #include <optional>

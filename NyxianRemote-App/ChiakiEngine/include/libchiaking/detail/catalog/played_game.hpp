@@ -3,9 +3,9 @@
 /// played, as PSN's play history reports it.
 #pragma once
 
-#include "libchiaking/detail/catalog/platform.hpp"
-#include "libchiaking/detail/catalog/wall_time.hpp"
-#include "libchiaking/detail/users/np_title_id.hpp"
+#include "platform.hpp"
+#include "wall_time.hpp"
+#include "../users/np_title_id.hpp"
 
 #include <chrono>
 #include <cstdint>

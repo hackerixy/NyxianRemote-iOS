@@ -3,16 +3,16 @@
 /// reasons.
 #pragma once
 
-#include "libchiaking/detail/catalog/explanation.hpp"
-#include "libchiaking/detail/catalog/library.hpp"
-#include "libchiaking/detail/catalog/my_game.hpp"
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/catalog/stream_refusal.hpp"
-#include "libchiaking/detail/catalog/streamable_list.hpp"
-#include "libchiaking/detail/catalog/wall_time.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
-#include "libchiaking/detail/users/membership.hpp"
+#include "explanation.hpp"
+#include "library.hpp"
+#include "my_game.hpp"
+#include "product_id.hpp"
+#include "stream_refusal.hpp"
+#include "streamable_list.hpp"
+#include "wall_time.hpp"
+#include "../expected.hpp"
+#include "../users/account_id.hpp"
+#include "../users/membership.hpp"
 
 #include <chrono>
 #include <cstddef>

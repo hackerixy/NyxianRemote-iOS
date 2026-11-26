@@ -3,9 +3,9 @@
 /// request for a login PIN.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/play/access_code.hpp"
-#include "libchiaking/detail/play/input_refusal.hpp"
+#include "../expected.hpp"
+#include "access_code.hpp"
+#include "input_refusal.hpp"
 
 #include <chrono>
 #include <cstdint>

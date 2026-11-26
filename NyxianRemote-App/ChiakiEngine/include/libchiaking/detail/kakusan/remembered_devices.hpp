@@ -3,10 +3,10 @@
 /// user has verified and named.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/kakusan/device_store.hpp"
-#include "libchiaking/detail/kakusan/values.hpp"
-#include "libchiaking/platform/runtime/threading.hpp"
+#include "../expected.hpp"
+#include "device_store.hpp"
+#include "values.hpp"
+#include "../../platform/runtime/threading.hpp"
 
 #include <chrono>
 #include <cstddef>

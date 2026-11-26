@@ -3,10 +3,10 @@
 /// sockets, pollers, DNS and interface enumeration.
 #pragma once
 
-#include <libchiaking/platform/net/dns.hpp>
-#include <libchiaking/platform/net/interfaces.hpp>
-#include <libchiaking/platform/net/poller.hpp>
-#include <libchiaking/platform/net/socket.hpp>
+#include "dns.hpp"
+#include "interfaces.hpp"
+#include "poller.hpp"
+#include "socket.hpp"
 
 namespace libchiaking::platform {
 

@@ -3,8 +3,8 @@
 /// a console accepts.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/media/audio_error.hpp"
+#include "../expected.hpp"
+#include "audio_error.hpp"
 
 #include <array>
 #include <cstddef>

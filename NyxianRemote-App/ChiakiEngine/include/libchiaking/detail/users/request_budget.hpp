@@ -3,7 +3,7 @@
 /// held to, shared by every service that asks PSN on the account's behalf.
 #pragma once
 
-#include "libchiaking/detail/users/account_id.hpp"
+#include "account_id.hpp"
 
 #include <chrono>
 #include <cstdint>

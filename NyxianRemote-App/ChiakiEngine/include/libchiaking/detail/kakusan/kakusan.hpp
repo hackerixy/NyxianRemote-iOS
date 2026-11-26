@@ -3,15 +3,15 @@
 /// joining shared sessions.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/kakusan/device_identity.hpp"
-#include "libchiaking/detail/kakusan/device_store.hpp"
-#include "libchiaking/detail/kakusan/guest_visit.hpp"
-#include "libchiaking/detail/kakusan/invitation.hpp"
-#include "libchiaking/detail/kakusan/remembered_devices.hpp"
-#include "libchiaking/detail/kakusan/shared_session.hpp"
-#include "libchiaking/detail/kakusan/values.hpp"
-#include "libchiaking/detail/play/session_share.hpp"
+#include "../expected.hpp"
+#include "device_identity.hpp"
+#include "device_store.hpp"
+#include "guest_visit.hpp"
+#include "invitation.hpp"
+#include "remembered_devices.hpp"
+#include "shared_session.hpp"
+#include "values.hpp"
+#include "../play/session_share.hpp"
 
 #include <cstdint>
 #include <memory>

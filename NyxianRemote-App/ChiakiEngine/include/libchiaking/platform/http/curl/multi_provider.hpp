@@ -3,12 +3,12 @@
 /// request on one libcurl multi handle.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/diagnostics/provider.hpp>
-#include <libchiaking/platform/http/curl/transport.hpp>
-#include <libchiaking/platform/http/provider.hpp>
-#include <libchiaking/platform/runtime/clock_provider.hpp>
-#include <libchiaking/platform/runtime/threading.hpp>
+#include "../../../detail/expected.hpp"
+#include "../../diagnostics/provider.hpp"
+#include "transport.hpp"
+#include "../provider.hpp"
+#include "../../runtime/clock_provider.hpp"
+#include "../../runtime/threading.hpp"
 
 #include <cstddef>
 #include <memory>

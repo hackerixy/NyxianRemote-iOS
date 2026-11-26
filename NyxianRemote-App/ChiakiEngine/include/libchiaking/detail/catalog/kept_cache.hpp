@@ -3,12 +3,12 @@
 /// the record store.
 #pragma once
 
-#include "libchiaking/detail/catalog/content_url.hpp"
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/catalog/store_locale.hpp"
-#include "libchiaking/detail/catalog/title.hpp"
-#include "libchiaking/detail/catalog/wall_time.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
+#include "content_url.hpp"
+#include "product_id.hpp"
+#include "store_locale.hpp"
+#include "title.hpp"
+#include "wall_time.hpp"
+#include "../users/account_id.hpp"
 
 #include <array>
 #include <chrono>

@@ -3,13 +3,13 @@
 /// and classifications of owned records.
 #pragma once
 
-#include "libchiaking/detail/catalog/platform.hpp"
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/catalog/release_date.hpp"
-#include "libchiaking/detail/catalog/title.hpp"
-#include "libchiaking/detail/catalog/title_number.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/strong_text.hpp"
+#include "platform.hpp"
+#include "product_id.hpp"
+#include "release_date.hpp"
+#include "title.hpp"
+#include "title_number.hpp"
+#include "../expected.hpp"
+#include "../strong_text.hpp"
 
 #include <compare>
 #include <cstddef>

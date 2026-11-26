@@ -4,9 +4,9 @@
 /// SearchFailure.
 #pragma once
 
-#include "libchiaking/detail/consoles/home_network.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/platform/net/types.hpp"
+#include "home_network.hpp"
+#include "../expected.hpp"
+#include "../../platform/net/types.hpp"
 
 #include <cstddef>
 #include <cstdint>

@@ -3,8 +3,8 @@
 /// asks a host to supply, and the sizes they work with.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/crypto/error.hpp>
+#include "../../detail/expected.hpp"
+#include "error.hpp"
 
 #include <cstddef>
 #include <cstdint>

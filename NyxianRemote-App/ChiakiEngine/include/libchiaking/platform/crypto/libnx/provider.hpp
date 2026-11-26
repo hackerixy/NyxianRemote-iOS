@@ -3,10 +3,10 @@
 /// libnx's crypto routines.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/crypto/error.hpp>
-#include <libchiaking/platform/crypto/provider.hpp>
-#include <libchiaking/platform/runtime/random_provider.hpp>
+#include "../../../detail/expected.hpp"
+#include "../error.hpp"
+#include "../provider.hpp"
+#include "../../runtime/random_provider.hpp"
 
 #include <cstddef>
 #include <memory>

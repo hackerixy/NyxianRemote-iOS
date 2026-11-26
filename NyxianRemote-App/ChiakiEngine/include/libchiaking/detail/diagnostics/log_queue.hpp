@@ -3,7 +3,7 @@
 /// drains at its own pace.
 #pragma once
 
-#include "libchiaking/platform/diagnostics/provider.hpp"
+#include "../../platform/diagnostics/provider.hpp"
 
 #include <array>
 #include <atomic>

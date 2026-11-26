@@ -2,7 +2,7 @@
 /// @brief Declares HardwareId, a console's MAC address used as its identity.
 #pragma once
 
-#include "libchiaking/detail/wire_sizes.hpp"
+#include "../wire_sizes.hpp"
 
 #include <array>
 #include <compare>

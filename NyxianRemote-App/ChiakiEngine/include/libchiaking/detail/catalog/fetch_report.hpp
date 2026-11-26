@@ -3,11 +3,11 @@
 /// answers came from.
 #pragma once
 
-#include "libchiaking/detail/catalog/my_games.hpp"
-#include "libchiaking/detail/catalog/streamable_list.hpp"
-#include "libchiaking/detail/catalog/trusted_clock.hpp"
-#include "libchiaking/detail/catalog/wall_time.hpp"
-#include "libchiaking/detail/users/membership.hpp"
+#include "my_games.hpp"
+#include "streamable_list.hpp"
+#include "trusted_clock.hpp"
+#include "wall_time.hpp"
+#include "../users/membership.hpp"
 
 #include <chrono>
 #include <cstddef>

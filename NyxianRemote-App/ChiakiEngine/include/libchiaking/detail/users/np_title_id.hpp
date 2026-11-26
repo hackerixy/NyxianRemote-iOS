@@ -2,7 +2,7 @@
 /// @brief Declares NpTitleId, the id PSN gives one console release of a game.
 #pragma once
 
-#include "libchiaking/detail/strong_text.hpp"
+#include "../strong_text.hpp"
 
 #include <compare>
 #include <optional>

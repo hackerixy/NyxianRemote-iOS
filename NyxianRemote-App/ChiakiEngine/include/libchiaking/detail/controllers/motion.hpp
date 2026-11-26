@@ -3,7 +3,7 @@
 /// accelerometer zero, OrientationTracker and MotionTracker.
 #pragma once
 
-#include "libchiaking/detail/controllers/controller_state.hpp"
+#include "controller_state.hpp"
 
 #include <chrono>
 #include <cstdint>

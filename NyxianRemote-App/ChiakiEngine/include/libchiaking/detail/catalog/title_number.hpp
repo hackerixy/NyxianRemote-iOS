@@ -3,8 +3,8 @@
 /// same title are recognised.
 #pragma once
 
-#include "libchiaking/detail/catalog/platform.hpp"
-#include "libchiaking/detail/strong_text.hpp"
+#include "platform.hpp"
+#include "../strong_text.hpp"
 
 #include <compare>
 #include <cstddef>

@@ -11,6 +11,6 @@ class Messages;
 
 }  // namespace libchiaking::messages
 
-#include "libchiaking/detail/messages/messages.hpp"
-#include "libchiaking/messages_types.hpp"
-#include "libchiaking/users.hpp"
+#include "detail/messages/messages.hpp"
+#include "messages_types.hpp"
+#include "users.hpp"

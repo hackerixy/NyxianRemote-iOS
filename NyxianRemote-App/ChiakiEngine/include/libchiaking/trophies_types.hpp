@@ -3,13 +3,13 @@
 /// service itself.
 #pragma once
 
-#include "libchiaking/detail/trophies/current_trophies.hpp"
-#include "libchiaking/detail/trophies/ids.hpp"
-#include "libchiaking/detail/trophies/title_sets.hpp"
-#include "libchiaking/detail/trophies/title_trophies.hpp"
-#include "libchiaking/detail/trophies/trophy.hpp"
-#include "libchiaking/detail/trophies/trophy_counts.hpp"
-#include "libchiaking/detail/trophies/trophy_group.hpp"
-#include "libchiaking/detail/trophies/trophy_summary.hpp"
-#include "libchiaking/detail/trophies/trophy_title.hpp"
-#include "libchiaking/users_types.hpp"
+#include "detail/trophies/current_trophies.hpp"
+#include "detail/trophies/ids.hpp"
+#include "detail/trophies/title_sets.hpp"
+#include "detail/trophies/title_trophies.hpp"
+#include "detail/trophies/trophy.hpp"
+#include "detail/trophies/trophy_counts.hpp"
+#include "detail/trophies/trophy_group.hpp"
+#include "detail/trophies/trophy_summary.hpp"
+#include "detail/trophies/trophy_title.hpp"
+#include "users_types.hpp"

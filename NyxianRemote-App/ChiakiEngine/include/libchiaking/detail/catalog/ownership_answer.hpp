@@ -3,8 +3,8 @@
 /// title is owned.
 #pragma once
 
-#include "libchiaking/detail/catalog/my_game.hpp"
-#include "libchiaking/detail/catalog/owned_title.hpp"
+#include "my_game.hpp"
+#include "owned_title.hpp"
 
 #include <cstddef>
 #include <cstdint>

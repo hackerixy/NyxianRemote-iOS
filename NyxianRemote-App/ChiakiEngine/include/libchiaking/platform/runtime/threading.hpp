@@ -4,10 +4,10 @@
 /// ThreadingProvider.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/error.hpp>
-#include <libchiaking/platform/runtime/clock_provider.hpp>
-#include <libchiaking/platform/runtime/stop_token.hpp>
+#include "../../detail/expected.hpp"
+#include "../error.hpp"
+#include "clock_provider.hpp"
+#include "stop_token.hpp"
 
 #include <atomic>
 #include <chrono>

@@ -3,15 +3,15 @@
 /// remembers them.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
-#include "libchiaking/detail/users/credential_store.hpp"
-#include "libchiaking/detail/users/credentials.hpp"
-#include "libchiaking/detail/users/device_id.hpp"
-#include "libchiaking/detail/users/ps_user.hpp"
-#include "libchiaking/detail/users/qr_sign_in.hpp"
-#include "libchiaking/detail/users/sign_in.hpp"
-#include "libchiaking/platform/runtime/stop_token.hpp"
+#include "../expected.hpp"
+#include "account_id.hpp"
+#include "credential_store.hpp"
+#include "credentials.hpp"
+#include "device_id.hpp"
+#include "ps_user.hpp"
+#include "qr_sign_in.hpp"
+#include "sign_in.hpp"
+#include "../../platform/runtime/stop_token.hpp"
 
 #include <chrono>
 #include <cstddef>

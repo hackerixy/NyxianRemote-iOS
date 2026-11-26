@@ -3,10 +3,10 @@
 /// CryptoProvider.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/crypto/error.hpp>
-#include <libchiaking/platform/crypto/provider.hpp>
-#include <libchiaking/platform/factory.hpp>
+#include "../../detail/expected.hpp"
+#include "error.hpp"
+#include "provider.hpp"
+#include "../factory.hpp"
 
 #include <array>
 #include <cstddef>

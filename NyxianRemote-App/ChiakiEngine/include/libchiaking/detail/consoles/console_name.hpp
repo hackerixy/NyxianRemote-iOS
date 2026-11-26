@@ -3,7 +3,7 @@
 /// came from.
 #pragma once
 
-#include "libchiaking/detail/consoles/firmware.hpp"
+#include "firmware.hpp"
 
 #include <cstddef>
 #include <cstdint>

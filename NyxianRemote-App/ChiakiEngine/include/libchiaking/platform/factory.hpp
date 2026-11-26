@@ -3,16 +3,16 @@
 /// hands its providers to the library.
 #pragma once
 
-#include <libchiaking/platform/crypto/provider.hpp>
-#include <libchiaking/platform/diagnostics/provider.hpp>
-#include <libchiaking/platform/dtls/provider.hpp>
-#include <libchiaking/platform/error.hpp>
-#include <libchiaking/platform/gateway/provider.hpp>
-#include <libchiaking/platform/http/provider.hpp>
-#include <libchiaking/platform/runtime/clock_provider.hpp>
-#include <libchiaking/platform/runtime/random_provider.hpp>
-#include <libchiaking/platform/runtime/threading.hpp>
-#include <libchiaking/platform/websocket/provider.hpp>
+#include "crypto/provider.hpp"
+#include "diagnostics/provider.hpp"
+#include "dtls/provider.hpp"
+#include "error.hpp"
+#include "gateway/provider.hpp"
+#include "http/provider.hpp"
+#include "runtime/clock_provider.hpp"
+#include "runtime/random_provider.hpp"
+#include "runtime/threading.hpp"
+#include "websocket/provider.hpp"
 
 #include <cstdint>
 

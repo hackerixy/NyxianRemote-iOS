@@ -3,7 +3,7 @@
 /// subscription.
 #pragma once
 
-#include "libchiaking/detail/users/account_id.hpp"
+#include "account_id.hpp"
 
 #include <cstdint>
 #include <optional>

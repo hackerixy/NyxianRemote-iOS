@@ -3,9 +3,9 @@
 /// account when it was last asked.
 #pragma once
 
-#include "libchiaking/detail/catalog/streamable_list.hpp"
-#include "libchiaking/detail/catalog/wall_time.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
+#include "streamable_list.hpp"
+#include "wall_time.hpp"
+#include "../users/account_id.hpp"
 
 #include <chrono>
 #include <cstddef>

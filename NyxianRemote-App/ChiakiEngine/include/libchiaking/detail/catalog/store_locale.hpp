@@ -3,7 +3,7 @@
 /// asked in.
 #pragma once
 
-#include "libchiaking/detail/users/credential_store.hpp"
+#include "../users/credential_store.hpp"
 
 #include <compare>
 #include <cstddef>

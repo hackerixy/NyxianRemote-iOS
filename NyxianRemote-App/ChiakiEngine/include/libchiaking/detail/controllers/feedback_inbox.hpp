@@ -3,8 +3,8 @@
 /// session's thread and the thread that drives a controller.
 #pragma once
 
-#include "libchiaking/detail/controllers/controller_feedback.hpp"
-#include "libchiaking/detail/controllers/seat_number.hpp"
+#include "controller_feedback.hpp"
+#include "seat_number.hpp"
 
 #include <array>
 #include <chrono>

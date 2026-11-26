@@ -18,6 +18,6 @@ class FetchState;
 
 }  // namespace libchiaking::catalog
 
-#include "libchiaking/catalog_types.hpp"
-#include "libchiaking/detail/catalog/catalog.hpp"
-#include "libchiaking/users.hpp"
+#include "catalog_types.hpp"
+#include "detail/catalog/catalog.hpp"
+#include "users.hpp"

@@ -3,8 +3,8 @@
 /// and SystemSecureRandom, the stock one.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/error.hpp>
+#include "../../detail/expected.hpp"
+#include "../error.hpp"
 
 #include <span>
 

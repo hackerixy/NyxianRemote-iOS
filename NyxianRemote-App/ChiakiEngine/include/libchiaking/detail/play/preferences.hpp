@@ -3,10 +3,10 @@
 /// session.
 #pragma once
 
-#include "libchiaking/detail/catalog/platform.hpp"
-#include "libchiaking/detail/consoles/firmware.hpp"
-#include "libchiaking/detail/consoles/home_network.hpp"
-#include "libchiaking/detail/media/video_codec.hpp"
+#include "../catalog/platform.hpp"
+#include "../consoles/firmware.hpp"
+#include "../consoles/home_network.hpp"
+#include "../media/video_codec.hpp"
 
 #include <array>
 #include <chrono>

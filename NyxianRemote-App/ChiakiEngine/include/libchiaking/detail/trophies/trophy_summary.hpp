@@ -3,7 +3,7 @@
 /// it has earned across every title.
 #pragma once
 
-#include "libchiaking/detail/trophies/trophy_counts.hpp"
+#include "trophy_counts.hpp"
 
 #include <cstdint>
 

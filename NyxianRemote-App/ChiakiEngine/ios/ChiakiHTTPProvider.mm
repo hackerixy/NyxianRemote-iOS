@@ -2,7 +2,7 @@
 
 #import <Foundation/Foundation.h>
 
-#include <libchiaking/detail/secret_string.hpp>
+#include "../include/libchiaking/detail/secret_string.hpp"
 
 #include <chrono>
 #include <cstddef>

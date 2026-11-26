@@ -25,8 +25,8 @@ class VisitOutcome;
 
 }  // namespace libchiaking::kakusan
 
-#include "libchiaking/detail/kakusan/guest_visit.hpp"
-#include "libchiaking/detail/kakusan/kakusan.hpp"
-#include "libchiaking/detail/kakusan/shared_session.hpp"
-#include "libchiaking/kakusan_types.hpp"
-#include "libchiaking/play.hpp"
+#include "detail/kakusan/guest_visit.hpp"
+#include "detail/kakusan/kakusan.hpp"
+#include "detail/kakusan/shared_session.hpp"
+#include "kakusan_types.hpp"
+#include "play.hpp"

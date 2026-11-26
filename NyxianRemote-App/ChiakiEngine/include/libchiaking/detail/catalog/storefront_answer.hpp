@@ -3,9 +3,9 @@
 /// asked as one account.
 #pragma once
 
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/catalog/wall_time.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
+#include "product_id.hpp"
+#include "wall_time.hpp"
+#include "../users/account_id.hpp"
 
 #include <chrono>
 #include <cstdint>

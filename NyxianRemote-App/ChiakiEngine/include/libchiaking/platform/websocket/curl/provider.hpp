@@ -3,9 +3,9 @@
 /// libcurl.
 #pragma once
 
-#include <libchiaking/platform/runtime/clock_provider.hpp>
-#include <libchiaking/platform/runtime/threading.hpp>
-#include <libchiaking/platform/websocket/provider.hpp>
+#include "../../runtime/clock_provider.hpp"
+#include "../../runtime/threading.hpp"
+#include "../provider.hpp"
 
 #include <string>
 

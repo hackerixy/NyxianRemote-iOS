@@ -3,8 +3,8 @@
 /// on-screen keyboard.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/play/input_refusal.hpp"
+#include "../expected.hpp"
+#include "input_refusal.hpp"
 
 #include <cstddef>
 #include <string_view>

@@ -3,9 +3,9 @@
 /// provides for Kakusan, and the records it stores.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/kakusan/values.hpp"
-#include "libchiaking/detail/secret_array.hpp"
+#include "../expected.hpp"
+#include "values.hpp"
+#include "../secret_array.hpp"
 
 #include <chrono>
 #include <cstdint>

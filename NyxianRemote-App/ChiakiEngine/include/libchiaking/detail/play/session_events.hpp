@@ -3,14 +3,14 @@
 /// its progress, prompts and end.
 #pragma once
 
-#include "libchiaking/detail/internet_route.hpp"
-#include "libchiaking/detail/play/cloud_launch.hpp"
-#include "libchiaking/detail/play/cloud_notice.hpp"
-#include "libchiaking/detail/play/datacenter.hpp"
-#include "libchiaking/detail/play/outcome.hpp"
-#include "libchiaking/detail/play/seats.hpp"
-#include "libchiaking/detail/play/session.hpp"
-#include "libchiaking/detail/progress.hpp"
+#include "../internet_route.hpp"
+#include "cloud_launch.hpp"
+#include "cloud_notice.hpp"
+#include "datacenter.hpp"
+#include "outcome.hpp"
+#include "seats.hpp"
+#include "session.hpp"
+#include "../progress.hpp"
 
 #include <array>
 #include <chrono>

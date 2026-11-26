@@ -2,8 +2,8 @@
 /// @brief Declares InMemoryCredentialStore, a credential store kept in memory.
 #pragma once
 
-#include "libchiaking/detail/users/credential_store.hpp"
-#include "libchiaking/platform/runtime/threading.hpp"
+#include "../detail/users/credential_store.hpp"
+#include "../platform/runtime/threading.hpp"
 
 #include <algorithm>
 #include <cstddef>

@@ -3,9 +3,9 @@
 /// and a guest exchange to connect.
 #pragma once
 
-#include "libchiaking/detail/kakusan/remembered_devices.hpp"
-#include "libchiaking/detail/kakusan/values.hpp"
-#include "libchiaking/detail/secret_string.hpp"
+#include "remembered_devices.hpp"
+#include "values.hpp"
+#include "../secret_string.hpp"
 
 #include <cstddef>
 #include <cstdint>

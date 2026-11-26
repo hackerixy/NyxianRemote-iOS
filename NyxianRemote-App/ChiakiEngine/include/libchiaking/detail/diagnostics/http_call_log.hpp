@@ -3,11 +3,11 @@
 /// library's recent HTTP exchanges, and the values it hands out.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/secret_string.hpp"
-#include "libchiaking/platform/byte_units.hpp"
-#include "libchiaking/platform/http/provider.hpp"
-#include "libchiaking/platform/runtime/threading.hpp"
+#include "../expected.hpp"
+#include "../secret_string.hpp"
+#include "../../platform/byte_units.hpp"
+#include "../../platform/http/provider.hpp"
+#include "../../platform/runtime/threading.hpp"
 
 #include <array>
 #include <atomic>

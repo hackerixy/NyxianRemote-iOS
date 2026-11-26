@@ -3,7 +3,7 @@
 /// when the host supplies no WebSocket port.
 #pragma once
 
-#include <libchiaking/platform/websocket/provider.hpp>
+#include "provider.hpp"
 
 namespace libchiaking::platform {
 

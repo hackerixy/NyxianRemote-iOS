@@ -3,21 +3,21 @@
 /// session.
 #pragma once
 
-#include "libchiaking/detail/consoles/console.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/media/media_sink.hpp"
-#include "libchiaking/detail/play/cloud_launch.hpp"
-#include "libchiaking/detail/play/console_keyboard.hpp"
-#include "libchiaking/detail/play/controllers.hpp"
-#include "libchiaking/detail/play/input_refusal.hpp"
-#include "libchiaking/detail/play/keyboard_state.hpp"
-#include "libchiaking/detail/play/login_pin.hpp"
-#include "libchiaking/detail/play/microphone.hpp"
-#include "libchiaking/detail/play/outcome.hpp"
-#include "libchiaking/detail/play/preferences.hpp"
-#include "libchiaking/detail/play/seats.hpp"
-#include "libchiaking/detail/play/statistics.hpp"
-#include "libchiaking/detail/users/ps_user.hpp"
+#include "../consoles/console.hpp"
+#include "../expected.hpp"
+#include "../media/media_sink.hpp"
+#include "cloud_launch.hpp"
+#include "console_keyboard.hpp"
+#include "controllers.hpp"
+#include "input_refusal.hpp"
+#include "keyboard_state.hpp"
+#include "login_pin.hpp"
+#include "microphone.hpp"
+#include "outcome.hpp"
+#include "preferences.hpp"
+#include "seats.hpp"
+#include "statistics.hpp"
+#include "../users/ps_user.hpp"
 
 #include <cstdint>
 #include <memory>

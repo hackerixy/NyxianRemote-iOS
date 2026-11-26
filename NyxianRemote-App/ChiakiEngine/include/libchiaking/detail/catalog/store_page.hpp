@@ -3,8 +3,8 @@
 /// Store website.
 #pragma once
 
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/catalog/store_locale.hpp"
+#include "product_id.hpp"
+#include "store_locale.hpp"
 
 #include <cstddef>
 #include <cstdint>

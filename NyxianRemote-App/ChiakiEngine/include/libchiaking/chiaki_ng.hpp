@@ -3,14 +3,14 @@
 /// library.
 #pragma once
 
-#include "libchiaking/catalog.hpp"
-#include "libchiaking/consoles.hpp"
-#include "libchiaking/detail/diagnostics/http_call_log.hpp"
-#include "libchiaking/kakusan.hpp"
-#include "libchiaking/messages.hpp"
-#include "libchiaking/play.hpp"
-#include "libchiaking/trophies.hpp"
-#include "libchiaking/users.hpp"
+#include "catalog.hpp"
+#include "consoles.hpp"
+#include "detail/diagnostics/http_call_log.hpp"
+#include "kakusan.hpp"
+#include "messages.hpp"
+#include "play.hpp"
+#include "trophies.hpp"
+#include "users.hpp"
 
 #include <cstdint>
 #include <memory>

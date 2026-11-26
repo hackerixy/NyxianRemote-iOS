@@ -3,13 +3,13 @@
 /// system's sockets, resolver and interface list.
 #pragma once
 
-#include <libchiaking/platform/net/dns.hpp>
-#include <libchiaking/platform/net/interfaces.hpp>
-#include <libchiaking/platform/net/poller.hpp>
-#include <libchiaking/platform/net/provider.hpp>
-#include <libchiaking/platform/net/socket.hpp>
-#include <libchiaking/platform/runtime/clock_provider.hpp>
-#include <libchiaking/platform/runtime/threading.hpp>
+#include "dns.hpp"
+#include "interfaces.hpp"
+#include "poller.hpp"
+#include "provider.hpp"
+#include "socket.hpp"
+#include "../runtime/clock_provider.hpp"
+#include "../runtime/threading.hpp"
 
 #include <chrono>
 #include <vector>

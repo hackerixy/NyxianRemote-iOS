@@ -3,9 +3,9 @@
 /// addresses.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/net/error.hpp>
-#include <libchiaking/platform/net/types.hpp>
+#include "../../detail/expected.hpp"
+#include "error.hpp"
+#include "types.hpp"
 
 #include <cstdint>
 #include <optional>

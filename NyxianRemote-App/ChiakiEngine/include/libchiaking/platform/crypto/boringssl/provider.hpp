@@ -2,9 +2,9 @@
 /// @brief Declares the stock CryptoProvider built on BoringSSL.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/crypto/error.hpp>
-#include <libchiaking/platform/crypto/provider.hpp>
+#include "../../../detail/expected.hpp"
+#include "../error.hpp"
+#include "../provider.hpp"
 
 #include <cstddef>
 #include <memory>

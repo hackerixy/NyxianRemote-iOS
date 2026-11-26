@@ -2,8 +2,8 @@
 /// @brief Declares InMemoryRecordStore, a record store kept in memory.
 #pragma once
 
-#include "libchiaking/platform/runtime/threading.hpp"
-#include "libchiaking/platform/storage/record_store.hpp"
+#include "../platform/runtime/threading.hpp"
+#include "../platform/storage/record_store.hpp"
 
 #include <chrono>
 #include <cstddef>

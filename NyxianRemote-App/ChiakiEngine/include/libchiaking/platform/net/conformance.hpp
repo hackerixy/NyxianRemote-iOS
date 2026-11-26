@@ -3,14 +3,14 @@
 /// NetworkProvider to check that it behaves as the library expects.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/factory.hpp>
-#include <libchiaking/platform/net/error.hpp>
-#include <libchiaking/platform/net/poller.hpp>
-#include <libchiaking/platform/net/provider.hpp>
-#include <libchiaking/platform/net/socket.hpp>
-#include <libchiaking/platform/net/types.hpp>
-#include <libchiaking/platform/runtime/threading.hpp>
+#include "../../detail/expected.hpp"
+#include "../factory.hpp"
+#include "error.hpp"
+#include "poller.hpp"
+#include "provider.hpp"
+#include "socket.hpp"
+#include "types.hpp"
+#include "../runtime/threading.hpp"
 
 #include <array>
 #include <atomic>

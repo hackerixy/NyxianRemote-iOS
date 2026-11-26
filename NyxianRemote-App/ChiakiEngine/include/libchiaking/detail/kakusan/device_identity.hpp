@@ -3,10 +3,10 @@
 /// this device to Kakusan peers.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/kakusan/device_store.hpp"
-#include "libchiaking/detail/kakusan/values.hpp"
-#include "libchiaking/detail/secret_array.hpp"
+#include "../expected.hpp"
+#include "device_store.hpp"
+#include "values.hpp"
+#include "../secret_array.hpp"
 
 #include <cstddef>
 #include <span>

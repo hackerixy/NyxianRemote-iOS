@@ -3,8 +3,8 @@
 /// dates.
 #pragma once
 
-#include "libchiaking/detail/catalog/wall_time.hpp"
-#include "libchiaking/platform/runtime/stop_token.hpp"
+#include "wall_time.hpp"
+#include "../../platform/runtime/stop_token.hpp"
 
 #include <chrono>
 #include <functional>

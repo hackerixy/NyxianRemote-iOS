@@ -3,7 +3,7 @@
 /// host supplies no HTTP port.
 #pragma once
 
-#include <libchiaking/platform/http/provider.hpp>
+#include "provider.hpp"
 
 namespace libchiaking::platform {
 

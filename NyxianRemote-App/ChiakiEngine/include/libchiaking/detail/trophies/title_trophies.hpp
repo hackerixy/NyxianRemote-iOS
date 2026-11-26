@@ -3,9 +3,9 @@
 /// the account's progress in each.
 #pragma once
 
-#include "libchiaking/detail/trophies/ids.hpp"
-#include "libchiaking/detail/trophies/trophy.hpp"
-#include "libchiaking/detail/trophies/trophy_group.hpp"
+#include "ids.hpp"
+#include "trophy.hpp"
+#include "trophy_group.hpp"
 
 #include <optional>
 #include <vector>

@@ -3,9 +3,9 @@
 /// controller feedback to the frontend, and the units it delivers.
 #pragma once
 
-#include "libchiaking/detail/controllers/controller_feedback.hpp"
-#include "libchiaking/detail/controllers/seat_number.hpp"
-#include "libchiaking/detail/media/video_codec.hpp"
+#include "../controllers/controller_feedback.hpp"
+#include "../controllers/seat_number.hpp"
+#include "video_codec.hpp"
 
 #include <array>
 #include <cstddef>

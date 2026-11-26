@@ -4,8 +4,8 @@
 /// storage and diagnostics providers.
 #pragma once
 
-#include <libchiaking/platform/default_factory.hpp>
-#include <libchiaking/platform/diagnostics/default.hpp>
-#include <libchiaking/platform/net/default.hpp>
-#include <libchiaking/platform/platform.hpp>
-#include <libchiaking/platform/storage/default.hpp>
+#include "default_factory.hpp"
+#include "diagnostics/default.hpp"
+#include "net/default.hpp"
+#include "platform.hpp"
+#include "storage/default.hpp"

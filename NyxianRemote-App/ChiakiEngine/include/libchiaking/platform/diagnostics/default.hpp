@@ -3,7 +3,7 @@
 /// lines to the operating system's log.
 #pragma once
 
-#include <libchiaking/platform/diagnostics/provider.hpp>
+#include "provider.hpp"
 
 #include <memory>
 #include <string_view>

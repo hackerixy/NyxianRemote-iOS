@@ -3,8 +3,8 @@
 /// titles on a console through PSN.
 #pragma once
 
-#include "libchiaking/detail/consoles/firmware.hpp"
-#include "libchiaking/detail/users/ps_user.hpp"
+#include "firmware.hpp"
+#include "../users/ps_user.hpp"
 
 #include <chrono>
 #include <cstddef>

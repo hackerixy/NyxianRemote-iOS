@@ -3,22 +3,22 @@
 /// internet and on the cloud.
 #pragma once
 
-#include "libchiaking/detail/catalog/launch_verdict.hpp"
-#include "libchiaking/detail/catalog/platform.hpp"
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/consoles/console.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/media/media_sink.hpp"
-#include "libchiaking/detail/play/datacenter.hpp"
-#include "libchiaking/detail/play/internet_pairer.hpp"
-#include "libchiaking/detail/play/nat_type.hpp"
-#include "libchiaking/detail/play/preferences.hpp"
-#include "libchiaking/detail/play/session.hpp"
-#include "libchiaking/detail/play/session_events.hpp"
-#include "libchiaking/detail/play/start_refusal.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
-#include "libchiaking/detail/users/ps_user.hpp"
-#include "libchiaking/platform/runtime/stop_token.hpp"
+#include "../catalog/launch_verdict.hpp"
+#include "../catalog/platform.hpp"
+#include "../catalog/product_id.hpp"
+#include "../consoles/console.hpp"
+#include "../expected.hpp"
+#include "../media/media_sink.hpp"
+#include "datacenter.hpp"
+#include "internet_pairer.hpp"
+#include "nat_type.hpp"
+#include "preferences.hpp"
+#include "session.hpp"
+#include "session_events.hpp"
+#include "start_refusal.hpp"
+#include "../users/account_id.hpp"
+#include "../users/ps_user.hpp"
+#include "../../platform/runtime/stop_token.hpp"
 
 #include <memory>
 

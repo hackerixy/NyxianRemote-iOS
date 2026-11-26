@@ -2,12 +2,12 @@
 /// @brief Declares Library, the games one account owns.
 #pragma once
 
-#include "libchiaking/detail/catalog/owned_title.hpp"
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/catalog/title_number.hpp"
-#include "libchiaking/detail/catalog/wall_time.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
+#include "owned_title.hpp"
+#include "product_id.hpp"
+#include "title_number.hpp"
+#include "wall_time.hpp"
+#include "../expected.hpp"
+#include "../users/account_id.hpp"
 
 #include <chrono>
 #include <cstddef>

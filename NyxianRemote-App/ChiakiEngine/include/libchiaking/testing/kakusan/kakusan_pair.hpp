@@ -3,13 +3,13 @@
 /// process.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/kakusan/device_store.hpp"
-#include "libchiaking/detail/kakusan/invitation.hpp"
-#include "libchiaking/detail/kakusan/kakusan.hpp"
-#include "libchiaking/platform/diagnostics/provider.hpp"
-#include "libchiaking/platform/factory.hpp"
-#include "libchiaking/testing/in_memory_network.hpp"
+#include "../../detail/expected.hpp"
+#include "../../detail/kakusan/device_store.hpp"
+#include "../../detail/kakusan/invitation.hpp"
+#include "../../detail/kakusan/kakusan.hpp"
+#include "../../platform/diagnostics/provider.hpp"
+#include "../../platform/factory.hpp"
+#include "../in_memory_network.hpp"
 
 #include <chrono>
 #include <cstdint>

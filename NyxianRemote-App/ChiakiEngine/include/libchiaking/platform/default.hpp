@@ -2,11 +2,11 @@
 /// @brief Declares DefaultPlatform, the ready-made set of stock providers.
 #pragma once
 
-#include "libchiaking/detail/diagnostics/api_capture.hpp"
-#include "libchiaking/detail/diagnostics/log_queue.hpp"
-#include "libchiaking/platform/factory.hpp"
-#include "libchiaking/platform/http/curl/selected_provider.hpp"
-#include "libchiaking/platform/http/curl/transport.hpp"
+#include "../detail/diagnostics/api_capture.hpp"
+#include "../detail/diagnostics/log_queue.hpp"
+#include "factory.hpp"
+#include "http/curl/selected_provider.hpp"
+#include "http/curl/transport.hpp"
 
 #include <memory>
 

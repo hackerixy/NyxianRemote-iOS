@@ -3,7 +3,7 @@
 /// being spoken to.
 #pragma once
 
-#include "libchiaking/detail/consoles/pairing_target.hpp"
+#include "pairing_target.hpp"
 
 #include <cstdint>
 #include <optional>

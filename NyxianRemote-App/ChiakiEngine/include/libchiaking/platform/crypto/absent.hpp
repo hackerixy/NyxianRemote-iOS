@@ -3,7 +3,7 @@
 /// the host supplies no cryptography port.
 #pragma once
 
-#include <libchiaking/platform/crypto/provider.hpp>
+#include "provider.hpp"
 
 namespace libchiaking::platform {
 

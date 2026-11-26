@@ -3,7 +3,7 @@
 /// returns when the host supplies no DTLS port.
 #pragma once
 
-#include <libchiaking/platform/dtls/provider.hpp>
+#include "provider.hpp"
 
 namespace libchiaking::platform {
 

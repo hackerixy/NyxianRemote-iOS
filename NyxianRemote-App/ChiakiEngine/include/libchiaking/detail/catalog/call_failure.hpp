@@ -3,7 +3,7 @@
 /// reasons each call can give.
 #pragma once
 
-#include "libchiaking/detail/users/ps_user.hpp"
+#include "../users/ps_user.hpp"
 
 #include <cstdint>
 #include <optional>

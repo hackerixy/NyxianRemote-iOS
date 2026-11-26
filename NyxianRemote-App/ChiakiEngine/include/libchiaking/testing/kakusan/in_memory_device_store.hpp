@@ -3,8 +3,8 @@
 /// memory.
 #pragma once
 
-#include "libchiaking/detail/kakusan/device_store.hpp"
-#include "libchiaking/platform/runtime/threading.hpp"
+#include "../../detail/kakusan/device_store.hpp"
+#include "../../platform/runtime/threading.hpp"
 
 #include <algorithm>
 #include <cstddef>

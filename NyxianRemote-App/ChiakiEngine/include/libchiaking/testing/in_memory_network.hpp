@@ -2,9 +2,9 @@
 /// @brief Declares InMemoryNetwork, a whole network held inside one process.
 #pragma once
 
-#include "libchiaking/platform/net/provider.hpp"
-#include "libchiaking/platform/runtime/clock_provider.hpp"
-#include "libchiaking/platform/runtime/threading.hpp"
+#include "../platform/net/provider.hpp"
+#include "../platform/runtime/clock_provider.hpp"
+#include "../platform/runtime/threading.hpp"
 
 #include <algorithm>
 #include <array>

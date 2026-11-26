@@ -2,10 +2,10 @@
 /// @brief Declares DnsProvider, the port that resolves host names to addresses.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/net/error.hpp>
-#include <libchiaking/platform/net/types.hpp>
-#include <libchiaking/platform/runtime/threading.hpp>
+#include "../../detail/expected.hpp"
+#include "error.hpp"
+#include "types.hpp"
+#include "../runtime/threading.hpp"
 
 #include <string_view>
 #include <vector>

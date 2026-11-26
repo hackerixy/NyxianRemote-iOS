@@ -2,8 +2,8 @@
 /// @brief Declares StartRefusal, the reason Play declined to start a session.
 #pragma once
 
-#include "libchiaking/detail/consoles/console.hpp"
-#include "libchiaking/detail/play/launch_refused.hpp"
+#include "../consoles/console.hpp"
+#include "launch_refused.hpp"
 
 #include <cstdint>
 #include <optional>

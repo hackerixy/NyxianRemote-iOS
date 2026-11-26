@@ -2,7 +2,7 @@
 /// @brief Declares DeviceUid, PSN's identifier for a console on an account.
 #pragma once
 
-#include "libchiaking/detail/wire_sizes.hpp"
+#include "../wire_sizes.hpp"
 
 #include <array>
 #include <cstddef>

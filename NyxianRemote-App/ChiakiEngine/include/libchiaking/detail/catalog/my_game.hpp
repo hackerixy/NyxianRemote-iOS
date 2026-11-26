@@ -3,15 +3,15 @@
 /// that describe that standing.
 #pragma once
 
-#include "libchiaking/detail/catalog/owned_title.hpp"
-#include "libchiaking/detail/catalog/plus_inclusion.hpp"
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/catalog/release_date.hpp"
-#include "libchiaking/detail/catalog/storefront_answer.hpp"
-#include "libchiaking/detail/catalog/stream_refusal.hpp"
-#include "libchiaking/detail/catalog/title.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/users/membership.hpp"
+#include "owned_title.hpp"
+#include "plus_inclusion.hpp"
+#include "product_id.hpp"
+#include "release_date.hpp"
+#include "storefront_answer.hpp"
+#include "stream_refusal.hpp"
+#include "title.hpp"
+#include "../expected.hpp"
+#include "../users/membership.hpp"
 
 #include <compare>
 #include <cstddef>

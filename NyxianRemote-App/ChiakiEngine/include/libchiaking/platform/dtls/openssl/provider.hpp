@@ -2,7 +2,7 @@
 /// @brief Declares the stock SecureDatagramProvider built on OpenSSL.
 #pragma once
 
-#include <libchiaking/platform/dtls/provider.hpp>
+#include "../provider.hpp"
 
 namespace libchiaking::platform::openssl {
 

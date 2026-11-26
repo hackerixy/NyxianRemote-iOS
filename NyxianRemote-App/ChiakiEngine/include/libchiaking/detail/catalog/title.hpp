@@ -3,12 +3,12 @@
 /// ListStreamability.
 #pragma once
 
-#include "libchiaking/detail/catalog/platform.hpp"
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/catalog/store_page.hpp"
-#include "libchiaking/detail/catalog/title_number.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/strong_text.hpp"
+#include "platform.hpp"
+#include "product_id.hpp"
+#include "store_page.hpp"
+#include "title_number.hpp"
+#include "../expected.hpp"
+#include "../strong_text.hpp"
 
 #include <compare>
 #include <cstddef>

@@ -2,13 +2,13 @@
 /// @brief Declares StreamableList, the titles PS streams in one store region.
 #pragma once
 
-#include "libchiaking/detail/catalog/plus_inclusion.hpp"
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/catalog/store_locale.hpp"
-#include "libchiaking/detail/catalog/title.hpp"
-#include "libchiaking/detail/catalog/title_number.hpp"
-#include "libchiaking/detail/catalog/wall_time.hpp"
-#include "libchiaking/detail/expected.hpp"
+#include "plus_inclusion.hpp"
+#include "product_id.hpp"
+#include "store_locale.hpp"
+#include "title.hpp"
+#include "title_number.hpp"
+#include "wall_time.hpp"
+#include "../expected.hpp"
 
 #include <chrono>
 #include <cstddef>

@@ -3,8 +3,8 @@
 /// of a game under.
 #pragma once
 
-#include "libchiaking/detail/trophies/ids.hpp"
-#include "libchiaking/detail/users/np_title_id.hpp"
+#include "ids.hpp"
+#include "../users/np_title_id.hpp"
 
 #include <vector>
 

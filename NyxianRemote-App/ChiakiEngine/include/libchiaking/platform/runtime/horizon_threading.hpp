@@ -3,7 +3,7 @@
 /// on a chosen core with a chosen priority and stack size.
 #pragma once
 
-#include <libchiaking/platform/runtime/threading.hpp>
+#include "threading.hpp"
 
 #include <array>
 #include <bit>

@@ -3,13 +3,13 @@
 /// being on its network.
 #pragma once
 
-#include "libchiaking/detail/consoles/device_uid.hpp"
-#include "libchiaking/detail/consoles/firmware.hpp"
-#include "libchiaking/detail/consoles/internet_pairing.hpp"
-#include "libchiaking/detail/consoles/pairing.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/users/ps_user.hpp"
-#include "libchiaking/platform/runtime/stop_token.hpp"
+#include "../consoles/device_uid.hpp"
+#include "../consoles/firmware.hpp"
+#include "../consoles/internet_pairing.hpp"
+#include "../consoles/pairing.hpp"
+#include "../expected.hpp"
+#include "../users/ps_user.hpp"
+#include "../../platform/runtime/stop_token.hpp"
 
 #include <memory>
 

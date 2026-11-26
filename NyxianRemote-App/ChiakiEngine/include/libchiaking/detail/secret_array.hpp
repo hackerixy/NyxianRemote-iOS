@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <libchiaking/detail/secure_zero.hpp>
+#include "secure_zero.hpp"
 #include <span>
 #include <type_traits>
 

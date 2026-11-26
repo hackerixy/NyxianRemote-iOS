@@ -3,8 +3,8 @@
 /// media faults.
 #pragma once
 
-#include "libchiaking/detail/media/media_fault.hpp"
-#include "libchiaking/detail/play/launch_refused.hpp"
+#include "../media/media_fault.hpp"
+#include "launch_refused.hpp"
 
 #include <cstddef>
 #include <cstdint>

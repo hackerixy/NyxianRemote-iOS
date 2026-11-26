@@ -3,14 +3,14 @@
 /// PairingKeys, PairedConsole, progress and failure.
 #pragma once
 
-#include "libchiaking/detail/consoles/console_name.hpp"
-#include "libchiaking/detail/consoles/firmware.hpp"
-#include "libchiaking/detail/consoles/hardware_id.hpp"
-#include "libchiaking/detail/internet_route.hpp"
-#include "libchiaking/detail/progress.hpp"
-#include "libchiaking/detail/secret_array.hpp"
-#include "libchiaking/detail/users/ps_user.hpp"
-#include "libchiaking/detail/wire_sizes.hpp"
+#include "console_name.hpp"
+#include "firmware.hpp"
+#include "hardware_id.hpp"
+#include "../internet_route.hpp"
+#include "../progress.hpp"
+#include "../secret_array.hpp"
+#include "../users/ps_user.hpp"
+#include "../wire_sizes.hpp"
 
 #include <chrono>
 #include <cstddef>

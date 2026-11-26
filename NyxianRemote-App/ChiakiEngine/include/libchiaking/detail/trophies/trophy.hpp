@@ -3,8 +3,8 @@
 /// earned it, and Rarity, how rare PSN says it is.
 #pragma once
 
-#include "libchiaking/detail/trophies/ids.hpp"
-#include "libchiaking/detail/trophies/trophy_counts.hpp"
+#include "ids.hpp"
+#include "trophy_counts.hpp"
 
 #include <cstdint>
 #include <optional>

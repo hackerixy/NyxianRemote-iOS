@@ -3,7 +3,7 @@
 /// sign-in failed.
 #pragma once
 
-#include "libchiaking/detail/users/credentials.hpp"
+#include "credentials.hpp"
 
 #include <cstddef>
 #include <cstdint>

@@ -3,8 +3,8 @@
 /// stands, and the observer told of every change to it.
 #pragma once
 
-#include "libchiaking/detail/catalog/call_failure.hpp"
-#include "libchiaking/detail/progress.hpp"
+#include "call_failure.hpp"
+#include "../progress.hpp"
 
 #include <cstdint>
 #include <functional>

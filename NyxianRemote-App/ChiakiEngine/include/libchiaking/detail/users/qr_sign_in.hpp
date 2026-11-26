@@ -4,8 +4,8 @@
 /// the application may choose about it.
 #pragma once
 
-#include "libchiaking/detail/secret_string.hpp"
-#include "libchiaking/detail/users/sign_in.hpp"
+#include "../secret_string.hpp"
+#include "sign_in.hpp"
 
 #include <chrono>
 #include <cstddef>

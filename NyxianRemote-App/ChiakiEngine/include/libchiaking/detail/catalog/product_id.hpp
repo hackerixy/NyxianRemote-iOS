@@ -2,9 +2,9 @@
 /// @brief Declares ProductId, the PlayStation Store identifier of a product.
 #pragma once
 
-#include "libchiaking/detail/catalog/platform.hpp"
-#include "libchiaking/detail/catalog/title_number.hpp"
-#include "libchiaking/detail/strong_text.hpp"
+#include "platform.hpp"
+#include "title_number.hpp"
+#include "../strong_text.hpp"
 
 #include <compare>
 #include <cstddef>

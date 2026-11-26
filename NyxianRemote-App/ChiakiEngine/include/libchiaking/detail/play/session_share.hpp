@@ -3,16 +3,16 @@
 /// guests, seating them, and receiving such a stream on the guest's side.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/media/media_sink.hpp"
-#include "libchiaking/detail/play/controllers.hpp"
-#include "libchiaking/detail/play/input_refusal.hpp"
-#include "libchiaking/detail/play/outcome.hpp"
-#include "libchiaking/detail/play/seats.hpp"
-#include "libchiaking/detail/play/session.hpp"
-#include "libchiaking/detail/play/statistics.hpp"
-#include "libchiaking/detail/secret_array.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
+#include "../expected.hpp"
+#include "../media/media_sink.hpp"
+#include "controllers.hpp"
+#include "input_refusal.hpp"
+#include "outcome.hpp"
+#include "seats.hpp"
+#include "session.hpp"
+#include "statistics.hpp"
+#include "../secret_array.hpp"
+#include "../users/account_id.hpp"
 
 #include <chrono>
 #include <cstddef>

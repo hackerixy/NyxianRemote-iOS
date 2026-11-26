@@ -2,17 +2,17 @@
 /// @brief Declares DefaultPlatformFactory, the stock PlatformFactory.
 #pragma once
 
-#include <libchiaking/platform/crypto/absent.hpp>
-#include <libchiaking/platform/diagnostics/absent.hpp>
-#include <libchiaking/platform/dtls/absent.hpp>
-#include <libchiaking/platform/factory.hpp>
-#include <libchiaking/platform/gateway/absent.hpp>
-#include <libchiaking/platform/http/absent.hpp>
-#include <libchiaking/platform/net/default.hpp>
-#include <libchiaking/platform/runtime/clock_provider.hpp>
-#include <libchiaking/platform/runtime/random_provider.hpp>
-#include <libchiaking/platform/runtime/threading.hpp>
-#include <libchiaking/platform/websocket/absent.hpp>
+#include "crypto/absent.hpp"
+#include "diagnostics/absent.hpp"
+#include "dtls/absent.hpp"
+#include "factory.hpp"
+#include "gateway/absent.hpp"
+#include "http/absent.hpp"
+#include "net/default.hpp"
+#include "runtime/clock_provider.hpp"
+#include "runtime/random_provider.hpp"
+#include "runtime/threading.hpp"
+#include "websocket/absent.hpp"
 
 namespace libchiaking::platform {
 

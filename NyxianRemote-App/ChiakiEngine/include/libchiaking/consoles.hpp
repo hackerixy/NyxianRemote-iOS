@@ -36,7 +36,7 @@ struct PsnFriend;
 
 }  // namespace libchiaking::consoles
 
-#include "libchiaking/consoles_types.hpp"
-#include "libchiaking/detail/consoles/console.hpp"
-#include "libchiaking/detail/consoles/known_consoles.hpp"
-#include "libchiaking/users.hpp"
+#include "consoles_types.hpp"
+#include "detail/consoles/console.hpp"
+#include "detail/consoles/known_consoles.hpp"
+#include "users.hpp"

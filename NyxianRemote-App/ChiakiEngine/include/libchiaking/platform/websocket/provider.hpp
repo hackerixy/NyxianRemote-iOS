@@ -10,10 +10,10 @@
 #include <string>
 #include <vector>
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/detail/secret_string.hpp>
-#include <libchiaking/platform/http/provider.hpp>
-#include <libchiaking/platform/runtime/threading.hpp>
+#include "../../detail/expected.hpp"
+#include "../../detail/secret_string.hpp"
+#include "../http/provider.hpp"
+#include "../runtime/threading.hpp"
 
 namespace libchiaking::platform {
 

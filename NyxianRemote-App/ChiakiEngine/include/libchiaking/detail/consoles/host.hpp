@@ -2,8 +2,8 @@
 /// @brief Declares Host, the address or host name a console is reached at.
 #pragma once
 
-#include "libchiaking/detail/consoles/firmware.hpp"
-#include "libchiaking/detail/expected.hpp"
+#include "firmware.hpp"
+#include "../expected.hpp"
 
 #include <cstddef>
 #include <cstdint>

@@ -3,10 +3,10 @@
 /// state into a session.
 #pragma once
 
-#include "libchiaking/detail/controllers/controller_state.hpp"
-#include "libchiaking/detail/controllers/seat_number.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/play/input_refusal.hpp"
+#include "../controllers/controller_state.hpp"
+#include "../controllers/seat_number.hpp"
+#include "../expected.hpp"
+#include "input_refusal.hpp"
 
 #include <array>
 #include <chrono>

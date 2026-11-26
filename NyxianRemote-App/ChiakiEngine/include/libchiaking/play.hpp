@@ -16,9 +16,9 @@ class InternetPairer;
 
 }  // namespace libchiaking::play
 
-#include "libchiaking/catalog.hpp"
-#include "libchiaking/consoles.hpp"
-#include "libchiaking/detail/play/internet_pairer.hpp"
-#include "libchiaking/detail/play/play.hpp"
-#include "libchiaking/detail/play/session.hpp"
-#include "libchiaking/play_types.hpp"
+#include "catalog.hpp"
+#include "consoles.hpp"
+#include "detail/play/internet_pairer.hpp"
+#include "detail/play/play.hpp"
+#include "detail/play/session.hpp"
+#include "play_types.hpp"

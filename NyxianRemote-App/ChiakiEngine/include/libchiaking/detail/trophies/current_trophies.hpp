@@ -3,8 +3,8 @@
 /// PSN has them now.
 #pragma once
 
-#include "libchiaking/detail/trophies/title_trophies.hpp"
-#include "libchiaking/detail/trophies/trophy_title.hpp"
+#include "title_trophies.hpp"
+#include "trophy_title.hpp"
 
 namespace libchiaking::trophies {
 

@@ -3,7 +3,7 @@
 /// friend sent the user, and InvitationJoinFailure, why joining one failed.
 #pragma once
 
-#include "libchiaking/detail/users/ps_user.hpp"
+#include "../users/ps_user.hpp"
 
 #include <chrono>
 #include <cstdint>

@@ -11,6 +11,6 @@ class Trophies;
 
 }  // namespace libchiaking::trophies
 
-#include "libchiaking/detail/trophies/trophies.hpp"
-#include "libchiaking/trophies_types.hpp"
-#include "libchiaking/users.hpp"
+#include "detail/trophies/trophies.hpp"
+#include "trophies_types.hpp"
+#include "users.hpp"

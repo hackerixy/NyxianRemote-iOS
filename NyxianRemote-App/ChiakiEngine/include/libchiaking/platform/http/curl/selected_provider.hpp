@@ -3,12 +3,12 @@
 /// whichever curl transport the settings and libcurl allow.
 #pragma once
 
-#include <libchiaking/platform/diagnostics/provider.hpp>
-#include <libchiaking/platform/http/curl/multi_provider.hpp>
-#include <libchiaking/platform/http/curl/provider.hpp>
-#include <libchiaking/platform/http/curl/transport.hpp>
-#include <libchiaking/platform/runtime/clock_provider.hpp>
-#include <libchiaking/platform/runtime/threading.hpp>
+#include "../../diagnostics/provider.hpp"
+#include "multi_provider.hpp"
+#include "provider.hpp"
+#include "transport.hpp"
+#include "../../runtime/clock_provider.hpp"
+#include "../../runtime/threading.hpp"
 
 #include <cstddef>
 #include <memory>

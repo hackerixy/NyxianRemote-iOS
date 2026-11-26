@@ -3,8 +3,8 @@
 /// inputs.
 #pragma once
 
-#include "libchiaking/detail/media/video_statistics.hpp"
-#include "libchiaking/detail/play/microphone.hpp"
+#include "../media/video_statistics.hpp"
+#include "microphone.hpp"
 
 #include <array>
 #include <cstddef>

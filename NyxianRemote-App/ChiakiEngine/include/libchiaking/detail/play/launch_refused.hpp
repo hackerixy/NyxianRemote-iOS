@@ -2,9 +2,9 @@
 /// @brief Declares LaunchRefused, the reason a cloud launch could not go ahead.
 #pragma once
 
-#include "libchiaking/detail/catalog/launch_verdict.hpp"
-#include "libchiaking/detail/catalog/stream_refusal.hpp"
-#include "libchiaking/detail/play/datacenter.hpp"
+#include "../catalog/launch_verdict.hpp"
+#include "../catalog/stream_refusal.hpp"
+#include "datacenter.hpp"
 
 #include <chrono>
 #include <cstddef>

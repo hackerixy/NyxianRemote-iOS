@@ -4,7 +4,7 @@
 /// InvitationTarget, PsnFriend and GamePlatform.
 #pragma once
 
-#include "libchiaking/detail/users/account_id.hpp"
+#include "../users/account_id.hpp"
 
 #include <cstdint>
 #include <string>

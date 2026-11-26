@@ -3,8 +3,8 @@
 /// without giving it a socket.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/detail/secret_string.hpp>
+#include "../../detail/expected.hpp"
+#include "../../detail/secret_string.hpp"
 
 #include <array>
 #include <chrono>

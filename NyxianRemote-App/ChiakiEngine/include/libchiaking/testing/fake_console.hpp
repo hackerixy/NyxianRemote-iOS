@@ -3,8 +3,8 @@
 /// an InMemoryNetwork.
 #pragma once
 
-#include "libchiaking/platform/net/provider.hpp"
-#include "libchiaking/testing/in_memory_network.hpp"
+#include "../platform/net/provider.hpp"
+#include "in_memory_network.hpp"
 
 #include <array>
 #include <cassert>

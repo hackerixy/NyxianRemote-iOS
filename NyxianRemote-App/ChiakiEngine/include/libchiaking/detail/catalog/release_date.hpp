@@ -2,7 +2,7 @@
 /// @brief Declares ReleaseDate, when an owned copy becomes playable.
 #pragma once
 
-#include "libchiaking/detail/catalog/wall_time.hpp"
+#include "wall_time.hpp"
 
 #include <chrono>
 #include <cstdint>

@@ -3,11 +3,11 @@
 /// dropped a product.
 #pragma once
 
-#include "libchiaking/detail/catalog/my_game.hpp"
-#include "libchiaking/detail/catalog/owned_title.hpp"
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/catalog/title_number.hpp"
-#include "libchiaking/detail/users/membership.hpp"
+#include "my_game.hpp"
+#include "owned_title.hpp"
+#include "product_id.hpp"
+#include "title_number.hpp"
+#include "../users/membership.hpp"
 
 #include <cstdint>
 #include <optional>

@@ -3,11 +3,11 @@
 /// that uses libcurl for HTTP and WebSocket.
 #pragma once
 
-#include <libchiaking/platform/diagnostics/default.hpp>
-#include <libchiaking/platform/default_factory.hpp>
-#include <libchiaking/platform/http/curl/provider.hpp>
-#include <libchiaking/platform/storage/default.hpp>
-#include <libchiaking/platform/websocket/curl/provider.hpp>
+#include "../diagnostics/default.hpp"
+#include "../default_factory.hpp"
+#include "../http/curl/provider.hpp"
+#include "../storage/default.hpp"
+#include "../websocket/curl/provider.hpp"
 
 #include <memory>
 #include <string>

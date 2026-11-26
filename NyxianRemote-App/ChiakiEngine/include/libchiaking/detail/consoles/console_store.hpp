@@ -3,14 +3,14 @@
 /// pairings, and the rows it holds.
 #pragma once
 
-#include "libchiaking/detail/consoles/console_name.hpp"
-#include "libchiaking/detail/consoles/device_uid.hpp"
-#include "libchiaking/detail/consoles/firmware.hpp"
-#include "libchiaking/detail/consoles/hardware_id.hpp"
-#include "libchiaking/detail/consoles/host.hpp"
-#include "libchiaking/detail/consoles/pairing.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
+#include "console_name.hpp"
+#include "device_uid.hpp"
+#include "firmware.hpp"
+#include "hardware_id.hpp"
+#include "host.hpp"
+#include "pairing.hpp"
+#include "../expected.hpp"
+#include "../users/account_id.hpp"
 
 #include <cstdint>
 #include <optional>

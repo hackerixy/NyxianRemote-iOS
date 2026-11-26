@@ -3,5 +3,5 @@
 /// service itself.
 #pragma once
 
-#include "libchiaking/detail/messages/conversation.hpp"
-#include "libchiaking/users_types.hpp"
+#include "detail/messages/conversation.hpp"
+#include "users_types.hpp"

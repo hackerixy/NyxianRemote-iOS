@@ -3,18 +3,18 @@
 /// console or cloud server.
 #pragma once
 
-#include "libchiaking/detail/internet_route.hpp"
-#include "libchiaking/detail/media/media_sink.hpp"
-#include "libchiaking/detail/play/cloud_launch.hpp"
-#include "libchiaking/detail/play/controllers.hpp"
-#include "libchiaking/detail/play/datacenter.hpp"
-#include "libchiaking/detail/play/outcome.hpp"
-#include "libchiaking/detail/play/seats.hpp"
-#include "libchiaking/detail/play/session_events.hpp"
-#include "libchiaking/detail/secret_string.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
-#include "libchiaking/platform/runtime/clock_provider.hpp"
-#include "libchiaking/platform/runtime/threading.hpp"
+#include "../../detail/internet_route.hpp"
+#include "../../detail/media/media_sink.hpp"
+#include "../../detail/play/cloud_launch.hpp"
+#include "../../detail/play/controllers.hpp"
+#include "../../detail/play/datacenter.hpp"
+#include "../../detail/play/outcome.hpp"
+#include "../../detail/play/seats.hpp"
+#include "../../detail/play/session_events.hpp"
+#include "../../detail/secret_string.hpp"
+#include "../../detail/users/account_id.hpp"
+#include "../../platform/runtime/clock_provider.hpp"
+#include "../../platform/runtime/threading.hpp"
 
 #include <cstddef>
 #include <cstdint>

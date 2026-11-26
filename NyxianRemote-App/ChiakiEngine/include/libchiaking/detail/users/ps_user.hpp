@@ -3,14 +3,14 @@
 /// asking PSN on their behalf.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/secret_string.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
-#include "libchiaking/detail/users/credential_store.hpp"
-#include "libchiaking/detail/users/held_credential.hpp"
-#include "libchiaking/detail/users/membership.hpp"
-#include "libchiaking/detail/users/plus_status.hpp"
-#include "libchiaking/platform/runtime/stop_token.hpp"
+#include "../expected.hpp"
+#include "../secret_string.hpp"
+#include "account_id.hpp"
+#include "credential_store.hpp"
+#include "held_credential.hpp"
+#include "membership.hpp"
+#include "plus_status.hpp"
+#include "../../platform/runtime/stop_token.hpp"
 
 #include <atomic>
 #include <chrono>

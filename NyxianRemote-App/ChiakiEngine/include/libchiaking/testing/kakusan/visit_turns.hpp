@@ -2,9 +2,9 @@
 /// @brief Declares VisitTurns, which runs a guest visit one turn at a time.
 #pragma once
 
-#include "libchiaking/detail/kakusan/guest_visit.hpp"
-#include "libchiaking/platform/runtime/clock_provider.hpp"
-#include "libchiaking/platform/runtime/threading.hpp"
+#include "../../detail/kakusan/guest_visit.hpp"
+#include "../../platform/runtime/clock_provider.hpp"
+#include "../../platform/runtime/threading.hpp"
 
 #include <chrono>
 #include <cstddef>

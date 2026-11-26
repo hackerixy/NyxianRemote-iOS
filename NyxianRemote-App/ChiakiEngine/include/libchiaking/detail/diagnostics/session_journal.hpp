@@ -2,10 +2,10 @@
 /// @brief Declares SessionJournal, the bounded diagnostic log of one session.
 #pragma once
 
-#include "libchiaking/detail/diagnostics/api_capture.hpp"
-#include "libchiaking/detail/diagnostics/log_queue.hpp"
-#include "libchiaking/platform/diagnostics/provider.hpp"
-#include "libchiaking/platform/runtime/threading.hpp"
+#include "api_capture.hpp"
+#include "log_queue.hpp"
+#include "../../platform/diagnostics/provider.hpp"
+#include "../../platform/runtime/threading.hpp"
 
 #include <atomic>
 #include <chrono>

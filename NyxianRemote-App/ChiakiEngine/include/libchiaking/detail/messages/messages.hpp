@@ -3,10 +3,10 @@
 /// message conversations and sends text in them.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/messages/conversation.hpp"
-#include "libchiaking/detail/users/ps_user.hpp"
-#include "libchiaking/platform/runtime/stop_token.hpp"
+#include "../expected.hpp"
+#include "conversation.hpp"
+#include "../users/ps_user.hpp"
+#include "../../platform/runtime/stop_token.hpp"
 
 #include <cstddef>
 #include <string>

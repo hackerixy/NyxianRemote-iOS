@@ -3,7 +3,7 @@
 /// random providers behave as the library requires.
 #pragma once
 
-#include <libchiaking/platform/factory.hpp>
+#include "factory.hpp"
 
 #include <array>
 #include <atomic>

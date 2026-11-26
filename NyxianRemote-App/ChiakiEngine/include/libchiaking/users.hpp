@@ -19,7 +19,7 @@ class RequestBudget;
 
 }  // namespace libchiaking::users
 
-#include "libchiaking/detail/users/ps_user.hpp"
-#include "libchiaking/detail/users/request_budget.hpp"
-#include "libchiaking/detail/users/signed_in_users.hpp"
-#include "libchiaking/users_types.hpp"
+#include "detail/users/ps_user.hpp"
+#include "detail/users/request_budget.hpp"
+#include "detail/users/signed_in_users.hpp"
+#include "users_types.hpp"

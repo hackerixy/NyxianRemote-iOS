@@ -3,9 +3,9 @@
 /// a play session.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/users/ps_user.hpp"
-#include "libchiaking/platform/runtime/stop_token.hpp"
+#include "../expected.hpp"
+#include "../users/ps_user.hpp"
+#include "../../platform/runtime/stop_token.hpp"
 
 #include <cstdint>
 #include <memory>

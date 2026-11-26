@@ -3,12 +3,12 @@
 /// session, and kakusan::VisitOutcome.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/kakusan/invitation.hpp"
-#include "libchiaking/detail/kakusan/remembered_devices.hpp"
-#include "libchiaking/detail/kakusan/values.hpp"
-#include "libchiaking/detail/play/session_share.hpp"
-#include "libchiaking/platform/diagnostics/provider.hpp"
+#include "../expected.hpp"
+#include "invitation.hpp"
+#include "remembered_devices.hpp"
+#include "values.hpp"
+#include "../play/session_share.hpp"
+#include "../../platform/diagnostics/provider.hpp"
 
 #include <atomic>
 #include <chrono>

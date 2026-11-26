@@ -3,7 +3,7 @@
 /// console profile.
 #pragma once
 
-#include "libchiaking/detail/secret_array.hpp"
+#include "../secret_array.hpp"
 
 #include <algorithm>
 #include <cstddef>

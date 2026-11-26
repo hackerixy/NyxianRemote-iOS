@@ -3,7 +3,7 @@
 /// the host supplies no gateway port.
 #pragma once
 
-#include <libchiaking/platform/gateway/provider.hpp>
+#include "provider.hpp"
 
 namespace libchiaking::platform {
 

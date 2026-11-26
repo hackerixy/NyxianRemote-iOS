@@ -3,9 +3,9 @@
 /// or to a cloud game.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/play/input_refusal.hpp"
-#include "libchiaking/detail/play/outcome.hpp"
+#include "../expected.hpp"
+#include "input_refusal.hpp"
+#include "outcome.hpp"
 
 #include <cstddef>
 #include <cstdint>

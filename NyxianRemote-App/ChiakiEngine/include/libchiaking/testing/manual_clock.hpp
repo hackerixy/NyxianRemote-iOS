@@ -2,8 +2,8 @@
 /// @brief Declares ManualClock, a clock that moves only when a test moves it.
 #pragma once
 
-#include "libchiaking/platform/runtime/clock_provider.hpp"
-#include "libchiaking/platform/runtime/time_units.hpp"
+#include "../platform/runtime/clock_provider.hpp"
+#include "../platform/runtime/time_units.hpp"
 
 #include <chrono>
 #include <cstdint>

@@ -4,7 +4,7 @@
 /// TrophyId for one trophy.
 #pragma once
 
-#include "libchiaking/detail/strong_text.hpp"
+#include "../strong_text.hpp"
 
 #include <compare>
 #include <cstddef>

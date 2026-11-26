@@ -3,8 +3,8 @@
 /// real cryptography.
 #pragma once
 
-#include "libchiaking/platform/dtls/provider.hpp"
-#include "libchiaking/testing/split_mix.hpp"
+#include "../platform/dtls/provider.hpp"
+#include "split_mix.hpp"
 
 #include <algorithm>
 #include <atomic>

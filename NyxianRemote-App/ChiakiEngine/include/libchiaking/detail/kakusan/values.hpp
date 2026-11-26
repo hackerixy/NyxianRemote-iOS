@@ -3,8 +3,8 @@
 /// refusals, seats, codes and sharing rules.
 #pragma once
 
-#include "libchiaking/detail/kakusan/protocol_reason.hpp"
-#include "libchiaking/detail/secret_array.hpp"
+#include "protocol_reason.hpp"
+#include "../secret_array.hpp"
 
 #include <algorithm>
 #include <array>

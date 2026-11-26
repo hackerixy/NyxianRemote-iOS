@@ -3,20 +3,20 @@
 /// outcomes of looking for it and waking it.
 #pragma once
 
-#include "libchiaking/detail/consoles/console_name.hpp"
-#include "libchiaking/detail/consoles/console_store.hpp"
-#include "libchiaking/detail/consoles/console_titles.hpp"
-#include "libchiaking/detail/consoles/device_uid.hpp"
-#include "libchiaking/detail/consoles/firmware.hpp"
-#include "libchiaking/detail/consoles/hardware_id.hpp"
-#include "libchiaking/detail/consoles/home_network.hpp"
-#include "libchiaking/detail/consoles/host.hpp"
-#include "libchiaking/detail/consoles/pairing.hpp"
-#include "libchiaking/detail/consoles/starting.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
-#include "libchiaking/detail/users/ps_user.hpp"
-#include "libchiaking/platform/runtime/stop_token.hpp"
+#include "console_name.hpp"
+#include "console_store.hpp"
+#include "console_titles.hpp"
+#include "device_uid.hpp"
+#include "firmware.hpp"
+#include "hardware_id.hpp"
+#include "home_network.hpp"
+#include "host.hpp"
+#include "pairing.hpp"
+#include "starting.hpp"
+#include "../expected.hpp"
+#include "../users/account_id.hpp"
+#include "../users/ps_user.hpp"
+#include "../../platform/runtime/stop_token.hpp"
 
 #include <atomic>
 #include <chrono>

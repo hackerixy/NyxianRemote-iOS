@@ -3,7 +3,7 @@
 /// haptics, trigger effects and indicator lights.
 #pragma once
 
-#include "libchiaking/detail/controllers/seat_number.hpp"
+#include "seat_number.hpp"
 
 #include <algorithm>
 #include <array>

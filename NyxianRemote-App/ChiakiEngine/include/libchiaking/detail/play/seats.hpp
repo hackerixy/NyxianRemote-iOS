@@ -3,14 +3,14 @@
 /// further ones are added and removed.
 #pragma once
 
-#include "libchiaking/detail/controllers/controller_feedback.hpp"
-#include "libchiaking/detail/controllers/controller_state.hpp"
-#include "libchiaking/detail/controllers/seat_number.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/play/access_code.hpp"
-#include "libchiaking/detail/play/input_refusal.hpp"
-#include "libchiaking/detail/play/outcome.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
+#include "../controllers/controller_feedback.hpp"
+#include "../controllers/controller_state.hpp"
+#include "../controllers/seat_number.hpp"
+#include "../expected.hpp"
+#include "access_code.hpp"
+#include "input_refusal.hpp"
+#include "outcome.hpp"
+#include "../users/account_id.hpp"
 
 #include <array>
 #include <compare>

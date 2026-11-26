@@ -3,21 +3,21 @@
 /// forgets consoles.
 #pragma once
 
-#include "libchiaking/detail/consoles/account_console.hpp"
-#include "libchiaking/detail/consoles/console.hpp"
-#include "libchiaking/detail/consoles/console_store.hpp"
-#include "libchiaking/detail/consoles/console_titles.hpp"
-#include "libchiaking/detail/consoles/game_invitation.hpp"
-#include "libchiaking/detail/consoles/hardware_id.hpp"
-#include "libchiaking/detail/consoles/host.hpp"
-#include "libchiaking/detail/consoles/internet_pairing.hpp"
-#include "libchiaking/detail/consoles/network_search.hpp"
-#include "libchiaking/detail/consoles/pairing.hpp"
-#include "libchiaking/detail/consoles/session_sharing.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/users/np_title_id.hpp"
-#include "libchiaking/detail/users/ps_user.hpp"
-#include "libchiaking/platform/runtime/stop_token.hpp"
+#include "account_console.hpp"
+#include "console.hpp"
+#include "console_store.hpp"
+#include "console_titles.hpp"
+#include "game_invitation.hpp"
+#include "hardware_id.hpp"
+#include "host.hpp"
+#include "internet_pairing.hpp"
+#include "network_search.hpp"
+#include "pairing.hpp"
+#include "session_sharing.hpp"
+#include "../expected.hpp"
+#include "../users/np_title_id.hpp"
+#include "../users/ps_user.hpp"
+#include "../../platform/runtime/stop_token.hpp"
 
 #include <atomic>
 #include <cstddef>

@@ -3,12 +3,12 @@
 /// uses to follow and steer it.
 #pragma once
 
-#include "libchiaking/detail/catalog/platform.hpp"
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/play/datacenter.hpp"
-#include "libchiaking/detail/play/launch_refused.hpp"
-#include "libchiaking/detail/progress.hpp"
+#include "../catalog/platform.hpp"
+#include "../catalog/product_id.hpp"
+#include "../expected.hpp"
+#include "datacenter.hpp"
+#include "launch_refused.hpp"
+#include "../progress.hpp"
 
 #include <chrono>
 #include <cstdint>

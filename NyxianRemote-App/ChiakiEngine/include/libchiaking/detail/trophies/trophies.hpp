@@ -4,17 +4,17 @@
 /// trophy sets of the games the account played.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/trophies/current_trophies.hpp"
-#include "libchiaking/detail/trophies/title_sets.hpp"
-#include "libchiaking/detail/trophies/title_trophies.hpp"
-#include "libchiaking/detail/trophies/trophy_summary.hpp"
-#include "libchiaking/detail/trophies/trophy_title.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
-#include "libchiaking/detail/users/np_title_id.hpp"
-#include "libchiaking/detail/users/ps_user.hpp"
-#include "libchiaking/detail/users/request_budget.hpp"
-#include "libchiaking/platform/runtime/stop_token.hpp"
+#include "../expected.hpp"
+#include "current_trophies.hpp"
+#include "title_sets.hpp"
+#include "title_trophies.hpp"
+#include "trophy_summary.hpp"
+#include "trophy_title.hpp"
+#include "../users/account_id.hpp"
+#include "../users/np_title_id.hpp"
+#include "../users/ps_user.hpp"
+#include "../users/request_budget.hpp"
+#include "../../platform/runtime/stop_token.hpp"
 
 #include <chrono>
 #include <cstddef>

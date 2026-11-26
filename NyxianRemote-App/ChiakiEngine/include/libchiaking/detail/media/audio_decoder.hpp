@@ -3,9 +3,9 @@
 /// PCM.
 #pragma once
 
-#include "libchiaking/detail/expected.hpp"
-#include "libchiaking/detail/media/audio_error.hpp"
-#include "libchiaking/detail/media/media_sink.hpp"
+#include "../expected.hpp"
+#include "audio_error.hpp"
+#include "media_sink.hpp"
 
 #include <array>
 #include <cstddef>

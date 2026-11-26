@@ -3,7 +3,7 @@
 /// title.
 #pragma once
 
-#include "libchiaking/detail/users/membership.hpp"
+#include "../users/membership.hpp"
 
 #include <cstdint>
 #include <optional>

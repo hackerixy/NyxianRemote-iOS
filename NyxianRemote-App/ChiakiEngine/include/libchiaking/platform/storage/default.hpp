@@ -2,7 +2,7 @@
 /// @brief Declares DefaultStorageProvider, the stock file-backed RecordStore.
 #pragma once
 
-#include <libchiaking/platform/storage/record_store.hpp>
+#include "record_store.hpp"
 
 #include <memory>
 #include <span>

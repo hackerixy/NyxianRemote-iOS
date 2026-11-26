@@ -3,11 +3,11 @@
 /// router to forward a UDP port for an internet session.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
-#include <libchiaking/platform/net/poller.hpp>
-#include <libchiaking/platform/net/types.hpp>
-#include <libchiaking/platform/runtime/clock_provider.hpp>
-#include <libchiaking/platform/runtime/threading.hpp>
+#include "../../detail/expected.hpp"
+#include "../net/poller.hpp"
+#include "../net/types.hpp"
+#include "../runtime/clock_provider.hpp"
+#include "../runtime/threading.hpp"
 
 #include <chrono>
 #include <memory>

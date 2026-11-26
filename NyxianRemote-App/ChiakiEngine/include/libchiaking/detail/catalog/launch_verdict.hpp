@@ -3,17 +3,17 @@
 /// now, with LaunchRefusal and ClearedLaunch.
 #pragma once
 
-#include "libchiaking/detail/catalog/call_failure.hpp"
-#include "libchiaking/detail/catalog/my_game.hpp"
-#include "libchiaking/detail/catalog/owned_title.hpp"
-#include "libchiaking/detail/catalog/platform.hpp"
-#include "libchiaking/detail/catalog/product_id.hpp"
-#include "libchiaking/detail/catalog/release_date.hpp"
-#include "libchiaking/detail/catalog/store_locale.hpp"
-#include "libchiaking/detail/catalog/storefront_answer.hpp"
-#include "libchiaking/detail/catalog/streamable_list.hpp"
-#include "libchiaking/detail/catalog/wall_time.hpp"
-#include "libchiaking/detail/users/membership.hpp"
+#include "call_failure.hpp"
+#include "my_game.hpp"
+#include "owned_title.hpp"
+#include "platform.hpp"
+#include "product_id.hpp"
+#include "release_date.hpp"
+#include "store_locale.hpp"
+#include "storefront_answer.hpp"
+#include "streamable_list.hpp"
+#include "wall_time.hpp"
+#include "../users/membership.hpp"
 
 #include <chrono>
 #include <cstdint>

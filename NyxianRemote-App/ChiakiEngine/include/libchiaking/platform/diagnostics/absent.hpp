@@ -3,7 +3,7 @@
 /// when the host supplies no log sink.
 #pragma once
 
-#include <libchiaking/platform/diagnostics/provider.hpp>
+#include "provider.hpp"
 
 namespace libchiaking::platform {
 
