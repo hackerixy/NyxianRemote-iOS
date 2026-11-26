@@ -4,8 +4,8 @@
 /// implements to keep the measurements between runs.
 #pragma once
 
-#include "libchiaking/detail/catalog/platform.hpp"
-#include "libchiaking/detail/expected.hpp"
+#include "../catalog/platform.hpp"
+#include "../expected.hpp"
 
 #include <chrono>
 #include <compare>

@@ -5,10 +5,10 @@
 
 #include "../expected.hpp"
 #include "account_context.hpp"
-#include "libchiaking/detail/users/account_id.hpp"
-#include "libchiaking/detail/users/credentials.hpp"
-#include "libchiaking/detail/users/device_id.hpp"
-#include "libchiaking/detail/users/sign_in.hpp"
+#include "account_id.hpp"
+#include "credentials.hpp"
+#include "device_id.hpp"
+#include "sign_in.hpp"
 
 #include <chrono>
 #include <cstdint>

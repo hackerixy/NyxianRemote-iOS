@@ -3,11 +3,11 @@
 /// variable-length secrets that wipe themselves.
 #pragma once
 
-#include <libchiaking/detail/expected.hpp>
+#include "expected.hpp"
 #include <utility>
 
-#include <libchiaking/detail/secure_zero.hpp>
-#include <libchiaking/detail/wiping_allocator.hpp>
+#include "secure_zero.hpp"
+#include "wiping_allocator.hpp"
 
 #include <cstddef>
 #include <functional>
