@@ -51,6 +51,8 @@
 		<string>$(SDKROOT)</string>
 		<string>-resource-dir</string>
 		<string>$(BSROOT)/Include</string>
+		<string>-I</string>
+		<string>ChiakiEngine/include</string>
 		<string>-L$(BSROOT)/lib</string>
 		<string>-lclang_rt.ios</string>
 		<string>-fmodules</string>
