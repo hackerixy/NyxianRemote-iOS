@@ -3,10 +3,10 @@
 /// carried in.
 #pragma once
 
-#include <libchiaking/detail/secret_string.hpp>
-#include "libchiaking/platform/http/values.hpp"
+#include "../secret_string.hpp"
+#include "../../platform/http/values.hpp"
 
-#include <libchiaking/detail/expected.hpp>
+#include "../expected.hpp"
 
 #include <algorithm>
 #include <cstdint>

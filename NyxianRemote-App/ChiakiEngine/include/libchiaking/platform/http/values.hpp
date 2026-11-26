@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include <libchiaking/detail/secret_string.hpp>
+#include "../../detail/secret_string.hpp"
 
 namespace libchiaking::platform {
 
