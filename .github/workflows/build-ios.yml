@@ -1,26 +1,20 @@
 name: NyxianRemote iOS Build
-
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
   actions: read
-
 jobs:
   build:
     name: Build NyxianRemote for iOS
     runs-on: macos-15
-
     steps:
       - name: Checkout app source
         uses: actions/checkout@v4
         with:
           ref: app-source-import
-
       - name: Show Xcode version
         run: xcodebuild -version
-
       - name: Download Chiaki iOS libraries
         uses: actions/download-artifact@v4
         with:
@@ -29,25 +23,28 @@ jobs:
           run-id: 46137372368
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: NyxianRemote-App/BuildArtifacts
-
-      - name: Verify Chiaki libraries
+      - name: Debug Chiaki library files
         run: |
-          echo "Checking Chiaki libraries..."
-
-          test -f NyxianRemote-App/BuildArtifacts/lib/liblibchiaking.a
-          test -f NyxianRemote-App/BuildArtifacts/lib/liblibchiaking_chiaki_ng.a
-          test -f NyxianRemote-App/BuildArtifacts/lib/libcrypto.a
-          test -d NyxianRemote-App/BuildArtifacts/include/libchiaking
-
-          echo "All required libraries found."
-
+          echo "Downloaded artifact contents:"
+          ls -lahR NyxianRemote-App/BuildArtifacts
+          echo "Static libraries:"
+          find NyxianRemote-App/BuildArtifacts -type f -name "*.a"
+      - name: Locate and verify Chiaki libraries
+        run: |
+          ROOT="NyxianRemote-App/BuildArtifacts"
+          echo "Searching for required libraries..."
+          find "$ROOT" -type f -name "liblibchiaking.a"
+          find "$ROOT" -type f -name "liblibchiaking_chiaki_ng.a"
+          find "$ROOT" -type f -name "libcrypto.a"
+          test -n "$(find "$ROOT" -type f -name "liblibchiaking.a" -print -quit)"
+          test -n "$(find "$ROOT" -type f -name "liblibchiaking_chiaki_ng.a" -print -quit)"
+          test -n "$(find "$ROOT" -type f -name "libcrypto.a" -print -quit)"
+          echo "Required Chiaki libraries found."
       - name: Install XcodeGen
         run: brew install xcodegen
-
       - name: Generate Xcode project
         working-directory: NyxianRemote-App
         run: xcodegen generate
-
       - name: Build NyxianRemote
         working-directory: NyxianRemote-App
         run: |
@@ -59,36 +56,25 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             build
-
       - name: Verify application
         run: |
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/NyxianRemote.app"
-
           if [ ! -d "$APP" ]; then
             echo "ERROR: NyxianRemote.app was not generated."
             exit 1
           fi
-
-          echo "NyxianRemote.app successfully generated."
-
+          echo "Application generated successfully."
       - name: Package unsigned IPA
         run: |
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/NyxianRemote.app"
-
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
-
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
-
           cd "$RUNNER_TEMP/ipa"
-
           ditto -c -k --sequesterRsrc --keepParent \
             Payload \
             "$GITHUB_WORKSPACE/NyxianRemote-unsigned.ipa"
-
           test -f "$GITHUB_WORKSPACE/NyxianRemote-unsigned.ipa"
-
-          echo "IPA package generated successfully."
-
+          echo "IPA generated successfully."
       - name: Upload NyxianRemote IPA
         uses: actions/upload-artifact@v4
         with:
