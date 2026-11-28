@@ -1,0 +1,83 @@
+name: NyxianRemote iOS Build
+
+on:
+  workflow_dispatch:
+
+  push:
+    branches:
+      - app-source-import
+    paths:
+      - "NyxianRemote-App/**"
+      - ".github/workflows/ios-build.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    name: Build with Xcode
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Download Chiaki iOS libraries
+        uses: actions/download-artifact@v4
+        with:
+          name: chiaki-ng-ios-arm64
+          repository: ${{ github.repository }}
+          run-id: 45478065843
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: NyxianRemote-App/BuildArtifacts
+
+      - name: Verify libraries
+        run: |
+          test -f NyxianRemote-App/BuildArtifacts/lib/liblibchiaking.a
+          test -f NyxianRemote-App/BuildArtifacts/lib/liblibchiaking_chiaki_ng.a
+          test -d NyxianRemote-App/BuildArtifacts/include/libchiaking
+          echo "Chiaki artifacts verified"
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          cd NyxianRemote-App
+          xcodegen generate
+
+      - name: Build NyxianRemote
+        run: |
+          xcodebuild \
+            -project NyxianRemote-App/NyxianRemote.xcodeproj \
+            -scheme NyxianRemote \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+
+          cp -R \
+            "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/NyxianRemote.app" \
+            "$RUNNER_TEMP/ipa/Payload/"
+
+          cd "$RUNNER_TEMP/ipa"
+          ditto -c -k --sequesterRsrc --keepParent \
+            Payload \
+            "$GITHUB_WORKSPACE/NyxianRemote-unsigned.ipa"
+
+      - name: Upload build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NyxianRemote-unsigned-IPA
+          path: NyxianRemote-unsigned.ipa
+          retention-days: 14
