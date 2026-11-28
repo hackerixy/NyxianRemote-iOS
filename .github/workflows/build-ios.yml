@@ -1,20 +1,26 @@
 name: NyxianRemote iOS Build
+
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
   actions: read
+
 jobs:
   build:
     name: Build NyxianRemote for iOS
     runs-on: macos-15
+
     steps:
       - name: Checkout app source
         uses: actions/checkout@v4
         with:
           ref: app-source-import
+
       - name: Show Xcode version
         run: xcodebuild -version
+
       - name: Download Chiaki iOS libraries
         uses: actions/download-artifact@v4
         with:
@@ -23,52 +29,110 @@ jobs:
           run-id: 46137372368
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/chiaki-artifacts
-      - name: Locate Chiaki libraries
+
+      - name: Extract and install Chiaki libraries
         shell: bash
         run: |
+          set -euo pipefail
+
           ROOT="$RUNNER_TEMP/chiaki-artifacts"
-          echo "Searching downloaded artifact..."
-          find "$ROOT" -type f | sort
-          LIB_DIR=$(find "$ROOT" -type f -name "liblibchiaking.a" -print -quit)
-          if [ -z "$LIB_DIR" ]; then
-            echo "ERROR: liblibchiaking.a not found"
+          EXTRACTED="$RUNNER_TEMP/chiaki-extracted"
+          DEST="$GITHUB_WORKSPACE/NyxianRemote-App/BuildArtifacts"
+
+          mkdir -p "$EXTRACTED" "$DEST/lib" "$DEST/include"
+
+          echo "Downloaded artifact contents:"
+          find "$ROOT" -maxdepth 3 -type f
+
+          ARCHIVE=$(find "$ROOT" -type f -name "*.tar.gz" -print -quit)
+
+          if [ -z "$ARCHIVE" ]; then
+            echo "ERROR: Chiaki tar.gz archive not found."
             exit 1
           fi
-          LIB_DIR=$(dirname "$LIB_DIR")
-          INCLUDE_DIR=$(find "$ROOT" -type d -path "*/include/libchiaking" -print -quit)
+
+          echo "Extracting: $ARCHIVE"
+
+          tar -xzf "$ARCHIVE" -C "$EXTRACTED"
+
+          echo "Searching for Chiaki libraries..."
+
+          LIB_FILE=$(find "$EXTRACTED" -type f -name "liblibchiaking.a" -print -quit)
+
+          if [ -z "$LIB_FILE" ]; then
+            echo "ERROR: liblibchiaking.a not found."
+            find "$EXTRACTED" -type f
+            exit 1
+          fi
+
+          LIB_DIR=$(dirname "$LIB_FILE")
+
+          INCLUDE_DIR=$(find "$EXTRACTED" -type d -path "*/include/libchiaking" -print -quit)
+
           if [ -z "$INCLUDE_DIR" ]; then
-            echo "ERROR: Chiaki headers not found"
+            echo "ERROR: Chiaki headers not found."
+            find "$EXTRACTED" -type d
             exit 1
           fi
-          INCLUDE_DIR=$(dirname "$INCLUDE_DIR")
-          echo "Found libraries: $LIB_DIR"
-          echo "Found headers: $INCLUDE_DIR"
-          mkdir -p "$GITHUB_WORKSPACE/NyxianRemote-App/BuildArtifacts"
-          cp -R "$LIB_DIR" "$GITHUB_WORKSPACE/NyxianRemote-App/BuildArtifacts/"
-          cp -R "$INCLUDE_DIR" "$GITHUB_WORKSPACE/NyxianRemote-App/BuildArtifacts/"
-          echo "Chiaki libraries located and copied."
+
+          INCLUDE_ROOT="${INCLUDE_DIR%/libchiaking}"
+
+          echo "Library directory: $LIB_DIR"
+          echo "Header directory: $INCLUDE_ROOT"
+
+          cp "$LIB_DIR"/*.a "$DEST/lib/"
+          cp -R "$INCLUDE_ROOT"/. "$DEST/include/"
+
+          echo "Installed libraries:"
+          ls -lh "$DEST/lib"
+
+          echo "Installed headers:"
+          ls "$DEST/include/libchiaking"
+
       - name: Verify Chiaki libraries
+        shell: bash
         run: |
+          set -euo pipefail
+
           ROOT="NyxianRemote-App/BuildArtifacts"
-          echo "Searching for required libraries..."
-          find "$ROOT" -type f | sort
-          test -f "$ROOT/lib/liblibchiaking.a" || {
-            echo "ERROR: Main Chiaki library missing"
-            exit 1
-          }
-          test -f "$ROOT/lib/liblibchiaking_chiaki_ng.a" || {
-            echo "ERROR: Chiaki NG library missing"
-            exit 1
-          }
-          echo "Library verification completed."
+
+          REQUIRED_LIBS=(
+            libcrypto.a
+            liblibchiaking.a
+            liblibchiaking_chiaki_ng.a
+            liblibchiaking_crypto_openssl.a
+            liblibchiaking_gf_complete.a
+            liblibchiaking_jerasure.a
+            liblibchiaking_nanopb.a
+            liblibchiaking_picohttpparser.a
+            liblibchiaking_simdutf.a
+          )
+
+          for LIB in "${REQUIRED_LIBS[@]}"; do
+            if [ ! -f "$ROOT/lib/$LIB" ]; then
+              echo "ERROR: Missing $LIB"
+              exit 1
+            fi
+
+            echo "FOUND: $LIB"
+          done
+
+          test -d "$ROOT/include/libchiaking"
+
+          echo "All Chiaki libraries and headers verified."
+
       - name: Install XcodeGen
         run: brew install xcodegen
+
       - name: Generate Xcode project
         working-directory: NyxianRemote-App
         run: xcodegen generate
+
       - name: Build NyxianRemote
         working-directory: NyxianRemote-App
         run: |
+          set -o pipefail
+
           xcodebuild \
             -project NyxianRemote.xcodeproj \
             -scheme NyxianRemote \
@@ -77,25 +141,44 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             build
+
       - name: Verify application
+        shell: bash
         run: |
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/NyxianRemote.app"
+
           if [ ! -d "$APP" ]; then
             echo "ERROR: NyxianRemote.app was not generated."
             exit 1
           fi
+
           echo "Application generated successfully."
+
+          ls -lah "$APP"
+
       - name: Package unsigned IPA
+        shell: bash
         run: |
+          set -euo pipefail
+
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/NyxianRemote.app"
-          mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
-          cd "$RUNNER_TEMP/ipa"
+          IPA_DIR="$RUNNER_TEMP/ipa"
+
+          mkdir -p "$IPA_DIR/Payload"
+
+          cp -R "$APP" "$IPA_DIR/Payload/"
+
+          cd "$IPA_DIR"
+
           ditto -c -k --sequesterRsrc --keepParent \
             Payload \
             "$GITHUB_WORKSPACE/NyxianRemote-unsigned.ipa"
-          test -f "$GITHUB_WORKSPACE/NyxianRemote-unsigned.ipa"
-          echo "IPA successfully packaged."
+
+          test -s "$GITHUB_WORKSPACE/NyxianRemote-unsigned.ipa"
+
+          echo "IPA created successfully."
+          ls -lh "$GITHUB_WORKSPACE/NyxianRemote-unsigned.ipa"
+
       - name: Upload NyxianRemote IPA
         uses: actions/upload-artifact@v4
         with:
