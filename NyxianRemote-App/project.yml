@@ -1,0 +1,88 @@
+name: NyxianRemote
+
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "16.3"
+
+targets:
+  NyxianRemote:
+    type: application
+    platform: iOS
+
+    sources:
+      - path: .
+        excludes:
+          - Config/**
+          - Resources/**
+          - ChiakiEngine/include/**
+          - "**/*.bak"
+          - "**/*.md"
+          - "**/*.plist"
+          - BridgeTest.c
+          - CppTest.cpp
+
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.NyxianRemote
+        PRODUCT_NAME: NyxianRemote
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.3"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        CLANG_CXX_LANGUAGE_STANDARD: c++23
+        CLANG_ENABLE_OBJC_ARC: YES
+        CLANG_ENABLE_MODULES: YES
+        SWIFT_OBJC_BRIDGING_HEADER: NyxianRemote-Bridging-Header.h
+
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/BuildArtifacts/include"
+          - "$(SRCROOT)/ChiakiEngine/include"
+          - "$(SRCROOT)/ChiakiBridge"
+
+        LIBRARY_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/BuildArtifacts/lib"
+
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-llibchiaking_chiaki_ng"
+          - "-llibchiaking"
+          - "-llibchiaking_crypto_openssl"
+          - "-llibchiaking_gf_complete"
+          - "-llibchiaking_jerasure"
+          - "-llibchiaking_nanopb"
+          - "-llibchiaking_picohttpparser"
+          - "-llibchiaking_simdutf"
+          - "-lcrypto"
+
+    info:
+      properties:
+        CFBundleDisplayName: NyxianRemote
+        NSLocalNetworkUsageDescription: Nyxian Remote uses your local network to discover and connect to your PlayStation.
+        NSBonjourServices:
+          - "_ps5._tcp"
+        UIRequiresFullScreen: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        "UISupportedInterfaceOrientations~ipad":
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+
+    dependencies:
+      - framework: Foundation.framework
+      - framework: UIKit.framework
+      - framework: Security.framework
+      - framework: Network.framework
+      - framework: AVFoundation.framework
+      - framework: VideoToolbox.framework
+      - framework: CoreMedia.framework
+      - framework: CoreVideo.framework
+      - framework: AudioToolbox.framework
+      - framework: GameController.framework
