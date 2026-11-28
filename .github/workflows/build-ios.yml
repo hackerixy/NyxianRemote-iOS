@@ -1,148 +1,98 @@
-name: Build Chiaki-ng Core for iOS
+name: NyxianRemote iOS Build
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'vendor/chiaki-ng-core/**'
-      - '.github/workflows/build-ios.yml'
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
-  build-ios:
+  build:
+    name: Build NyxianRemote for iOS
     runs-on: macos-15
 
     steps:
-      - name: Checkout
+      - name: Checkout app source
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          ref: app-source-import
 
-      - name: Select Xcode and iOS SDK
-        run: |
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
-          xcrun --sdk iphoneos --show-sdk-path
+      - name: Show Xcode version
+        run: xcodebuild -version
 
-      - name: Install CMake and Ninja
-        run: brew install cmake ninja
-
-      - name: Build OpenSSL for iOS ARM64
-        run: |
-          export CROSS_TOP="$(xcode-select -p)/Platforms/iPhoneOS.platform/Developer"
-          export CROSS_SDK="iPhoneOS.sdk"
-
-          git clone --depth 1 --branch openssl-3.5.4 \
-            https://github.com/openssl/openssl.git openssl-src
-
-          cd openssl-src
-
-          ./Configure ios64-cross \
-            no-shared no-tests no-apps \
-            --prefix="$GITHUB_WORKSPACE/openssl-ios"
-
-          make -j2
-          make install_sw
-
-          echo "===== OpenSSL installation ====="
-          find "$GITHUB_WORKSPACE/openssl-ios" -maxdepth 4 -type f | sort | head -100
-          echo "===== OpenSSL libraries ====="
-          ls -lah "$GITHUB_WORKSPACE/openssl-ios/lib" || true
-          echo "===== OpenSSL headers ====="
-          ls -lah "$GITHUB_WORKSPACE/openssl-ios/include/openssl" | head -30 || true
-
-      - name: Verify OpenSSL artifacts
-        run: |
-          echo "===== OpenSSL files ====="
-          find "$GITHUB_WORKSPACE/openssl-ios" -type f | grep -E 'libcrypto|libssl|opensslv.h' || true
-          echo "===== OpenSSL library details ====="
-          ls -lah "$GITHUB_WORKSPACE/openssl-ios/lib/" || true
-          echo "===== OpenSSL architecture ====="
-          file "$GITHUB_WORKSPACE/openssl-ios/lib/libcrypto.a" || true
-          echo "===== OpenSSL headers ====="
-          test -f "$GITHUB_WORKSPACE/openssl-ios/include/openssl/opensslv.h" && echo "Header exists" || echo "Header missing"
-
-      - name: Diagnose C++23 standard library
-        run: |
-          cat > /tmp/cxx23-test.cpp <<'CPP'
-          #include <expected>
-          #include <format>
-          #include <string>
-          int main() {
-              const std::expected<int, std::string> value{42};
-              return value && std::format("{}", *value) == "42" ? 0 : 1;
-          }
-          CPP
-
-          xcrun --sdk iphoneos clang++             -std=c++23             -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)"             -c /tmp/cxx23-test.cpp             -o /tmp/cxx23-test.o
-
-      - name: Configure Chiaki-ng Core
-        id: configure
-        continue-on-error: true
-        run: |
-          export DEVELOPER_DIR="$(xcode-select -p)"
-          export SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
-          export CC="$(xcrun --sdk iphoneos --find clang)"
-          export CXX="$(xcrun --sdk iphoneos --find clang++)"
-
-          set -o pipefail
-          cmake -S vendor/chiaki-ng-core -B build-ios -G Ninja \
-            -DCMAKE_C_COMPILER="$CC" \
-            -DCMAKE_CXX_COMPILER="$CXX" \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_CXX_STANDARD=23 \
-            -DCMAKE_CXX_STANDARD_REQUIRED=ON \
-            -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_SYSROOT=iphoneos \
-            -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=16.3 \
-            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
-            -DBUILD_TESTING=OFF \
-            -DLIBCHIAKING_BUILD_TESTS=OFF \
-            -DLIBCHIAKING_KAKUSAN=OFF \
-            -DLIBCHIAKING_CURL=OFF \
-            -DLIBCHIAKING_CRYPTO_OPENSSL=ON \
-            -DLIBCHIAKING_CRYPTO_BORINGSSL=OFF \
-            -DOPENSSL_ROOT_DIR="$GITHUB_WORKSPACE/openssl-ios" \
-            -DOPENSSL_INCLUDE_DIR="$GITHUB_WORKSPACE/openssl-ios/include" \
-            -DOPENSSL_CRYPTO_LIBRARY="$GITHUB_WORKSPACE/openssl-ios/lib/libcrypto.a" \
-            -DOPENSSL_SSL_LIBRARY="$GITHUB_WORKSPACE/openssl-ios/lib/libssl.a" \
-            -DOPENSSL_USE_STATIC_LIBS=TRUE 2>&1 | tee /tmp/chiaki-cmake-configure.log
-
-      - name: Upload CMake diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-cmake-diagnostics
-          path: |
-            build-ios/CMakeFiles/CMakeConfigureLog.yaml
-            build-ios/CMakeFiles/CMakeError.log
-            build-ios/CMakeFiles/CMakeOutput.log
-          if-no-files-found: warn
-
-      - name: Print configure failure
-        if: steps.configure.outcome == 'failure'
-        run: |
-          echo "===== CMake configure output ====="
-          cat /tmp/chiaki-cmake-configure.log || true
-          echo "===== CMake error log ====="
-          cat build-ios/CMakeFiles/CMakeError.log || true
-          exit 1
-
-      - name: Build core and crypto
-        run: |
-          cmake --build build-ios --parallel 2 \
-            --target libchiaking libchiaking_crypto_openssl libchiaking_chiaki_ng
-
-      - name: Package build artifacts
-        run: |
-          mkdir -p artifacts/include artifacts/lib
-          cp -R vendor/chiaki-ng-core/include/libchiaking artifacts/include/
-          find build-ios -name '*.a' -exec cp {} artifacts/lib/ \;
-          cp openssl-ios/lib/libcrypto.a artifacts/lib/
-          tar -czf chiaki-ng-ios-arm64.tar.gz artifacts
-
-      - name: Upload iOS library
-        uses: actions/upload-artifact@v4
+      - name: Download Chiaki iOS libraries
+        uses: actions/download-artifact@v4
         with:
           name: chiaki-ng-ios-arm64
-          path: chiaki-ng-ios-arm64.tar.gz
+          repository: hackerixy/NyxianRemote-iOS
+          run-id: 46137372368
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: NyxianRemote-App/BuildArtifacts
+
+      - name: Verify Chiaki libraries
+        run: |
+          echo "Checking Chiaki libraries..."
+
+          test -f NyxianRemote-App/BuildArtifacts/lib/liblibchiaking.a
+          test -f NyxianRemote-App/BuildArtifacts/lib/liblibchiaking_chiaki_ng.a
+          test -f NyxianRemote-App/BuildArtifacts/lib/libcrypto.a
+          test -d NyxianRemote-App/BuildArtifacts/include/libchiaking
+
+          echo "All required libraries found."
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: NyxianRemote-App
+        run: xcodegen generate
+
+      - name: Build NyxianRemote
+        working-directory: NyxianRemote-App
+        run: |
+          xcodebuild \
+            -project NyxianRemote.xcodeproj \
+            -scheme NyxianRemote \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Verify application
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/NyxianRemote.app"
+
+          if [ ! -d "$APP" ]; then
+            echo "ERROR: NyxianRemote.app was not generated."
+            exit 1
+          fi
+
+          echo "NyxianRemote.app successfully generated."
+
+      - name: Package unsigned IPA
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/NyxianRemote.app"
+
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+
+          cd "$RUNNER_TEMP/ipa"
+
+          ditto -c -k --sequesterRsrc --keepParent \
+            Payload \
+            "$GITHUB_WORKSPACE/NyxianRemote-unsigned.ipa"
+
+          test -f "$GITHUB_WORKSPACE/NyxianRemote-unsigned.ipa"
+
+          echo "IPA package generated successfully."
+
+      - name: Upload NyxianRemote IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: NyxianRemote-unsigned-IPA
+          path: NyxianRemote-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
