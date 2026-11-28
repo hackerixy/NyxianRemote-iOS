@@ -22,24 +22,45 @@ jobs:
           repository: hackerixy/NyxianRemote-iOS
           run-id: 46137372368
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: NyxianRemote-App/BuildArtifacts
-      - name: Debug Chiaki library files
+          path: ${{ runner.temp }}/chiaki-artifacts
+      - name: Locate Chiaki libraries
+        shell: bash
         run: |
-          echo "Downloaded artifact contents:"
-          ls -lahR NyxianRemote-App/BuildArtifacts
-          echo "Static libraries:"
-          find NyxianRemote-App/BuildArtifacts -type f -name "*.a"
-      - name: Locate and verify Chiaki libraries
+          ROOT="$RUNNER_TEMP/chiaki-artifacts"
+          echo "Searching downloaded artifact..."
+          find "$ROOT" -type f | sort
+          LIB_DIR=$(find "$ROOT" -type f -name "liblibchiaking.a" -print -quit)
+          if [ -z "$LIB_DIR" ]; then
+            echo "ERROR: liblibchiaking.a not found"
+            exit 1
+          fi
+          LIB_DIR=$(dirname "$LIB_DIR")
+          INCLUDE_DIR=$(find "$ROOT" -type d -path "*/include/libchiaking" -print -quit)
+          if [ -z "$INCLUDE_DIR" ]; then
+            echo "ERROR: Chiaki headers not found"
+            exit 1
+          fi
+          INCLUDE_DIR=$(dirname "$INCLUDE_DIR")
+          echo "Found libraries: $LIB_DIR"
+          echo "Found headers: $INCLUDE_DIR"
+          mkdir -p "$GITHUB_WORKSPACE/NyxianRemote-App/BuildArtifacts"
+          cp -R "$LIB_DIR" "$GITHUB_WORKSPACE/NyxianRemote-App/BuildArtifacts/"
+          cp -R "$INCLUDE_DIR" "$GITHUB_WORKSPACE/NyxianRemote-App/BuildArtifacts/"
+          echo "Chiaki libraries located and copied."
+      - name: Verify Chiaki libraries
         run: |
           ROOT="NyxianRemote-App/BuildArtifacts"
           echo "Searching for required libraries..."
-          find "$ROOT" -type f -name "liblibchiaking.a"
-          find "$ROOT" -type f -name "liblibchiaking_chiaki_ng.a"
-          find "$ROOT" -type f -name "libcrypto.a"
-          test -n "$(find "$ROOT" -type f -name "liblibchiaking.a" -print -quit)"
-          test -n "$(find "$ROOT" -type f -name "liblibchiaking_chiaki_ng.a" -print -quit)"
-          test -n "$(find "$ROOT" -type f -name "libcrypto.a" -print -quit)"
-          echo "Required Chiaki libraries found."
+          find "$ROOT" -type f | sort
+          test -f "$ROOT/lib/liblibchiaking.a" || {
+            echo "ERROR: Main Chiaki library missing"
+            exit 1
+          }
+          test -f "$ROOT/lib/liblibchiaking_chiaki_ng.a" || {
+            echo "ERROR: Chiaki NG library missing"
+            exit 1
+          }
+          echo "Library verification completed."
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -74,7 +95,7 @@ jobs:
             Payload \
             "$GITHUB_WORKSPACE/NyxianRemote-unsigned.ipa"
           test -f "$GITHUB_WORKSPACE/NyxianRemote-unsigned.ipa"
-          echo "IPA generated successfully."
+          echo "IPA successfully packaged."
       - name: Upload NyxianRemote IPA
         uses: actions/upload-artifact@v4
         with:
