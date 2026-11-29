@@ -93,13 +93,13 @@ targets:
           - UIInterfaceOrientationLandscapeRight
 
     dependencies:
-      - framework: Foundation.framework
-      - framework: UIKit.framework
-      - framework: Security.framework
-      - framework: Network.framework
-      - framework: AVFoundation.framework
-      - framework: VideoToolbox.framework
-      - framework: CoreMedia.framework
-      - framework: CoreVideo.framework
-      - framework: AudioToolbox.framework
-      - framework: GameController.framework
+      - sdk: Foundation.framework
+      - sdk: UIKit.framework
+      - sdk: Security.framework
+      - sdk: Network.framework
+      - sdk: AVFoundation.framework
+      - sdk: VideoToolbox.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
+      - sdk: AudioToolbox.framework
+      - sdk: GameController.framework
