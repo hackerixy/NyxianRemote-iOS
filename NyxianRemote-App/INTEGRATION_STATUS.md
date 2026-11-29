@@ -1,34 +1,30 @@
 # NyxianRemote integration status
 
-## Changes in this package
+## Implemented in this update
 
-- Preserved the existing SwiftUI dashboard and manual IP entry.
-- Persisted the selected console IP, display name, and discovered host ID with `UserDefaults`.
-- Added IPv4 validation for manually entered and discovered addresses.
-- Removed the misleading generic C++ test status from the dashboard.
-- Updated the pairing screen to state clearly that no registration is performed and that credentials are not saved or transmitted.
-- Made the Objective-C++ bridge report the actual runtime state instead of claiming that Chiaki is ready.
-- Set the Nyxian project deployment target to iOS 16.3 to match the already-built core target.
-- Added the local-network usage description and Bonjour service declaration.
-- Fixed strict C compilation issues in `BridgeTest.c` (`strncasecmp`, feature macros).
+- Added a real Chiaki-ng runtime in the Objective-C++ bridge using the iOS ARM64 Chiaki-ng archives.
+- Wired the stock POSIX network provider, the Chiaki-ng OpenSSL crypto provider, and the native iOS `NSURLSession` HTTP provider into `ChiakiNg::open`.
+- Added a Keychain-backed `ConsoleStore` that persists PS5 registration keys and console metadata across app launches.
+- Connected the pairing screen to `KnownConsoles::pair_at_home` for PS5 local-network registration.
+- Added Base64 PSN Account ID parsing through Chiaki-ng's `AccountId::from_base64` and strict eight-digit PIN parsing through `PairingPin::parse`.
+- Added secure storage for the account's local home-user record through the existing encrypted credential store.
+- Added user-facing registration failure messages and preserved the existing UDP PS5 discovery function.
+- Updated XcodeGen sources so the iOS provider/store implementations are actually compiled into the app.
+- Fixed the build workflow to unpack the nested `chiaki-ng-ios-arm64.tar.gz` payload into the expected `BuildArtifacts/include` and `BuildArtifacts/lib` paths.
+- Enabled iOS local-network ATS access while retaining system TLS validation for HTTPS requests.
 
-## Verified here
+## Validation performed in this environment
 
-- `Config/Project.plist` parses successfully.
-- `BridgeTest.c` compiles with Clang C11 using `-Wall -Wextra -Werror` on the host.
-- The included static archive is named `liblibchiaking.a` and its archive members are legacy unity objects. This ZIP does not contain the complete Chiaki-ng iOS archive set or its public headers.
+- The supplied iOS artifact archive passed extraction and integrity checks.
+- The Chiaki-ng static archive members inspected as Mach-O ARM64 objects.
+- `PairingView.swift` passed Swift parser validation.
+- `project.yml` and the iOS GitHub Actions workflow passed YAML parsing.
+- The public Chiaki-ng API usage and the portable C++ store sources passed C++23 syntax checks.
 
-## Not implemented / blocked by missing inputs
+## Not yet verified
 
-This ZIP alone does not provide enough material to implement and validate real Chiaki-ng registration or Remote Play streaming. In particular, it does not include:
+This environment does not contain Xcode or the iOS SDK, so a complete iOS link/build could not be run here. The GitHub Actions macOS workflow must complete successfully before the resulting IPA can be considered build-verified. A real registration attempt also requires a PS5 that is awake, on the same local network, has Remote Play enabled, and is displaying a fresh registration code.
 
-- the matching `liblibchiaking_chiaki_ng.a` archive;
-- the matching crypto/OpenSSL and dependency archives from the successful iOS Actions build;
-- the Chiaki-ng public headers and generated configuration headers for that exact build;
-- a confirmed Nyxian builder linker configuration for those archives.
+## Scope boundary
 
-Therefore real pairing, PS5 authentication, stream setup, video decoding/display, audio, and controller input are intentionally not represented as working. The pairing button remains an explicit unavailable state rather than falsely reporting success.
-
-## Integration requirement
-
-Use the complete iOS artifact bundle produced by GitHub Actions run `45478065843`, including `liblibchiaking_chiaki_ng.a`, `liblibchiaking.a`, crypto and dependency archives, and the matching include tree. The exact matching build artifacts and headers must be integrated together; do not mix this ZIP's legacy archive with a different Chiaki-ng build.
+This update implements the **local PS5 registration/pairing phase**. It does not claim that Remote Play streaming, video/audio playout, controller input, wake-from-rest, or internet pairing are complete. Those require their own end-to-end integration and testing after pairing is confirmed.

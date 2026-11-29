@@ -1,64 +1,8 @@
 import SwiftUI
-import Security
+import Foundation
 
-// MARK: - Keychain
-
-enum NyxianKeychain {
-
-    static func save(_ value: String, for key: String) -> Bool {
-        guard let data = value.data(using: .utf8) else {
-            return false
-        }
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.example.NyxianRemote",
-            kSecAttrAccount as String: key
-        ]
-
-        SecItemDelete(query as CFDictionary)
-
-        var attributes = query
-        attributes[kSecValueData as String] = data
-
-        return SecItemAdd(
-            attributes as CFDictionary,
-            nil
-        ) == errSecSuccess
-    }
-
-    static func read(_ key: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.example.NyxianRemote",
-            kSecAttrAccount as String: key,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-
-        var result: CFTypeRef?
-
-        guard SecItemCopyMatching(
-            query as CFDictionary,
-            &result
-        ) == errSecSuccess,
-        let data = result as? Data else {
-            return nil
-        }
-
-        return String(data: data, encoding: .utf8)
-    }
-
-    static func delete(_ key: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.example.NyxianRemote",
-            kSecAttrAccount as String: key
-        ]
-
-        SecItemDelete(query as CFDictionary)
-    }
-}
+@_silgen_name("nyxian_pair_ps5")
+private func nyxian_pair_ps5(_ ip: UnsafePointer<CChar>, _ accountID: UnsafePointer<CChar>, _ pin: UnsafePointer<CChar>) -> UnsafePointer<CChar>
 
 // MARK: - Pairing View
 
@@ -71,7 +15,7 @@ struct PairingView: View {
 
     @State private var accountID = ""
     @State private var remotePIN = ""
-    @State private var consolePIN = ""
+    @State private var isPaired = false
 
     @State private var isRegistering = false
     @State private var message = "Enter your PSN Account ID and Remote Play PIN."
@@ -107,7 +51,7 @@ struct PairingView: View {
                                 .font(.system(size: 27, weight: .bold))
                                 .foregroundStyle(.white)
 
-                            Text("Register your console for Remote Play.")
+                            Text("Register this iPhone with your PS5 over your home network.")
                                 .foregroundStyle(.gray)
                         }
 
@@ -176,28 +120,9 @@ struct PairingView: View {
                             .foregroundStyle(.white)
                             .onChange(of: remotePIN) { value in
                                 remotePIN = String(
-                                    value.filter(\.isNumber).prefix(8)
+                                    value.filter { $0.isASCII && $0.isNumber }.prefix(8)
                                 )
                             }
-                        }
-
-                        // Optional console PIN
-
-                        VStack(alignment: .leading, spacing: 9) {
-                            Text("CONSOLE LOGIN PIN (OPTIONAL)")
-                                .font(.caption.bold())
-                                .tracking(1)
-                                .foregroundStyle(.gray)
-
-                            SecureField(
-                                "Console user PIN",
-                                text: $consolePIN
-                            )
-                            .keyboardType(.numberPad)
-                            .padding()
-                            .background(.white.opacity(0.07))
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .foregroundStyle(.white)
                         }
 
                         // Registration button
@@ -228,11 +153,9 @@ struct PairingView: View {
                             .font(.footnote)
                             .foregroundStyle(isError ? .red : .gray)
 
-                        Text(
-                            "Pairing is not available in this build. Your account ID and PIN are not saved or transmitted."
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.gray.opacity(0.8))
+                        Text("Your account record and pairing keys are stored on this iPhone. Pairing requires the PS5 to be awake, on the same network, and showing its current Remote Play registration code.")
+                            .font(.caption)
+                            .foregroundStyle(.gray.opacity(0.8))
                     }
                     .padding(22)
                 }
@@ -252,16 +175,51 @@ struct PairingView: View {
     }
 
     private var canRegister: Bool {
-        !accountID.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        ).isEmpty && remotePIN.count == 8
+        !accountID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && remotePIN.count == 8 && !isPaired
     }
 
     private func beginRegistration() {
-        // Actual Chiaki-ng registration is not connected yet.
-        // Do not store or pretend to register credentials here.
+        let cleanedAccount = accountID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedPIN = remotePIN.filter { $0.isASCII && $0.isNumber }
+        guard cleanedPIN.count == 8 else {
+            message = "Enter the current 8-digit code displayed by your PS5."
+            isError = true
+            return
+        }
 
-        message = "Registration engine not connected yet."
-        isError = true
+        isRegistering = true
+        isError = false
+        message = "Connecting to your PS5 and registering this device…"
+
+        let targetIP = consoleIP
+        let fallbackConsoleName = consoleName
+
+        Task.detached(priority: .userInitiated) {
+            let jsonPointer = targetIP.withCString { ipPointer in
+                cleanedAccount.withCString { accountPointer in
+                    cleanedPIN.withCString { pinPointer in
+                        nyxian_pair_ps5(ipPointer, accountPointer, pinPointer)
+                    }
+                }
+            }
+            let json = String(cString: jsonPointer)
+            let data = Data(json.utf8)
+            let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let success = payload?["success"] as? Bool ?? false
+            let resultMessage = payload?["message"] as? String ?? "The pairing engine returned an unreadable response."
+            let pairedName = payload?["consoleName"] as? String ?? fallbackConsoleName
+
+            await MainActor.run {
+                isRegistering = false
+                message = resultMessage
+                isError = !success
+                if success {
+                    isPaired = true
+                    accountID = ""
+                    remotePIN = ""
+                    message = "✓ Registered with \(pairedName). \(resultMessage)"
+                }
+            }
+        }
     }
 }

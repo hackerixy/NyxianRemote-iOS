@@ -1,0 +1,11 @@
+NYXIANREMOTE PAIRING IMPLEMENTATION UPDATE
+
+Target branch: app-source-import
+
+Replace the existing branch contents with the contents of this ZIP while keeping the same repository root. Commit and push the changes to app-source-import. The root .github/workflows/ios-build.yml workflow is included and will run on the branch update.
+
+The build workflow downloads the existing chiaki-ng-ios-arm64 artifact, extracts its nested tar.gz payload, generates the Xcode project, builds the unsigned iOS app, and uploads NyxianRemote-unsigned-IPA as a GitHub Actions artifact.
+
+Do not upload the ZIP as a single source file. Extract it first so that .github, NyxianRemote-App, and the project files retain their directory structure.
+
+After the build succeeds, install the generated IPA and test pairing with a PS5 that is awake, on the same LAN, has Remote Play enabled, and is showing a current 8-digit registration code.

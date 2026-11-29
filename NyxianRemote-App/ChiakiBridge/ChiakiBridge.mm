@@ -1,20 +1,199 @@
 #import "ChiakiBridge.h"
-
+#import <Foundation/Foundation.h>
 #import <arpa/inet.h>
 #import <ifaddrs.h>
 #import <net/if.h>
 #import <netinet/in.h>
 #import <sys/socket.h>
 #import <unistd.h>
-
+#include <cerrno>
 #include <algorithm>
 #include <chrono>
 #include <cctype>
 #include <cstring>
-#include <mutex>
 #include <sstream>
+
+#include "../ChiakiEngine/ios/ChiakiRecordStore.hpp"
+#include "../ChiakiEngine/ios/ChiakiCredentialStore.hpp"
+#include "../ChiakiEngine/ios/ChiakiDatacenterStore.hpp"
+#include "../ChiakiEngine/ios/ChiakiConsoleStore.hpp"
+#include "../ChiakiEngine/ios/ChiakiHTTPProvider.h"
+#include "../ChiakiEngine/include/libchiaking/chiaki_ng.hpp"
+#include "../ChiakiEngine/include/libchiaking/platform/default_factory.hpp"
+#include "../ChiakiEngine/include/libchiaking/platform/crypto/openssl/provider.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/consoles/host.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/consoles/pairing.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/users/account_id.hpp"
+
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
 
+using namespace libchiaking;
+using namespace libchiaking::platform;
+using namespace libchiaking::consoles;
+
+namespace {
+
+struct Runtime {
+    nyxian::ChiakiRecordStore records;
+    nyxian::ChiakiCredentialStore credentials;
+    nyxian::ChiakiDatacenterStore datacenters;
+    nyxian::ChiakiConsoleStore consoles;
+    OpenSslCryptoProvider crypto;
+    nyxian::ChiakiHTTPProvider http;
+    PlatformProviders providers;
+    DefaultPlatformFactory platform;
+    std::optional<ChiakiNg> engine;
+    std::string status;
+
+    Runtime()
+    : records(storagePath()),
+      credentials(records),
+      datacenters(records),
+      providers{.crypto=&crypto, .http=&http},
+      platform(providers) {
+        auto opened = ChiakiNg::open(
+            platform,
+            ChiakiNg::Stores{credentials, consoles, datacenters, nullptr, records});
+        if (!opened) {
+            status = opened.error() == ChiakiNg::Missing::http
+                ? "Chiaki-ng could not open: HTTP provider missing."
+                : "Chiaki-ng could not open: cryptography provider missing.";
+            return;
+        }
+        engine.emplace(std::move(*opened));
+        auto usersLoaded = engine->users().welcome_back();
+        auto consolesLoaded = engine->consoles().remember_saved();
+        status = "Chiaki-ng ready. Secure HTTP and OpenSSL providers initialized.";
+        if (!usersLoaded) status += " Saved users could not be loaded.";
+        if (!consolesLoaded) status += " Saved consoles could not be loaded.";
+    }
+
+    static std::filesystem::path storagePath() {
+        @autoreleasepool {
+            NSFileManager *fm = NSFileManager.defaultManager;
+            NSURL *url = [fm URLForDirectory:NSApplicationSupportDirectory
+                                    inDomain:NSUserDomainMask
+                           appropriateForURL:nil
+                                      create:YES
+                                       error:nil];
+            NSURL *app = [url URLByAppendingPathComponent:@"NyxianRemote" isDirectory:YES];
+            [fm createDirectoryAtURL:app withIntermediateDirectories:YES attributes:nil error:nil];
+            return std::filesystem::path(app.path.UTF8String ?: "/tmp/NyxianRemote");
+        }
+    }
+};
+
+std::mutex runtimeMutex;
+std::unique_ptr<Runtime> runtime;
+thread_local std::string resultBuffer;
+
+Runtime *getRuntime() {
+    std::lock_guard lock(runtimeMutex);
+    if (!runtime) runtime = std::make_unique<Runtime>();
+    return runtime.get();
+}
+
+void wipeString(std::string& value) {
+    volatile char *bytes = value.empty() ? nullptr : value.data();
+    for (std::size_t i = 0; i < value.size(); ++i) bytes[i] = 0;
+    value.clear();
+}
+
+std::string pairingReasonText(PairingFailure::Reason reason) {
+    switch (reason) {
+        case PairingFailure::Reason::address_not_for_generation: return "The supplied address is not valid for this console generation.";
+        case PairingFailure::Reason::unreachable: return "The PS5 could not be reached. Check that it is awake and on the same Wi-Fi network.";
+        case PairingFailure::Reason::refused: return "The PS5 rejected the registration code. Generate a new code and try again.";
+        case PairingFailure::Reason::unreadable_reply: return "The PS5 reply could not be authenticated or decrypted.";
+        case PairingFailure::Reason::malformed: return "The PS5 returned an invalid registration response.";
+        case PairingFailure::Reason::timed_out: return "The PS5 registration timed out.";
+        case PairingFailure::Reason::cancelled: return "Registration was cancelled.";
+        case PairingFailure::Reason::busy: return "The registration engine is busy. Try again.";
+        case PairingFailure::Reason::not_saved: return "The PS5 accepted registration, but secure storage could not save the pairing keys.";
+        case PairingFailure::Reason::remote_play_disabled: return "Remote Play is disabled on the PS5. Enable it in Settings and try again.";
+        case PairingFailure::Reason::internet_pairing_missing: return "Internet pairing is not configured. Use the home network pairing flow.";
+        case PairingFailure::Reason::unanswered: return "The account could not be verified for this operation.";
+        case PairingFailure::Reason::not_available: return "A required Chiaki-ng platform service is unavailable.";
+        case PairingFailure::Reason::needs_online_id: return "This console requires a signed-in PSN user.";
+        case PairingFailure::Reason::session_playing: return "Stop the current Remote Play session before pairing.";
+    }
+    return "An unknown PS5 registration error occurred.";
+}
+
+const char *jsonResult(bool ok, const std::string& message, const std::string& name = {}, const std::string& hardware = {}) {
+    @autoreleasepool {
+        NSDictionary *payload = @{ @"success":@(ok), @"message":[NSString stringWithUTF8String:message.c_str()] ?: @"",
+                                   @"consoleName":[NSString stringWithUTF8String:name.c_str()] ?: @"",
+                                   @"hardwareID":[NSString stringWithUTF8String:hardware.c_str()] ?: @"" };
+        NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+        NSString *json = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"{\"success\":false,\"message\":\"Unable to encode result\"}";
+        resultBuffer = json.UTF8String ?: "{}";
+        return resultBuffer.c_str();
+    }
+}
+}
+
+extern "C" const char *nyxian_chiaki_engine_status(void) {
+    Runtime *r = getRuntime();
+    resultBuffer = r->status;
+    return resultBuffer.c_str();
+}
+
+extern "C" const char *nyxian_pair_ps5(const char *ip, const char *base64_account_id, const char *registration_pin) {
+    if (!ip || !base64_account_id || !registration_pin)
+        return jsonResult(false, "Missing IP address, PSN account ID, or registration PIN.");
+
+    Runtime *r = getRuntime();
+    if (!r->engine)
+        return jsonResult(false, r->status);
+
+    const std::string hostText(ip);
+    const std::string accountText(base64_account_id);
+
+    auto accountID = AccountId::from_base64(accountText);
+    if (!accountID)
+        return jsonResult(false, "The Base64 PSN Account ID is invalid. It must decode to exactly 8 bytes.");
+
+    std::string pinText(registration_pin);
+    auto pin = PairingPin::parse(pinText);
+    wipeString(pinText);
+    if (!pin)
+        return jsonResult(false, "The PS5 registration PIN must contain exactly 8 digits.");
+
+    auto host = Host::create(hostText, Generation::ps5);
+    if (!host)
+        return jsonResult(false, "The console IP address is invalid.");
+
+    auto user = r->engine->users().add_home_user(*accountID, "Nyxian Remote Play");
+    if (!user)
+        return jsonResult(false, "Chiaki-ng could not create the local PSN account record.");
+
+    auto paired = r->engine->consoles().pair_at_home(
+        **user, *host, Generation::ps5, std::move(*pin));
+
+    if (!paired) {
+        const auto reason = static_cast<unsigned>(paired.error().reason);
+        std::string message = pairingReasonText(paired.error().reason) + " (Chiaki error " + std::to_string(reason) + ").";
+        if (paired.error().http_status)
+            message += " Console HTTP status: " + std::to_string(*paired.error().http_status) + ".";
+        return jsonResult(false, message);
+    }
+
+    auto console = *paired;
+    return jsonResult(true, "PS5 successfully registered. Pairing keys are stored securely in the iOS Keychain.", console->name(), console->hardware_id().text());
+}
+
+@implementation ChiakiBridge
+- (NSString *)engineStatus {
+    return [NSString stringWithUTF8String:nyxian_chiaki_engine_status()] ?: @"Chiaki-ng status unavailable.";
+}
+@end
+
+// Existing LAN discovery implementation retained alongside real Chiaki-ng pairing.
 namespace {
 
 constexpr uint16_t PS5_DISCOVERY_PORT = 9302;
@@ -399,16 +578,3 @@ extern "C" const char *nyxian_discover_ps5(void)
     return discoveryResult.c_str();
 }
 
-@implementation ChiakiBridge
-
-- (NSString *)engineStatus
-{
-    return @"PS5 discovery bridge initialized. Pairing and streaming are not yet integrated.";
-}
-
-@end
-
-extern "C" const char *nyxian_chiaki_engine_status(void)
-{
-    return "PS5 discovery bridge initialized";
-}

@@ -32,11 +32,29 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: NyxianRemote-App/BuildArtifacts
 
+      - name: Extract Chiaki libraries
+        run: |
+          test -f NyxianRemote-App/BuildArtifacts/chiaki-ng-ios-arm64.tar.gz
+          tar -xzf NyxianRemote-App/BuildArtifacts/chiaki-ng-ios-arm64.tar.gz --strip-components=1 -C NyxianRemote-App/BuildArtifacts
+          rm NyxianRemote-App/BuildArtifacts/chiaki-ng-ios-arm64.tar.gz
+
       - name: Verify libraries
         run: |
-          test -f NyxianRemote-App/BuildArtifacts/lib/liblibchiaking.a
-          test -f NyxianRemote-App/BuildArtifacts/lib/liblibchiaking_chiaki_ng.a
+          for library in \
+            liblibchiaking.a \
+            liblibchiaking_chiaki_ng.a \
+            liblibchiaking_crypto_openssl.a \
+            liblibchiaking_gf_complete.a \
+            liblibchiaking_jerasure.a \
+            liblibchiaking_nanopb.a \
+            liblibchiaking_picohttpparser.a \
+            liblibchiaking_simdutf.a \
+            libcrypto.a; do
+            test -f "NyxianRemote-App/BuildArtifacts/lib/$library" || { echo "Missing $library"; exit 1; }
+          done
           test -d NyxianRemote-App/BuildArtifacts/include/libchiaking
+          test -f NyxianRemote-App/ChiakiEngine/ios/ChiakiConsoleStore.mm
+          test -f NyxianRemote-App/ChiakiEngine/ios/ChiakiHTTPProvider.mm
           echo "Chiaki artifacts verified"
 
       - name: Show Xcode version
@@ -49,6 +67,12 @@ jobs:
         run: |
           cd NyxianRemote-App
           xcodegen generate
+
+      - name: Verify iOS archive architectures
+        run: |
+          for library in NyxianRemote-App/BuildArtifacts/lib/*.a; do
+            file "$library"
+          done
 
       - name: Build NyxianRemote
         run: |
