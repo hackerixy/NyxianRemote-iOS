@@ -7,13 +7,9 @@ options:
 
 settings:
   base:
-    PRODUCT_BUNDLE_IDENTIFIER: com.example.NyxianRemote
-    PRODUCT_NAME: NyxianRemote
-    MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "16.3"
     TARGETED_DEVICE_FAMILY: "1,2"
-    SWIFT_VERSION: "5.0"
     CLANG_CXX_LANGUAGE_STANDARD: "c++23"
     CLANG_ENABLE_OBJC_ARC: YES
     CLANG_ENABLE_MODULES: YES
@@ -24,14 +20,28 @@ targets:
     platform: iOS
 
     sources:
-      - path: ContentView.swift
-      - path: NyxianRemoteApp.swift
-      - path: PairingView.swift
-      - path: ChiakiBridge/ChiakiBridge.mm
+      - path: .
+        excludes:
+          - Config/**
+          - Resources/**
+          - BuildArtifacts/**
+          - ChiakiEngine/**
+          - "**/*.bak"
+          - "**/*.md"
+          - "**/*.plist"
+          - BridgeTest.c
+          - CppTest.cpp
 
     settings:
       base:
-        SWIFT_OBJC_BRIDGING_HEADER: "$(SRCROOT)/NyxianRemote-Bridging-Header.h"
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.NyxianRemote
+        PRODUCT_NAME: NyxianRemote
+        PRODUCT_MODULE_NAME: NyxianRemote
+
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+
+        SWIFT_OBJC_BRIDGING_HEADER: NyxianRemote-Bridging-Header.h
 
         HEADER_SEARCH_PATHS:
           - "$(inherited)"
@@ -56,16 +66,26 @@ targets:
           - "-lcrypto"
 
     info:
+      path: Info.plist
       properties:
         CFBundleDisplayName: NyxianRemote
-        NSLocalNetworkUsageDescription: NyxianRemote uses your local network to discover and connect to your PlayStation.
+        CFBundleName: NyxianRemote
+
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+
+        NSLocalNetworkUsageDescription: "NyxianRemote uses your local network to discover and connect to your PlayStation."
+
         NSBonjourServices:
           - "_ps5._tcp"
+
         UIRequiresFullScreen: false
+
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+
         "UISupportedInterfaceOrientations~ipad":
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
@@ -73,13 +93,13 @@ targets:
           - UIInterfaceOrientationLandscapeRight
 
     dependencies:
-      - sdk: Foundation.framework
-      - sdk: UIKit.framework
-      - sdk: Security.framework
-      - sdk: Network.framework
-      - sdk: AVFoundation.framework
-      - sdk: VideoToolbox.framework
-      - sdk: CoreMedia.framework
-      - sdk: CoreVideo.framework
-      - sdk: AudioToolbox.framework
-      - sdk: GameController.framework
+      - framework: Foundation.framework
+      - framework: UIKit.framework
+      - framework: Security.framework
+      - framework: Network.framework
+      - framework: AVFoundation.framework
+      - framework: VideoToolbox.framework
+      - framework: CoreMedia.framework
+      - framework: CoreVideo.framework
+      - framework: AudioToolbox.framework
+      - framework: GameController.framework
