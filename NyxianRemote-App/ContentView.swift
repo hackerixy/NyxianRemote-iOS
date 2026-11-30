@@ -140,7 +140,7 @@ struct ContentView: View {
                     savedIP = pairedIP
                     pairedHardwareID = hardwareID
                     isPaired = true
-                    connectionStatus = "Paired with \\(pairedName)"
+                    connectionStatus = "Paired with \(pairedName)"
                     discovered = true
                 }
             }
