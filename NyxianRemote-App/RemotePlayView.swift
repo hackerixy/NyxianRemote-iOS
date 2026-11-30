@@ -65,10 +65,12 @@ struct RemotePlayView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(consoleName).font(.headline)
                             Text(status).font(.caption).foregroundStyle(.white.opacity(0.75))
+                            if !controllerName.isEmpty {
+                                Text(controllerName).font(.caption2).foregroundStyle(.green.opacity(0.9))
+                            }
                         }
                         Spacer()
                         Button {
-                            nyxian_stop_stream()
                             dismiss()
                         } label: {
                             Label("Disconnect", systemImage: "xmark.circle.fill")
@@ -108,7 +110,12 @@ struct RemotePlayView: View {
             }
         }
         .onDisappear {
-            if didStart { nyxian_stop_stream() }
+            if didStart {
+                didStart = false
+                DispatchQueue.global(qos: .userInitiated).async {
+                    nyxian_stop_stream()
+                }
+            }
         }
         .preferredColorScheme(.dark)
     }
@@ -130,6 +137,7 @@ struct RemotePlayView: View {
             }
             Spacer(minLength: 8)
             VStack(spacing: 8) {
+                AnalogStickPad(title: "R") { x, y in rightX = x; rightY = y; sendInput() }
                 HStack(spacing: 8) {
                     controlButton("△", bit: 1 << 3)
                     controlButton("□", bit: 1 << 2)
