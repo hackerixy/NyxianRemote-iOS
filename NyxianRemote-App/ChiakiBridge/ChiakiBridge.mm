@@ -918,11 +918,11 @@ public:
         if (!audioEnabled_) return {AudioVerdict::accepted, 0};
         std::lock_guard lock(audioMutex_);
 
-        if (unit.kind == AudioUnit::Kind::format || !audioDecoder_) {
+        if (unit.kind == libchiaking::media::AudioUnit::Kind::format || !audioDecoder_) {
             if (!configureAudio(unit.format, unit.raw_pcm)) {
                 return {AudioVerdict::failed, -2001};
             }
-            if (unit.kind == AudioUnit::Kind::format) {
+            if (unit.kind == libchiaking::media::AudioUnit::Kind::format) {
                 return {AudioVerdict::accepted, 0};
             }
         }
