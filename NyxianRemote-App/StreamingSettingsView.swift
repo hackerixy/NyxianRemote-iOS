@@ -259,13 +259,19 @@ struct StreamingSettingsView: View {
                     .padding(20)
                 }
             }
-            .navigationTitle("Streaming")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar(content: {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done", action: { dismiss() }).foregroundStyle(.white)
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack {
+                    Text("Streaming").font(.system(size: 19, weight: .bold))
+                    Spacer()
+                    Button("Done") { dismiss() }
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.cyan)
                 }
-            })
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(background)
+            }
             .onAppear(perform: loadProfiles)
             .onChange(of: selectedProfile) { applyProfile(selectedProfile) }
             .alert("Stream profile", isPresented: $showProfileNotice) {
