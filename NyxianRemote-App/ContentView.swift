@@ -7,6 +7,8 @@ private func nyxian_discover_ps5() -> UnsafePointer<CChar>
 struct ContentView: View {
     @State private var showAddConsole = false
     @State private var showPairing = false
+    @State private var showSettings = false
+    @State private var showPlayer = false
 
     @State private var consoleIP = ""
     @AppStorage("nyxian.savedConsoleIP") private var savedIP = ""
@@ -14,6 +16,7 @@ struct ContentView: View {
     @AppStorage("nyxian.savedHostID") private var hostID = ""
     @AppStorage("nyxian.consolePaired") private var isPaired = false
     @AppStorage("nyxian.pairedHardwareID") private var pairedHardwareID = ""
+    @AppStorage("nyxian.pairedAccountID") private var pairedAccountID = ""
     @AppStorage("nyxian.connectionMode") private var connectionMode = "local"
     @State private var showNotice = false
     @State private var notice = ""
@@ -60,17 +63,15 @@ struct ContentView: View {
                             sectionTitle("QUICK ACCESS")
 
                             HStack(spacing: 12) {
-                                quickCard(
-                                    icon: "gamecontroller.fill",
-                                    title: "Controller",
-                                    subtitle: "Coming soon"
-                                )
+                                Button { showPlayer = true } label: {
+                                    quickCard(icon: "gamecontroller.fill", title: "Controller", subtitle: "Open player controls")
+                                }
+                                .buttonStyle(.plain)
 
-                                quickCard(
-                                    icon: "slider.horizontal.3",
-                                    title: "Settings",
-                                    subtitle: "Coming soon"
-                                )
+                                Button { showSettings = true } label: {
+                                    quickCard(icon: "slider.horizontal.3", title: "Settings", subtitle: "Stream & performance")
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
 
@@ -100,7 +101,7 @@ struct ContentView: View {
 
                         VStack(alignment: .leading, spacing: 10) {
                             sectionTitle("REMOTE PLAY ENGINE")
-                            Text("Local PS5 discovery and registration are available. Remote Play video/audio streaming, controller input, and internet pairing are not yet implemented.")
+                            Text("Local PS5 discovery and registration are available. Start a local session to test video, audio and touch controls. Internet Remote Play is not enabled yet.")
                                 .font(.system(size: 13))
                                 .foregroundStyle(.gray)
                                 .padding(16)
@@ -135,14 +136,28 @@ struct ContentView: View {
                 PairingView(
                     consoleName: consoleName,
                     consoleIP: savedIP
-                ) { pairedName, pairedIP, hardwareID in
+                ) { pairedName, pairedIP, hardwareID, accountID in
                     consoleName = pairedName
                     savedIP = pairedIP
                     pairedHardwareID = hardwareID
+                    pairedAccountID = accountID
                     isPaired = true
                     connectionStatus = "Paired with \(pairedName)"
                     discovered = true
                 }
+            }
+            .sheet(isPresented: $showSettings) {
+                StreamingSettingsView()
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+            }
+            .fullScreenCover(isPresented: $showPlayer) {
+                RemotePlayView(
+                    consoleName: consoleName,
+                    consoleIP: savedIP,
+                    accountID: pairedAccountID,
+                    hardwareID: pairedHardwareID
+                )
             }
         }
         .preferredColorScheme(.dark)
@@ -302,7 +317,7 @@ struct ContentView: View {
 
     private func startConnection() {
         if connectionMode == "remote" {
-            notice = "Remote Play over the internet is not implemented yet. Pairing currently supports the local home network only."
+            notice = "Internet Remote Play is not available yet. Choose Local Connection while testing on the same Wi-Fi."
             showNotice = true
             return
         }
@@ -312,12 +327,11 @@ struct ContentView: View {
             showAddConsole = true
             return
         }
-        guard isPaired else {
+        guard isPaired, !pairedAccountID.isEmpty, !pairedHardwareID.isEmpty else {
             showPairing = true
             return
         }
-        notice = "Your PS5 is paired and saved. Live Remote Play streaming (video, audio, and controller input) is not connected in this build yet."
-        showNotice = true
+        showPlayer = true
     }
 
     // MARK: - Discovery
