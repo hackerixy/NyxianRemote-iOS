@@ -1,5 +1,9 @@
 #import "ChiakiBridge.h"
 #import <Foundation/Foundation.h>
+#import <AVFoundation/AVFoundation.h>
+#import <CoreImage/CoreImage.h>
+#import <VideoToolbox/VideoToolbox.h>
+#import <UIKit/UIKit.h>
 #import <arpa/inet.h>
 #import <ifaddrs.h>
 #import <net/if.h>
@@ -31,6 +35,13 @@
 #include "../ChiakiEngine/include/libchiaking/detail/consoles/host.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/consoles/pairing.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/users/account_id.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/media/audio_decoder.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/controllers/controller_state.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/controllers/seat_number.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/play/play.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/play/preferences.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/play/session.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/play/session_events.hpp"
 
 using namespace libchiaking;
 using namespace libchiaking::platform;
@@ -704,4 +715,568 @@ extern "C" const char *nyxian_discover_ps5(void) {
     close(socketFD);
 
     return discoveryResult.c_str();
+}
+
+
+// ============================================================
+// Local Remote Play session, VideoToolbox decode and audio output
+// ============================================================
+
+namespace {
+
+using namespace libchiaking;
+using namespace libchiaking::play;
+using namespace libchiaking::media;
+
+std::vector<std::vector<std::uint8_t>> splitAnnexBNals(
+    std::span<const std::byte> bytes
+) {
+    std::vector<std::vector<std::uint8_t>> result;
+    auto isStart = [&](std::size_t i, std::size_t& prefix) {
+        if (i + 3 <= bytes.size() &&
+            bytes[i] == std::byte{0} &&
+            bytes[i + 1] == std::byte{0} &&
+            bytes[i + 2] == std::byte{1}) {
+            prefix = 3;
+            return true;
+        }
+        if (i + 4 <= bytes.size() &&
+            bytes[i] == std::byte{0} &&
+            bytes[i + 1] == std::byte{0} &&
+            bytes[i + 2] == std::byte{0} &&
+            bytes[i + 3] == std::byte{1}) {
+            prefix = 4;
+            return true;
+        }
+        return false;
+    };
+
+    std::size_t first = bytes.size();
+    std::size_t prefix = 0;
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (isStart(i, prefix)) {
+            first = i;
+            break;
+        }
+    }
+
+    if (first == bytes.size()) {
+        if (!bytes.empty()) {
+            std::vector<std::uint8_t> nal;
+            nal.reserve(bytes.size());
+            for (auto b : bytes) nal.push_back(std::to_integer<std::uint8_t>(b));
+            result.push_back(std::move(nal));
+        }
+        return result;
+    }
+
+    std::size_t cursor = first;
+    while (cursor < bytes.size()) {
+        std::size_t currentPrefix = 0;
+        if (!isStart(cursor, currentPrefix)) {
+            ++cursor;
+            continue;
+        }
+        const std::size_t begin = cursor + currentPrefix;
+        std::size_t end = bytes.size();
+        for (std::size_t j = begin; j < bytes.size(); ++j) {
+            std::size_t nextPrefix = 0;
+            if (isStart(j, nextPrefix)) {
+                end = j;
+                break;
+            }
+        }
+        if (end > begin) {
+            std::vector<std::uint8_t> nal;
+            nal.reserve(end - begin);
+            for (std::size_t k = begin; k < end; ++k)
+                nal.push_back(std::to_integer<std::uint8_t>(bytes[k]));
+            while (!nal.empty() && nal.back() == 0) nal.pop_back();
+            if (!nal.empty()) result.push_back(std::move(nal));
+        }
+        cursor = end;
+    }
+    return result;
+}
+
+class IOSMediaSink final : public MediaSink {
+public:
+    explicit IOSMediaSink(bool audioEnabled, std::uint32_t audioBufferMs)
+        : audioEnabled_(audioEnabled), audioBufferMs_(audioBufferMs) {}
+
+    ~IOSMediaSink() override {
+        if (videoSession_) {
+            VTDecompressionSessionWaitForAsynchronousFrames(videoSession_);
+            VTDecompressionSessionInvalidate(videoSession_);
+            CFRelease(videoSession_);
+            videoSession_ = nullptr;
+        }
+        if (formatDescription_) {
+            CFRelease(formatDescription_);
+            formatDescription_ = nullptr;
+        }
+        if (latestPixelBuffer_) {
+            CVPixelBufferRelease(latestPixelBuffer_);
+            latestPixelBuffer_ = nullptr;
+        }
+        [audioPlayer_ stop];
+        [audioEngine_ stop];
+    }
+
+    void setSession(const std::shared_ptr<Session>& session) {
+        session_ = session;
+    }
+
+    void on_stream_description(const StreamDescription& description) override {
+        if (!description.profiles.empty()) {
+            const auto& profile = description.profiles.front();
+            configureVideo(profile.header, profile.width, profile.height);
+        }
+        if (audioEnabled_) {
+            configureAudio(description.audio, false);
+        }
+    }
+
+    auto on_video(const VideoUnit& unit) -> VideoResult override {
+        if (unit.hevc()) {
+            return {VideoVerdict::format_failed, -1001};
+        }
+
+        if (unit.profile_changed()) {
+            if (!configureVideo(unit.profile_header(), unit.width(), unit.height())) {
+                return {VideoVerdict::format_failed, -1002};
+            }
+        }
+
+        if (unit.frame().profile_header()) {
+            return {VideoVerdict::accepted, 0};
+        }
+
+        if (!videoSession_ || !formatDescription_) {
+            return {VideoVerdict::format_failed, -1003};
+        }
+
+        auto nals = splitAnnexBNals(unit.frame().bytes());
+        if (nals.empty()) return {VideoVerdict::dropped, -1004};
+
+        std::vector<std::uint8_t> avcc;
+        for (const auto& nal : nals) {
+            if (nal.size() > UINT32_MAX) return {VideoVerdict::dropped, -1005};
+            const auto length = static_cast<std::uint32_t>(nal.size());
+            avcc.push_back(static_cast<std::uint8_t>((length >> 24) & 0xff));
+            avcc.push_back(static_cast<std::uint8_t>((length >> 16) & 0xff));
+            avcc.push_back(static_cast<std::uint8_t>((length >> 8) & 0xff));
+            avcc.push_back(static_cast<std::uint8_t>(length & 0xff));
+            avcc.insert(avcc.end(), nal.begin(), nal.end());
+        }
+
+        CMBlockBufferRef block = nullptr;
+        OSStatus status = CMBlockBufferCreateWithMemoryBlock(
+            kCFAllocatorDefault, nullptr, avcc.size(), kCFAllocatorDefault,
+            nullptr, 0, avcc.size(), 0, &block
+        );
+        if (status != noErr || !block) return {VideoVerdict::submit_failed, status};
+
+        status = CMBlockBufferReplaceDataBytes(
+            avcc.data(), block, 0, avcc.size()
+        );
+        if (status != noErr) {
+            CFRelease(block);
+            return {VideoVerdict::submit_failed, status};
+        }
+
+        const std::size_t sampleSize = avcc.size();
+        CMSampleTimingInfo timing{};
+        timing.duration = CMTimeMake(1, 60);
+        timing.presentationTimeStamp = CMTimeMake(unit.frame().frame_index(), 60);
+        timing.decodeTimeStamp = kCMTimeInvalid;
+
+        CMSampleBufferRef sample = nullptr;
+        status = CMSampleBufferCreateReady(
+            kCFAllocatorDefault, block, formatDescription_, 1, 1, &timing,
+            1, &sampleSize, &sample
+        );
+        CFRelease(block);
+        if (status != noErr || !sample) return {VideoVerdict::submit_failed, status};
+
+        VTDecodeInfoFlags flags = 0;
+        status = VTDecompressionSessionDecodeFrame(
+            videoSession_, sample, kVTDecodeFrame_EnableAsynchronousDecompression,
+            nullptr, &flags
+        );
+        CFRelease(sample);
+
+        if (status != noErr) return {VideoVerdict::recover, status};
+        return {VideoVerdict::accepted, 0};
+    }
+
+    void on_video_gap() override {
+        if (auto session = session_.lock()) session->request_keyframe();
+    }
+
+    auto on_audio(const AudioUnit& unit) -> AudioResult override {
+        if (!audioEnabled_) return {AudioVerdict::accepted, 0};
+        std::lock_guard lock(audioMutex_);
+
+        if (unit.kind == AudioUnit::Kind::format || !audioDecoder_) {
+            if (!configureAudio(unit.format, unit.raw_pcm)) {
+                return {AudioVerdict::failed, -2001};
+            }
+            if (unit.kind == AudioUnit::Kind::format) {
+                return {AudioVerdict::accepted, 0};
+            }
+        }
+
+        auto decoded = audioDecoder_->decode(
+            std::span<const std::byte>(unit.bytes.data(), unit.bytes.size())
+        );
+        if (!decoded) return {AudioVerdict::failed, -2002};
+
+        const auto channels = audioDecoder_->output_channels();
+        const auto frames = decoded->size() / std::max<std::size_t>(channels, 1);
+        if (frames == 0 || !audioFormat_ || !audioPlayer_) {
+            return {AudioVerdict::accepted, 0};
+        }
+
+        AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc]
+            initWithPCMFormat:audioFormat_
+            frameCapacity:static_cast<AVAudioFrameCount>(frames)];
+        if (!buffer) return {AudioVerdict::failed, -2003};
+        buffer.frameLength = static_cast<AVAudioFrameCount>(frames);
+        float **output = buffer.floatChannelData;
+        if (!output) return {AudioVerdict::failed, -2004};
+
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            for (std::size_t channel = 0; channel < channels; ++channel) {
+                const auto sample = (*decoded)[frame * channels + channel];
+                output[channel][frame] = static_cast<float>(sample) / 32768.0F;
+            }
+        }
+        [audioPlayer_ scheduleBuffer:buffer completionHandler:nil];
+        return {AudioVerdict::accepted, 0};
+    }
+
+    void on_feedback(const controllers::ControllerFeedback&) override {}
+
+    auto copyPixelBuffer() -> CVPixelBufferRef {
+        std::lock_guard lock(videoMutex_);
+        if (!latestPixelBuffer_) return nullptr;
+        return CVPixelBufferRetain(latestPixelBuffer_);
+    }
+
+private:
+    static void outputCallback(
+        void *decompressionOutputRefCon,
+        void *,
+        OSStatus status,
+        VTDecodeInfoFlags,
+        CVImageBufferRef imageBuffer,
+        CMTime,
+        CMTime
+    ) {
+        auto *self = static_cast<IOSMediaSink *>(decompressionOutputRefCon);
+        if (!self || status != noErr || !imageBuffer) return;
+        {
+            std::lock_guard lock(self->videoMutex_);
+            if (self->latestPixelBuffer_) CVPixelBufferRelease(self->latestPixelBuffer_);
+            self->latestPixelBuffer_ = CVPixelBufferRetain(imageBuffer);
+        }
+        if (auto session = self->session_.lock()) session->video_presented();
+    }
+
+    bool configureVideo(
+        std::span<const std::byte> header,
+        std::uint32_t,
+        std::uint32_t
+    ) {
+        if (header.empty()) return false;
+        auto nals = splitAnnexBNals(header);
+        const std::uint8_t *sps = nullptr;
+        const std::uint8_t *pps = nullptr;
+        std::size_t spsSize = 0, ppsSize = 0;
+        for (const auto& nal : nals) {
+            if (nal.empty()) continue;
+            const std::uint8_t type = nal[0] & 0x1f;
+            if (type == 7) { sps = nal.data(); spsSize = nal.size(); }
+            if (type == 8) { pps = nal.data(); ppsSize = nal.size(); }
+        }
+        if (!sps || !pps) return false;
+
+        const std::uint8_t *sets[] = {sps, pps};
+        const std::size_t sizes[] = {spsSize, ppsSize};
+        CMVideoFormatDescriptionRef newDescription = nullptr;
+        OSStatus status = CMVideoFormatDescriptionCreateFromH264ParameterSets(
+            kCFAllocatorDefault, 2, sets, sizes, 4, &newDescription
+        );
+        if (status != noErr || !newDescription) return false;
+
+        if (videoSession_) {
+            VTDecompressionSessionWaitForAsynchronousFrames(videoSession_);
+            VTDecompressionSessionInvalidate(videoSession_);
+            CFRelease(videoSession_);
+            videoSession_ = nullptr;
+        }
+        if (formatDescription_) CFRelease(formatDescription_);
+        formatDescription_ = newDescription;
+
+        VTDecompressionOutputCallbackRecord callback{&IOSMediaSink::outputCallback, this};
+        NSDictionary *attributes = @{
+            (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
+            (id)kCVPixelBufferIOSurfacePropertiesKey: @{}
+        };
+        status = VTDecompressionSessionCreate(
+            kCFAllocatorDefault, formatDescription_, nullptr,
+            (__bridge CFDictionaryRef)attributes, &callback, &videoSession_
+        );
+        return status == noErr && videoSession_;
+    }
+
+    bool configureAudio(const AudioFormat& format, bool rawPCM) {
+        auto created = AudioDecoder::create(format, rawPCM);
+        if (!created) return false;
+        audioDecoder_.emplace(std::move(*created));
+
+        const auto channels = static_cast<AVAudioChannelCount>(audioDecoder_->output_channels());
+        const auto rate = static_cast<double>(audioDecoder_->sample_rate());
+        if (channels == 0 || rate <= 0) return false;
+
+        NSError *error = nil;
+        AVAudioSession *session = AVAudioSession.sharedInstance;
+        [session setCategory:AVAudioSessionCategoryPlayback
+                        mode:AVAudioSessionModeDefault
+                     options:AVAudioSessionCategoryOptionMixWithOthers
+                       error:&error];
+        const double bufferSeconds = std::clamp(audioBufferMs_, 5u, 100u) / 1000.0;
+        [session setPreferredIOBufferDuration:bufferSeconds error:nil];
+        [session setActive:YES error:nil];
+
+        [audioPlayer_ stop];
+        [audioEngine_ stop];
+        audioEngine_ = [[AVAudioEngine alloc] init];
+        audioPlayer_ = [[AVAudioPlayerNode alloc] init];
+        audioFormat_ = [[AVAudioFormat alloc]
+            initWithCommonFormat:AVAudioPCMFormatFloat32
+            sampleRate:rate channels:channels interleaved:NO];
+        if (!audioFormat_) return false;
+        [audioEngine_ attachNode:audioPlayer_];
+        [audioEngine_ connect:audioPlayer_ to:audioEngine_.mainMixerNode format:audioFormat_];
+        if (![audioEngine_ startAndReturnError:&error]) return false;
+        [audioPlayer_ play];
+        return true;
+    }
+
+    bool audioEnabled_{};
+    std::uint32_t audioBufferMs_{20};
+    std::mutex videoMutex_;
+    CVPixelBufferRef latestPixelBuffer_{};
+    CMVideoFormatDescriptionRef formatDescription_{};
+    VTDecompressionSessionRef videoSession_{};
+    std::weak_ptr<Session> session_;
+
+    std::mutex audioMutex_;
+    std::optional<AudioDecoder> audioDecoder_;
+    __strong AVAudioEngine *audioEngine_{};
+    __strong AVAudioPlayerNode *audioPlayer_{};
+    __strong AVAudioFormat *audioFormat_{};
+};
+
+struct StreamState;
+
+class IOSSessionEvents final : public SessionEvents {
+public:
+    explicit IOSSessionEvents(StreamState& owner) : owner_(owner) {}
+    void on_state(SessionState state) override;
+    void on_ended(const Outcome&) override;
+    void on_connect_progress(const ConnectProgress& progress) override;
+private:
+    StreamState& owner_;
+};
+
+struct StreamState {
+    std::mutex statusMutex;
+    std::string status{"Preparing local Remote Play session…"};
+    std::unique_ptr<IOSMediaSink> media;
+    std::unique_ptr<IOSSessionEvents> events;
+    std::shared_ptr<Session> session;
+};
+
+void IOSSessionEvents::on_state(SessionState state) {
+    std::lock_guard lock(owner_.statusMutex);
+    switch (state) {
+        case SessionState::connecting: owner_.status = "Connecting to PS5…"; break;
+        case SessionState::playing: owner_.status = "Streaming"; break;
+        case SessionState::leaving: owner_.status = "Disconnecting…"; break;
+        case SessionState::ended: owner_.status = "Session ended"; break;
+    }
+}
+
+void IOSSessionEvents::on_ended(const Outcome&) {
+    std::lock_guard lock(owner_.statusMutex);
+    owner_.status = "Remote Play session ended";
+}
+
+void IOSSessionEvents::on_connect_progress(const ConnectProgress& progress) {
+    std::lock_guard lock(owner_.statusMutex);
+    if (progress.reconnecting) owner_.status = "Reconnecting to PS5…";
+    else owner_.status = "Connecting to PS5 (attempt " + std::to_string(progress.attempt) + ")…";
+}
+
+std::mutex streamMutex;
+std::unique_ptr<StreamState> activeStream;
+thread_local std::string streamResultBuffer;
+
+std::string currentStreamStatus() {
+    std::lock_guard lock(streamMutex);
+    if (!activeStream) return "Not connected";
+    std::lock_guard statusLock(activeStream->statusMutex);
+    return activeStream->status;
+}
+
+} // namespace
+
+extern "C" const char *nyxian_start_local_stream(
+    const char *base64_account_id,
+    const char *hardware_id,
+    std::uint32_t height,
+    std::uint32_t fps,
+    std::uint32_t bitrate_kbps,
+    std::uint32_t audio_buffer_ms,
+    std::uint8_t audio_enabled
+) {
+    std::lock_guard lock(streamMutex);
+
+    if (activeStream && activeStream->session &&
+        activeStream->session->state() != SessionState::ended) {
+        streamResultBuffer = "{\"success\":false,\"message\":\"A Remote Play session is already active.\"}";
+        return streamResultBuffer.c_str();
+    }
+
+    if (!base64_account_id || !hardware_id) {
+        streamResultBuffer = "{\"success\":false,\"message\":\"Missing saved PSN account or console identity. Pair the PS5 again.\"}";
+        return streamResultBuffer.c_str();
+    }
+
+    Runtime *runtime = getRuntime();
+    if (!runtime->engine) {
+        streamResultBuffer = "{\"success\":false,\"message\":\"Chiaki-ng engine is not ready.\"}";
+        return streamResultBuffer.c_str();
+    }
+
+    auto account = AccountId::from_base64(base64_account_id);
+    auto hardware = HardwareId::parse(hardware_id);
+    if (!account || !hardware) {
+        streamResultBuffer = "{\"success\":false,\"message\":\"Saved account or hardware ID is invalid. Pair the console again.\"}";
+        return streamResultBuffer.c_str();
+    }
+
+    auto user = runtime->engine->users().find(*account);
+    auto console = runtime->engine->consoles().find(*hardware);
+    if (!user || !console) {
+        streamResultBuffer = "{\"success\":false,\"message\":\"The paired PS5 or local account was not restored. Re-pair the console and try again.\"}";
+        return streamResultBuffer.c_str();
+    }
+    if (!console->is_paired_with(*user)) {
+        streamResultBuffer = "{\"success\":false,\"message\":\"This PSN account is not paired with the selected PS5.\"}";
+        return streamResultBuffer.c_str();
+    }
+    if (!PictureRequest::create(height, fps, bitrate_kbps, VideoCodec::h264)) {
+        streamResultBuffer = "{\"success\":false,\"message\":\"Invalid stream settings. Choose 360p–1080p, 30/60 FPS and 2–10 Mbps.\"}";
+        return streamResultBuffer.c_str();
+    }
+
+    Preferences preferences;
+    preferences.picture = *PictureRequest::create(height, fps, bitrate_kbps, VideoCodec::h264);
+    preferences.reconnect_after_drop = true;
+
+    auto next = std::make_unique<StreamState>();
+    next->media = std::make_unique<IOSMediaSink>(audio_enabled != 0, audio_buffer_ms);
+    next->events = std::make_unique<IOSSessionEvents>(*next);
+
+    auto started = runtime->engine->play().start_on_console(
+        user, console, preferences, *next->media, *next->events
+    );
+    if (!started) {
+        streamResultBuffer =
+            "{\"success\":false,\"message\":\"Chiaki-ng refused to start the local session (reason " +
+            std::to_string(static_cast<unsigned>(started.error().kind())) +
+            "). Check the pairing, PS5 Remote Play setting and local network.\"}";
+        return streamResultBuffer.c_str();
+    }
+
+    next->session = *started;
+    next->media->setSession(next->session);
+    {
+        std::lock_guard statusLock(next->statusMutex);
+        next->status = "Connecting to " + console->name() + "…";
+    }
+    activeStream = std::move(next);
+    streamResultBuffer = "{\"success\":true,\"message\":\"Local Remote Play session started. Waiting for the PS5 stream…\"}";
+    return streamResultBuffer.c_str();
+}
+
+extern "C" const char *nyxian_stream_status(void) {
+    streamResultBuffer = currentStreamStatus();
+    return streamResultBuffer.c_str();
+}
+
+extern "C" void nyxian_stop_stream(void) {
+    std::shared_ptr<Session> session;
+    {
+        std::lock_guard lock(streamMutex);
+        if (!activeStream || !activeStream->session) return;
+        session = activeStream->session;
+        session->leave();
+    }
+
+    session->wait_until_ended();
+
+    std::lock_guard lock(streamMutex);
+    if (activeStream && activeStream->session == session) activeStream.reset();
+}
+
+extern "C" UIImage *nyxian_copy_latest_frame_image(void) {
+    @autoreleasepool {
+        CVPixelBufferRef pixelBuffer = nullptr;
+        {
+            std::lock_guard lock(streamMutex);
+            if (activeStream && activeStream->media) {
+                pixelBuffer = activeStream->media->copyPixelBuffer();
+            }
+        }
+        if (!pixelBuffer) return nil;
+
+        CIImage *ciImage = [CIImage imageWithCVPixelBuffer:pixelBuffer];
+        static CIContext *context = [[CIContext alloc] init];
+        CGImageRef cgImage = [context createCGImage:ciImage fromRect:ciImage.extent];
+        CVPixelBufferRelease(pixelBuffer);
+        if (!cgImage) return nil;
+        UIImage *image = [UIImage imageWithCGImage:cgImage];
+        CGImageRelease(cgImage);
+        return image;
+    }
+}
+
+extern "C" void nyxian_send_controller_state(
+    std::uint32_t buttons,
+    std::uint8_t l2,
+    std::uint8_t r2,
+    std::int16_t left_x,
+    std::int16_t left_y,
+    std::int16_t right_x,
+    std::int16_t right_y
+) {
+    std::lock_guard lock(streamMutex);
+    if (!activeStream || !activeStream->session) return;
+
+    controllers::ControllerState state;
+    state.buttons = buttons & controllers::ControllerState::button_mask;
+    state.l2 = l2;
+    state.r2 = r2;
+    state.left_x = left_x;
+    state.left_y = left_y;
+    state.right_x = right_x;
+    state.right_y = right_y;
+    (void)activeStream->session->controllers().send(
+        controllers::SeatNumber::first(), state
+    );
 }

@@ -58,13 +58,13 @@ struct StreamingSettingsView: View {
                                 Text("720p").tag(720)
                                 Text("1080p").tag(1080)
                             }
-                            .onChange(of: resolution) { _ in selectedProfile = "Custom" }
+                            
                             Divider().overlay(.white.opacity(0.12))
                             Picker("Frame rate", selection: $fps) {
                                 Text("30 FPS").tag(30)
                                 Text("60 FPS").tag(60)
                             }
-                            .onChange(of: fps) { _ in selectedProfile = "Custom" }
+                            
                             Divider().overlay(.white.opacity(0.12))
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {
@@ -76,7 +76,7 @@ struct StreamingSettingsView: View {
                                 }
                                 Slider(value: Binding(
                                     get: { Double(bitrate) },
-                                    set: { bitrate = Int($0); selectedProfile = "Custom" }
+                                    set: { bitrate = Int($0) }
                                 ), in: 2000...10000, step: 500)
                                 HStack {
                                     Text("2 Mbps")
