@@ -451,12 +451,18 @@ struct StreamingSettingsView: View {
     }
 
     private func loadProfiles() {
-        guard let data = UserDefaults.standard.data(forKey: profilesKey) else {
+        let legacyKey = "nyxian.stream.customProfiles"
+        guard let data = UserDefaults.standard.data(forKey: profilesKey)
+                ?? UserDefaults.standard.data(forKey: legacyKey) else {
             profiles = []
             return
         }
         do {
             profiles = try JSONDecoder().decode([SavedStreamProfile].self, from: data)
+            // Migrate profiles from the first settings implementation.
+            if UserDefaults.standard.data(forKey: profilesKey) == nil {
+                UserDefaults.standard.set(try JSONEncoder().encode(profiles), forKey: profilesKey)
+            }
         } catch {
             profiles = []
             profileNotice = "Saved profiles could not be read. Your current stream settings are unchanged."

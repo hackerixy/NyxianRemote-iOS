@@ -36,6 +36,7 @@ struct RemotePlayView: View {
     @State private var gameControllerConfigured = false
     @State private var controllerName = ""
     @State private var zoomScale: CGFloat = 1
+    @State private var zoomBaseScale: CGFloat = 1
     @State private var zoomOffset: CGSize = .zero
 
     private let frameTimer = Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
@@ -52,11 +53,12 @@ struct RemotePlayView: View {
                             MagnificationGesture()
                                 .onChanged { value in
                                     guard pinchZoom else { return }
-                                    zoomScale = min(max(value, 1), 3)
-                                    if zoomScale == 1 { zoomOffset = .zero }
+                                    zoomScale = min(max(zoomBaseScale * value, 1), 3)
+                                    if zoomScale == 1 { zoomOffset = .zero; zoomBaseScale = 1 }
                                 }
                                 .onEnded { _ in
-                                    if zoomScale <= 1 { zoomOffset = .zero }
+                                    zoomBaseScale = zoomScale
+                                    if zoomScale <= 1 { zoomOffset = .zero; zoomBaseScale = 1 }
                                 }
                         )
                         .simultaneousGesture(
