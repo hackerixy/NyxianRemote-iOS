@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import UIKit
 
 struct RemotePlayView: View {
     let consoleName: String
@@ -15,6 +16,7 @@ struct RemotePlayView: View {
     @AppStorage("nyxian.stream.performance") private var performance = "Balanced"
     @AppStorage("nyxian.stream.controls") private var showControls = true
     @AppStorage("nyxian.stream.audio") private var audioEnabled = true
+    @AppStorage("nyxian.stream.reconnect") private var reconnect = true
     @AppStorage("nyxian.stream.opacity") private var controlsOpacity = 0.85
 
     @State private var status = "Starting local Remote Play…"
@@ -35,11 +37,18 @@ struct RemotePlayView: View {
             ZStack {
                 Color.black.ignoresSafeArea()
                 if let frame {
-                    Image(uiImage: frame)
-                        .resizable()
-                        .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .clipped()
+                    if screenMode == "Stretch" {
+                        Image(uiImage: frame)
+                            .resizable()
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                            .clipped()
+                    } else {
+                        Image(uiImage: frame)
+                            .resizable()
+                            .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                            .clipped()
+                    }
                 } else {
                     VStack(spacing: 12) {
                         ProgressView().tint(.white)
@@ -181,7 +190,7 @@ struct RemotePlayView: View {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = accountID.withCString { account in
                 hardwareID.withCString { hardware in
-                    nyxian_start_local_stream(account, hardware, UInt32(resolution), UInt32(fps), UInt32(bitrate), buffer, audioEnabled ? 1 : 0)
+                    nyxian_start_local_stream(account, hardware, UInt32(resolution), UInt32(fps), UInt32(bitrate), buffer, audioEnabled ? 1 : 0, reconnect ? 1 : 0)
                 }
             }
             let message = String(cString: result)

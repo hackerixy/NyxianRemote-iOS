@@ -914,7 +914,7 @@ public:
         if (auto session = session_.lock()) session->request_keyframe();
     }
 
-    auto on_audio(const AudioUnit& unit) -> AudioResult override {
+    auto on_audio(const libchiaking::media::AudioUnit& unit) -> AudioResult override {
         if (!audioEnabled_) return {AudioVerdict::accepted, 0};
         std::lock_guard lock(audioMutex_);
 
@@ -943,7 +943,7 @@ public:
             frameCapacity:static_cast<AVAudioFrameCount>(frames)];
         if (!buffer) return {AudioVerdict::failed, -2003};
         buffer.frameLength = static_cast<AVAudioFrameCount>(frames);
-        float **output = buffer.floatChannelData;
+        auto output = buffer.floatChannelData;
         if (!output) return {AudioVerdict::failed, -2004};
 
         for (std::size_t frame = 0; frame < frames; ++frame) {
@@ -1141,7 +1141,8 @@ extern "C" const char *nyxian_start_local_stream(
     std::uint32_t fps,
     std::uint32_t bitrate_kbps,
     std::uint32_t audio_buffer_ms,
-    std::uint8_t audio_enabled
+    std::uint8_t audio_enabled,
+    std::uint8_t reconnect
 ) {
     std::lock_guard lock(streamMutex);
 
@@ -1186,7 +1187,7 @@ extern "C" const char *nyxian_start_local_stream(
 
     Preferences preferences;
     preferences.picture = *PictureRequest::create(height, fps, bitrate_kbps, VideoCodec::h264);
-    preferences.reconnect_after_drop = true;
+    preferences.reconnect_after_drop = reconnect != 0;
 
     auto next = std::make_unique<StreamState>();
     next->media = std::make_unique<IOSMediaSink>(audio_enabled != 0, audio_buffer_ms);
