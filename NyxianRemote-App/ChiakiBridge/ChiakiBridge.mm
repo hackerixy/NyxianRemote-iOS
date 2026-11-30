@@ -35,7 +35,6 @@
 #include "../ChiakiEngine/include/libchiaking/detail/consoles/host.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/consoles/pairing.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/users/account_id.hpp"
-#include "../ChiakiEngine/include/libchiaking/detail/media/audio_decoder.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/controllers/controller_state.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/controllers/seat_number.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/play/play.hpp"
@@ -918,7 +917,7 @@ public:
         if (!audioEnabled_) return {AudioVerdict::accepted, 0};
         std::lock_guard lock(audioMutex_);
 
-        if (unit.kind == libchiaking::media::AudioUnit::Kind::format || !audioDecoder_) {
+        if (unit.kind == libchiaking::media::AudioUnit::Kind::format || !audioConfigured_) {
             if (!configureAudio(unit.format, unit.raw_pcm)) {
                 return {AudioVerdict::failed, -2001};
             }
@@ -927,31 +926,76 @@ public:
             }
         }
 
-        auto decoded = audioDecoder_->decode(
-            std::span<const std::byte>(unit.bytes.data(), unit.bytes.size())
-        );
-        if (!decoded) return {AudioVerdict::failed, -2002};
+        if (!audioFormat_ || !audioPlayer_) return {AudioVerdict::accepted, 0};
+        AVAudioPCMBuffer *buffer = nullptr;
 
-        const auto channels = audioDecoder_->output_channels();
-        const auto frames = decoded->size() / std::max<std::size_t>(channels, 1);
-        if (frames == 0 || !audioFormat_ || !audioPlayer_) {
-            return {AudioVerdict::accepted, 0};
-        }
+        if (audioRawPCM_) {
+            const std::size_t channels = audioChannels_;
+            const std::size_t sampleCount = unit.bytes.size() / sizeof(std::int16_t);
+            const std::size_t frames = channels ? sampleCount / channels : 0;
+            if (frames == 0) return {AudioVerdict::accepted, 0};
+            buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:audioFormat_
+                                                   frameCapacity:static_cast<AVAudioFrameCount>(frames)];
+            if (!buffer) return {AudioVerdict::failed, -2002};
+            buffer.frameLength = static_cast<AVAudioFrameCount>(frames);
+            auto output = buffer.floatChannelData;
+            if (!output) return {AudioVerdict::failed, -2003};
+            for (std::size_t frame = 0; frame < frames; ++frame) {
+                for (std::size_t channel = 0; channel < channels; ++channel) {
+                    const std::size_t index = (frame * channels + channel) * 2;
+                    const std::uint16_t raw =
+                        std::to_integer<std::uint8_t>(unit.bytes[index]) |
+                        (static_cast<std::uint16_t>(std::to_integer<std::uint8_t>(unit.bytes[index + 1])) << 8);
+                    output[channel][frame] = static_cast<float>(static_cast<std::int16_t>(raw)) / 32768.0F;
+                }
+            }
+        } else {
+            if (!audioConverter_ || !opusInputFormat_ || unit.bytes.empty()) {
+                return {AudioVerdict::failed, -2004};
+            }
+            AVAudioCompressedBuffer *compressed = [[AVAudioCompressedBuffer alloc]
+                initWithFormat:opusInputFormat_
+                packetCapacity:1
+                maximumPacketSize:static_cast<AVAudioPacketCount>(unit.bytes.size())];
+            if (!compressed) return {AudioVerdict::failed, -2005};
+            std::memcpy(compressed.data, unit.bytes.data(), unit.bytes.size());
+            compressed.byteLength = static_cast<UInt32>(unit.bytes.size());
+            compressed.packetCount = 1;
+            if (compressed.packetDescriptions) {
+                compressed.packetDescriptions[0].mStartOffset = 0;
+                compressed.packetDescriptions[0].mVariableFramesInPacket = 0;
+                compressed.packetDescriptions[0].mDataByteSize = static_cast<UInt32>(unit.bytes.size());
+            }
 
-        AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc]
-            initWithPCMFormat:audioFormat_
-            frameCapacity:static_cast<AVAudioFrameCount>(frames)];
-        if (!buffer) return {AudioVerdict::failed, -2003};
-        buffer.frameLength = static_cast<AVAudioFrameCount>(frames);
-        auto output = buffer.floatChannelData;
-        if (!output) return {AudioVerdict::failed, -2004};
-
-        for (std::size_t frame = 0; frame < frames; ++frame) {
-            for (std::size_t channel = 0; channel < channels; ++channel) {
-                const auto sample = (*decoded)[frame * channels + channel];
-                output[channel][frame] = static_cast<float>(sample) / 32768.0F;
+            const AVAudioFrameCount capacity = static_cast<AVAudioFrameCount>(
+                std::max<std::uint32_t>(audioFrameSize_ * 2, 5760)
+            );
+            buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:audioFormat_
+                                                   frameCapacity:capacity];
+            if (!buffer) return {AudioVerdict::failed, -2006};
+            NSError *conversionError = nil;
+            __block bool suppliedPacket = false;
+            const AVAudioConverterOutputStatus conversionStatus =
+                [audioConverter_ convertToBuffer:buffer
+                                            error:&conversionError
+                               withInputFromBlock:^AVAudioBuffer * _Nullable(
+                                   AVAudioPacketCount,
+                                   AVAudioConverterInputStatus *outStatus
+                               ) {
+                    if (suppliedPacket) {
+                        *outStatus = AVAudioConverterInputStatus_NoDataNow;
+                        return nil;
+                    }
+                    suppliedPacket = true;
+                    *outStatus = AVAudioConverterInputStatus_HaveData;
+                    return compressed;
+                }];
+            if (conversionStatus == AVAudioConverterOutputStatus_Error ||
+                buffer.frameLength == 0) {
+                return {AudioVerdict::failed, conversionError ? static_cast<int>(conversionError.code) : -2007};
             }
         }
+
         [audioPlayer_ scheduleBuffer:buffer completionHandler:nil];
         return {AudioVerdict::accepted, 0};
     }
@@ -1032,13 +1076,9 @@ private:
     }
 
     bool configureAudio(const AudioFormat& format, bool rawPCM) {
-        auto created = AudioDecoder::create(format, rawPCM);
-        if (!created) return false;
-        audioDecoder_.emplace(std::move(*created));
-
-        const auto channels = static_cast<AVAudioChannelCount>(audioDecoder_->output_channels());
-        const auto rate = static_cast<double>(audioDecoder_->sample_rate());
-        if (channels == 0 || rate <= 0) return false;
+        const auto channels = static_cast<AVAudioChannelCount>(format.channels);
+        const auto rate = static_cast<double>(format.rate);
+        if (channels == 0 || rate <= 0 || format.frame_size == 0) return false;
 
         NSError *error = nil;
         AVAudioSession *session = AVAudioSession.sharedInstance;
@@ -1058,10 +1098,31 @@ private:
             initWithCommonFormat:AVAudioPCMFormatFloat32
             sampleRate:rate channels:channels interleaved:NO];
         if (!audioFormat_) return false;
+
+        audioConverter_ = nil;
+        opusInputFormat_ = nil;
+        audioRawPCM_ = rawPCM;
+        audioChannels_ = format.channels;
+        audioFrameSize_ = format.frame_size;
+
+        if (!rawPCM) {
+            NSDictionary *settings = @{
+                AVFormatIDKey: @(kAudioFormatOpus),
+                AVSampleRateKey: @(rate),
+                AVNumberOfChannelsKey: @(channels)
+            };
+            opusInputFormat_ = [[AVAudioFormat alloc] initWithSettings:settings];
+            if (!opusInputFormat_) return false;
+            audioConverter_ = [[AVAudioConverter alloc]
+                initFromFormat:opusInputFormat_ toFormat:audioFormat_];
+            if (!audioConverter_) return false;
+        }
+
         [audioEngine_ attachNode:audioPlayer_];
         [audioEngine_ connect:audioPlayer_ to:audioEngine_.mainMixerNode format:audioFormat_];
         if (![audioEngine_ startAndReturnError:&error]) return false;
         [audioPlayer_ play];
+        audioConfigured_ = true;
         return true;
     }
 
@@ -1074,10 +1135,15 @@ private:
     std::weak_ptr<Session> session_;
 
     std::mutex audioMutex_;
-    std::optional<AudioDecoder> audioDecoder_;
     __strong AVAudioEngine *audioEngine_{};
     __strong AVAudioPlayerNode *audioPlayer_{};
     __strong AVAudioFormat *audioFormat_{};
+    __strong AVAudioFormat *opusInputFormat_{};
+    __strong AVAudioConverter *audioConverter_{};
+    bool audioConfigured_{};
+    bool audioRawPCM_{};
+    std::uint8_t audioChannels_{};
+    std::uint32_t audioFrameSize_{};
 };
 
 struct StreamState;
