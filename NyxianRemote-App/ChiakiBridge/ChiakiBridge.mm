@@ -17,6 +17,7 @@
 #include <cctype>
 #include <cstring>
 #include <sstream>
+#include <iomanip>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -1285,6 +1286,82 @@ extern "C" const char *nyxian_stream_status(void) {
     streamResultBuffer = currentStreamStatus();
     return streamResultBuffer.c_str();
 }
+
+extern "C" const char *nyxian_stream_statistics(void) {
+    std::lock_guard lock(streamMutex);
+    if (!activeStream || !activeStream->session || !activeStream->media) {
+        streamResultBuffer = "{\"rtt_ms\":0,\"speed_mbps\":0,\"fps\":0,\"loss_percent\":0}";
+        return streamResultBuffer.c_str();
+    }
+
+    const auto snapshot = activeStream->session->statistics();
+    const auto now = std::chrono::steady_clock::now();
+    static const void *previousSession = nullptr;
+    static std::uint64_t previousFrames = 0;
+    static std::uint64_t previousBytes = 0;
+    static std::chrono::steady_clock::time_point previousTime = now;
+
+    if (previousSession != activeStream->session.get()) {
+        previousSession = activeStream->session.get();
+        previousFrames = snapshot.video.units;
+        previousBytes = snapshot.video.bytes;
+        previousTime = now;
+    }
+
+    const double elapsed = std::max(0.001, std::chrono::duration<double>(now - previousTime).count());
+    const double measuredFPS = static_cast<double>(snapshot.video.units - previousFrames) / elapsed;
+    const double measuredMbps = static_cast<double>(snapshot.video.bytes - previousBytes) * 8.0 / elapsed / 1000000.0;
+    previousFrames = snapshot.video.units;
+    previousBytes = snapshot.video.bytes;
+    previousTime = now;
+
+    double rttMs = 0.0;
+    if (snapshot.link.round_trip.present) {
+        rttMs = static_cast<double>(snapshot.link.round_trip.smoothed_us) / 1000.0;
+    } else if (snapshot.link.server.present) {
+        rttMs = static_cast<double>(snapshot.link.server.round_trip_ms);
+    }
+
+    double speedMbps = measuredMbps;
+    if (snapshot.link.video_metrics.present && snapshot.link.video_metrics.throughput_bps > 0) {
+        speedMbps = static_cast<double>(snapshot.link.video_metrics.throughput_bps) / 1000000.0;
+    }
+
+    double lossPercent = 0.0;
+    bool lossAvailable = false;
+    if (snapshot.link.reception.present) {
+        lossPercent = snapshot.link.reception.loss_ratio * 100.0;
+        lossAvailable = true;
+    } else if (snapshot.link.video_metrics.present) {
+        lossPercent = snapshot.link.video_metrics.loss_ratio * 100.0;
+        lossAvailable = true;
+    }
+
+    CVPixelBufferRef pixelBuffer = activeStream->media->copyPixelBuffer();
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    if (pixelBuffer) {
+        width = static_cast<std::uint32_t>(CVPixelBufferGetWidth(pixelBuffer));
+        height = static_cast<std::uint32_t>(CVPixelBufferGetHeight(pixelBuffer));
+        CVPixelBufferRelease(pixelBuffer);
+    } else if (snapshot.link.server.present) {
+        width = snapshot.link.server.width;
+        height = snapshot.link.server.height;
+    }
+
+    std::ostringstream out;
+    out << std::fixed << std::setprecision(2)
+        << "{\"rtt_ms\":" << rttMs
+        << ",\"speed_mbps\":" << speedMbps
+        << ",\"fps\":" << measuredFPS
+        << ",\"loss_percent\":";
+    if (lossAvailable) out << lossPercent;
+    else out << -1;
+    out << ",\"width\":" << width << ",\"height\":" << height << "}";
+    streamResultBuffer = out.str();
+    return streamResultBuffer.c_str();
+}
+
 
 extern "C" void nyxian_stop_stream(void) {
     std::shared_ptr<Session> session;

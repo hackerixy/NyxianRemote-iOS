@@ -22,6 +22,11 @@ struct RemotePlayView: View {
     @AppStorage("nyxian.stream.audioBufferMs") private var audioBufferMs = 20
     @AppStorage("nyxian.stream.visualFilter") private var visualFilter = "Original"
     @AppStorage("nyxian.stream.pinchZoom") private var pinchZoom = true
+    @AppStorage("nyxian.stream.showStats") private var showStatsOverlay = true
+    @AppStorage("nyxian.stream.orientation") private var orientationMode = "Auto"
+    @AppStorage("nyxian.stream.displayProfile") private var displayProfile = "Auto"
+    @AppStorage("nyxian.stream.customWidth") private var customWidth = 1920
+    @AppStorage("nyxian.stream.customHeight") private var customHeight = 1080
 
     @State private var status = "Starting local Remote Play…"
     @State private var frame: UIImage?
@@ -38,17 +43,31 @@ struct RemotePlayView: View {
     @State private var zoomScale: CGFloat = 1
     @State private var zoomBaseScale: CGFloat = 1
     @State private var zoomOffset: CGSize = .zero
+    @State private var hudVisible = true
+    @State private var hudGeneration = 0
+    @State private var rttText = "—"
+    @State private var speedText = "—"
+    @State private var fpsText = "—"
+    @State private var lossText = "—"
 
+    private let filters = [
+        "Original", "Vivid", "Monochrome", "Noir", "Sepia", "Warm",
+        "Cool", "Cinema", "Vintage", "Arcade", "Night", "Bright",
+        "Soft", "High Contrast", "Emerald", "Crimson"
+    ]
     private let frameTimer = Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
                 Color.black.ignoresSafeArea()
+
                 if let frame {
                     renderedFrame(frame, size: proxy.size)
                         .scaleEffect(zoomScale)
                         .offset(zoomOffset)
+                        .contentShape(Rectangle())
+                        .onTapGesture { revealHUD() }
                         .simultaneousGesture(
                             MagnificationGesture()
                                 .onChanged { value in
@@ -76,45 +95,53 @@ struct RemotePlayView: View {
                     }
                 }
 
-                VStack {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(consoleName).font(.headline)
-                            Text(status).font(.caption).foregroundStyle(.white.opacity(0.75))
-                            if !controllerName.isEmpty {
-                                Text(controllerName).font(.caption2).foregroundStyle(.green.opacity(0.9))
-                            }
-                        }
-                        Spacer()
-                        Button {
-                            dismiss()
-                        } label: {
-                            Label("Disconnect", systemImage: "xmark.circle.fill")
-                                .font(.caption.bold())
-                                .padding(10)
-                                .background(.black.opacity(0.6))
-                                .clipShape(Capsule())
-                        }
+                if hudVisible {
+                    Button(action: sendPSButton) {
+                        Image(systemName: "playstation.logo")
+                            .font(.system(size: 25, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 62, height: 62)
+                            .background(.black.opacity(0.55), in: Circle())
+                            .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 1))
                     }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    Spacer()
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("PS button")
+                    .transition(.opacity)
+                }
+
+                VStack(spacing: 10) {
+                    if hudVisible {
+                        topHUD
+                        if showStatsOverlay { statsOverlay }
+                    }
+
+                    Spacer(minLength: 0)
+
                     if showControls {
                         controllerOverlay
-                            .padding(.horizontal, 14)
-                            .padding(.bottom, 24)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 18)
                             .opacity(controlsOpacity)
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                .padding(.bottom, 4)
             }
             .ignoresSafeArea()
         }
-        .onAppear { startStream() }
+        .onAppear {
+            applyOrientation()
+            startStream()
+            revealHUD()
+        }
+        .onChange(of: orientationMode) { _ in applyOrientation() }
         .onReceive(frameTimer) { _ in
             if let latest = nyxian_copy_latest_frame_image() { frame = latest }
             let latestStatus = String(cString: nyxian_stream_status())
             if !latestStatus.isEmpty { status = latestStatus }
+            updateStatistics()
+
             if !gameControllerConfigured, let controller = GCController.controllers().first {
                 configureGameController(controller)
             } else if GCController.controllers().isEmpty && gameControllerConfigured {
@@ -126,6 +153,7 @@ struct RemotePlayView: View {
             }
         }
         .onDisappear {
+            applyOrientation(mode: "Auto")
             if didStart {
                 didStart = false
                 DispatchQueue.global(qos: .userInitiated).async {
@@ -134,125 +162,221 @@ struct RemotePlayView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .statusBarHidden(true)
     }
 
+    private var topHUD: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(consoleName).font(.system(size: 14, weight: .bold))
+                    Text(status).font(.system(size: 10)).foregroundStyle(.white.opacity(0.72)).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+
+                hudButton(showControls ? "gamecontroller.fill" : "gamecontroller", title: "Toggle touch controls") {
+                    showControls.toggle()
+                    if !showControls { releaseTouchInputs() }
+                }
+                hudButton(showStatsOverlay ? "chart.bar.fill" : "chart.bar", title: "Toggle performance statistics") {
+                    showStatsOverlay.toggle()
+                }
+
+                Menu {
+                    ForEach(filters, id: \.self) { filter in
+                        Button {
+                            visualFilter = filter
+                        } label: {
+                            if visualFilter == filter {
+                                Label(filter, systemImage: "checkmark")
+                            } else {
+                                Text(filter)
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "camera.filters")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(.black.opacity(0.55), in: Circle())
+                }
+
+                Menu {
+                    Button("Fit / Native aspect") { screenMode = "Native Aspect" }
+                    Button("Fill screen") { screenMode = "Fill" }
+                    Button("Stretch") { screenMode = "Stretch" }
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(.black.opacity(0.55), in: Circle())
+                }
+
+                hudButton("xmark", title: "Disconnect") { disconnectStream() }
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(8)
+        .background(.black.opacity(0.38))
+    }
+
+    private var statsOverlay: some View {
+        HStack(spacing: 13) {
+            statItem("RTT", rttText)
+            statItem("SPEED", speedText)
+            statItem("FPS", fpsText)
+            statItem("VIDEO", streamResolution)
+            statItem("LOSS", lossText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 10))
+        .foregroundStyle(.white)
+    }
+
+    private func statItem(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.58))
+            Text(value).font(.system(size: 11, weight: .bold, design: .rounded)).monospacedDigit()
+        }
+    }
+
+    private var streamResolution: String {
+        guard let cgImage = frame?.cgImage else { return "\(resolution)p" }
+        return "\(cgImage.width)×\(cgImage.height)"
+    }
+
+    private func hudButton(_ symbol: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(.black.opacity(0.55), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    private func revealHUD() {
+        hudGeneration += 1
+        let generation = hudGeneration
+        withAnimation(.easeInOut(duration: 0.18)) { hudVisible = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            guard generation == hudGeneration else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { hudVisible = false }
+        }
+    }
+
+    private func updateStatistics() {
+        let raw = String(cString: nyxian_stream_statistics())
+        guard let data = raw.data(using: .utf8),
+              let values = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+
+        if let rtt = values["rtt_ms"] as? Double, rtt > 0 {
+            rttText = String(format: "%.1f ms", rtt)
+        } else { rttText = "—" }
+
+        if let speed = values["speed_mbps"] as? Double, speed > 0 {
+            speedText = String(format: "%.1f Mbps", speed)
+        } else { speedText = "—" }
+
+        if let measuredFPS = values["fps"] as? Double, measuredFPS > 0 {
+            fpsText = String(format: "%.0f", measuredFPS)
+        } else { fpsText = "—" }
+
+        if let loss = values["loss_percent"] as? Double, loss >= 0 {
+            lossText = String(format: "%.1f%%", loss)
+        } else { lossText = "—" }
+    }
 
     @ViewBuilder
     private func renderedFrame(_ frame: UIImage, size: CGSize) -> some View {
-        let image = Image(uiImage: frame).resizable().interpolation(.high)
+        let base = Image(uiImage: frame).resizable().interpolation(.high)
+        let image = filteredImage(base)
+        if screenMode == "Stretch" {
+            image.frame(width: size.width, height: size.height).clipped()
+        } else {
+            image
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height)
+                .clipped()
+        }
+    }
+
+    private func filteredImage(_ image: Image) -> AnyView {
         switch visualFilter {
-        case "Vivid":
-            image.saturation(1.55).contrast(1.12).brightness(0.02)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "Monochrome", "Noir":
-            image.saturation(0).contrast(visualFilter == "Noir" ? 1.55 : 1.05)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "Sepia", "Vintage":
-            image.saturation(0.55).colorMultiply(Color(red: 1, green: 0.83, blue: 0.62))
-                .contrast(visualFilter == "Vintage" ? 0.9 : 1.08)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "Warm":
-            image.colorMultiply(Color(red: 1, green: 0.94, blue: 0.82)).saturation(1.12)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "Cool":
-            image.colorMultiply(Color(red: 0.84, green: 0.92, blue: 1)).saturation(1.08)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "Cinema":
-            image.contrast(1.2).saturation(0.82).brightness(-0.025)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "Arcade":
-            image.saturation(1.8).contrast(1.3).brightness(0.015)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "Night":
-            image.brightness(-0.08).contrast(1.12).colorMultiply(Color(red: 0.82, green: 0.9, blue: 1))
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "Bright":
-            image.brightness(0.08).contrast(1.04).saturation(1.08)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "Soft":
-            image.saturation(0.85).contrast(0.88).brightness(0.025)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "High Contrast":
-            image.contrast(1.45).saturation(1.12)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "Emerald":
-            image.colorMultiply(Color(red: 0.82, green: 1, blue: 0.88)).saturation(1.15)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        case "Crimson":
-            image.colorMultiply(Color(red: 1, green: 0.82, blue: 0.84)).saturation(1.18)
-                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                .frame(width: size.width, height: size.height).clipped()
-        default:
-            if screenMode == "Stretch" {
-                image.frame(width: size.width, height: size.height).clipped()
-            } else {
-                image.aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                    .frame(width: size.width, height: size.height).clipped()
-            }
+        case "Vivid": return AnyView(image.saturation(1.55).contrast(1.12).brightness(0.02))
+        case "Monochrome": return AnyView(image.saturation(0).contrast(1.05))
+        case "Noir": return AnyView(image.saturation(0).contrast(1.55))
+        case "Sepia": return AnyView(image.saturation(0.55).colorMultiply(Color(red: 1, green: 0.83, blue: 0.62)).contrast(1.08))
+        case "Vintage": return AnyView(image.saturation(0.55).colorMultiply(Color(red: 1, green: 0.83, blue: 0.62)).contrast(0.9))
+        case "Warm": return AnyView(image.colorMultiply(Color(red: 1, green: 0.94, blue: 0.82)).saturation(1.12))
+        case "Cool": return AnyView(image.colorMultiply(Color(red: 0.84, green: 0.92, blue: 1)).saturation(1.08))
+        case "Cinema": return AnyView(image.contrast(1.2).saturation(0.82).brightness(-0.025))
+        case "Arcade": return AnyView(image.saturation(1.8).contrast(1.3).brightness(0.015))
+        case "Night": return AnyView(image.brightness(-0.08).contrast(1.12).colorMultiply(Color(red: 0.82, green: 0.9, blue: 1)))
+        case "Bright": return AnyView(image.brightness(0.08).contrast(1.04).saturation(1.08))
+        case "Soft": return AnyView(image.saturation(0.85).contrast(0.88).brightness(0.025))
+        case "High Contrast": return AnyView(image.contrast(1.45).saturation(1.12))
+        case "Emerald": return AnyView(image.colorMultiply(Color(red: 0.82, green: 1, blue: 0.88)).saturation(1.15))
+        case "Crimson": return AnyView(image.colorMultiply(Color(red: 1, green: 0.82, blue: 0.84)).saturation(1.18))
+        default: return AnyView(image)
         }
     }
 
     private var controllerOverlay: some View {
-        HStack(alignment: .bottom) {
-            VStack(spacing: 7) {
+        HStack(alignment: .bottom, spacing: 8) {
+            VStack(spacing: 6) {
                 AnalogStickPad(title: "L") { x, y in leftX = x; leftY = y; sendInput() }
                 controlButton("▲", bit: 1 << 6)
-                HStack(spacing: 7) {
+                HStack(spacing: 5) {
                     controlButton("◀", bit: 1 << 4)
                     controlButton("▼", bit: 1 << 7)
                     controlButton("▶", bit: 1 << 5)
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     controlButton("L1", bit: 1 << 8)
                     triggerButton("L2", left: true)
                 }
             }
-            Spacer(minLength: 8)
-            VStack(spacing: 8) {
+
+            Spacer(minLength: 0)
+
+            VStack(spacing: 6) {
                 AnalogStickPad(title: "R") { x, y in rightX = x; rightY = y; sendInput() }
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     controlButton("△", bit: 1 << 3)
                     controlButton("□", bit: 1 << 2)
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     controlButton("×", bit: 1 << 0)
                     controlButton("○", bit: 1 << 1)
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     triggerButton("R2", left: false)
                     controlButton("R1", bit: 1 << 9)
                 }
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     controlButton("OPT", bit: 1 << 12)
                     controlButton("PAD", bit: 1 << 14)
-                    controlButton("PS", bit: 1 << 15)
                 }
             }
         }
-        .padding(12)
-        .background(.black.opacity(0.45))
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .frame(maxWidth: .infinity)
     }
 
     private func controlButton(_ title: String, bit: UInt32) -> some View {
         Text(title)
-            .font(.system(size: 15, weight: .bold))
+            .font(.system(size: 14, weight: .bold))
             .foregroundStyle(.white)
-            .frame(width: 43, height: 43)
-            .background(.white.opacity(0.17))
-            .clipShape(Circle())
+            .frame(width: 42, height: 42)
+            .background(.black.opacity(0.42), in: Circle())
+            .overlay(Circle().stroke(.white.opacity(0.16), lineWidth: 1))
+            .contentShape(Circle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in setButton(bit, pressed: true) }
@@ -262,11 +386,11 @@ struct RemotePlayView: View {
 
     private func triggerButton(_ title: String, left: Bool) -> some View {
         Text(title)
-            .font(.system(size: 12, weight: .bold))
+            .font(.system(size: 11, weight: .bold))
             .foregroundStyle(.white)
-            .frame(width: 43, height: 34)
-            .background(.white.opacity(0.17))
-            .clipShape(RoundedRectangle(cornerRadius: 9))
+            .frame(width: 42, height: 34)
+            .background(.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(0.16), lineWidth: 1))
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in
@@ -282,6 +406,22 @@ struct RemotePlayView: View {
 
     private func setButton(_ bit: UInt32, pressed: Bool) {
         if pressed { heldButtons |= bit } else { heldButtons &= ~bit }
+        sendInput()
+    }
+
+    private func sendPSButton() {
+        heldButtons |= 1 << 15
+        sendInput()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            heldButtons &= ~(1 << 15)
+            sendInput()
+        }
+    }
+
+    private func releaseTouchInputs() {
+        heldButtons = 0
+        l2 = 0; r2 = 0
+        leftX = 0; leftY = 0; rightX = 0; rightY = 0
         sendInput()
     }
 
@@ -318,6 +458,30 @@ struct RemotePlayView: View {
                 l2 = leftTrigger; r2 = rightTrigger
                 sendInput()
             }
+        }
+    }
+
+    private func applyOrientation(mode: String? = nil) {
+        let selected = mode ?? orientationMode
+        let mask: UIInterfaceOrientationMask
+        switch selected {
+        case "Portrait": mask = .portrait
+        case "Landscape": mask = .landscape
+        default: mask = .allButUpsideDown
+        }
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        if #available(iOS 16.0, *) {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+        }
+    }
+
+    private func disconnectStream() {
+        guard didStart else { dismiss(); return }
+        didStart = false
+        status = "Disconnecting…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            nyxian_stop_stream()
+            DispatchQueue.main.async { dismiss() }
         }
     }
 
@@ -360,15 +524,15 @@ private struct AnalogStickPad: View {
         GeometryReader { geometry in
             let radius = min(geometry.size.width, geometry.size.height) / 2 - 17
             ZStack {
-                Circle().fill(.white.opacity(0.10))
+                Circle().fill(.black.opacity(0.38))
                 Circle().stroke(.white.opacity(0.28), lineWidth: 1)
-                Circle().fill(.white.opacity(0.55))
-                    .frame(width: 32, height: 32)
+                Circle().fill(.white.opacity(0.68))
+                    .frame(width: 30, height: 30)
                     .offset(offset)
                 Text(title)
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.white.opacity(0.65))
-                    .offset(y: 27)
+                    .offset(y: 26)
             }
             .contentShape(Circle())
             .gesture(
@@ -392,6 +556,6 @@ private struct AnalogStickPad: View {
                     }
             )
         }
-        .frame(width: 76, height: 76)
+        .frame(width: 70, height: 70)
     }
 }

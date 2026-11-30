@@ -80,6 +80,11 @@ struct StreamingSettingsView: View {
     @AppStorage("nyxian.stream.audioBufferMs") private var audioBufferMs = 20
     @AppStorage("nyxian.stream.visualFilter") private var visualFilter = "Original"
     @AppStorage("nyxian.stream.pinchZoom") private var pinchZoom = true
+    @AppStorage("nyxian.stream.showStats") private var showStatsOverlay = true
+    @AppStorage("nyxian.stream.orientation") private var orientationMode = "Auto"
+    @AppStorage("nyxian.stream.displayProfile") private var displayProfile = "Auto"
+    @AppStorage("nyxian.stream.customWidth") private var customWidth = 1920
+    @AppStorage("nyxian.stream.customHeight") private var customHeight = 1080
     @AppStorage("nyxian.stream.activeProfile") private var selectedProfile = "Balanced"
 
     @State private var profiles: [SavedStreamProfile] = []
@@ -103,6 +108,40 @@ struct StreamingSettingsView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 20) {
                         profileHeader
+
+                        settingsSection("DEVICE DISPLAY", icon: "iphone.gen3") {
+                            settingRow("Orientation", detail: "Rotate the player automatically or lock it") {
+                                Picker("Orientation", selection: $orientationMode) {
+                                    Text("Auto").tag("Auto")
+                                    Text("Portrait").tag("Portrait")
+                                    Text("Landscape").tag("Landscape")
+                                }.labelsHidden().pickerStyle(.menu)
+                            }
+                            divider
+                            settingRow("Display target", detail: "Device pixel reference; iOS keeps the panel's native resolution") {
+                                Picker("Display target", selection: $displayProfile) {
+                                    Text("Auto").tag("Auto")
+                                    Text("iPhone 15 Pro").tag("iPhone 15 Pro")
+                                    Text("iPad mini 5").tag("iPad mini 5")
+                                    Text("Manual").tag("Manual")
+                                }.labelsHidden().pickerStyle(.menu)
+                            }
+                            if displayProfile == "Manual" {
+                                HStack(spacing: 12) {
+                                    TextField("Width", value: $customWidth, format: .number)
+                                        .keyboardType(.numberPad)
+                                        .padding(10)
+                                        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+                                    Text("×").foregroundStyle(.secondary)
+                                    TextField("Height", value: $customHeight, format: .number)
+                                        .keyboardType(.numberPad)
+                                        .padding(10)
+                                        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+                                }
+                            }
+                            Text("Presets: iPhone 15 Pro 1179 × 2556; iPad mini 5 2048 × 1536. These values label the display target and do not change the physical panel or PS5's encoded stream size.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
 
                         settingsSection("VIDEO & FRAME RATE", icon: "display") {
                             settingRow("Resolution", detail: "Requested console stream") {
@@ -228,6 +267,12 @@ struct StreamingSettingsView: View {
                             }
                         }
 
+                        settingsSection("IN-STREAM HUD", icon: "chart.bar.xaxis") {
+                            Toggle("Show performance overlay", isOn: $showStatsOverlay)
+                            Text("Displays live RTT, measured video throughput, presented FPS, decoded frame dimensions and packet loss when the Chiaki-ng session reports them.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+
                         settingsSection("EXPERIMENTAL DISPLAY", icon: "sparkles") {
                             unavailableFeature(
                                 "90 / 120 FPS frame generation",
@@ -274,6 +319,14 @@ struct StreamingSettingsView: View {
             }
             .onAppear(perform: loadProfiles)
             .onChange(of: selectedProfile) { applyProfile($0) }
+            .onChange(of: displayProfile) { value in
+                switch value {
+                case "iPhone 15 Pro": customWidth = 1179; customHeight = 2556
+                case "iPad mini 5": customWidth = 2048; customHeight = 1536
+                case "Auto": break
+                default: break
+                }
+            }
             .alert("Stream profile", isPresented: $showProfileNotice) {
                 Button("OK", role: .cancel) { }
             } message: {

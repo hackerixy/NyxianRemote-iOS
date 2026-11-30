@@ -15,6 +15,7 @@ const char *nyxian_chiaki_engine_status(void);
 const char *nyxian_pair_ps5(const char *ip, const char *base64_account_id, const char *registration_pin);
 const char *nyxian_start_local_stream(const char *base64_account_id, const char *hardware_id, uint32_t height, uint32_t fps, uint32_t bitrate_kbps, uint32_t audio_buffer_ms, uint8_t audio_enabled, uint8_t reconnect);
 const char *nyxian_stream_status(void);
+const char *nyxian_stream_statistics(void);
 void nyxian_stop_stream(void);
 UIImage * _Nullable nyxian_copy_latest_frame_image(void);
 void nyxian_send_controller_state(uint32_t buttons, uint8_t l2, uint8_t r2, int16_t left_x, int16_t left_y, int16_t right_x, int16_t right_y);
