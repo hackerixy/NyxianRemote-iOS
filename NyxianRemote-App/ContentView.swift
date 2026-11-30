@@ -9,9 +9,14 @@ struct ContentView: View {
     @State private var showPairing = false
 
     @State private var consoleIP = ""
-    @State private var savedIP = UserDefaults.standard.string(forKey: "nyxian.savedConsoleIP") ?? ""
-    @State private var consoleName = UserDefaults.standard.string(forKey: "nyxian.savedConsoleName") ?? "My PlayStation 5"
-    @State private var hostID = UserDefaults.standard.string(forKey: "nyxian.savedHostID") ?? ""
+    @AppStorage("nyxian.savedConsoleIP") private var savedIP = ""
+    @AppStorage("nyxian.savedConsoleName") private var consoleName = "My PlayStation 5"
+    @AppStorage("nyxian.savedHostID") private var hostID = ""
+    @AppStorage("nyxian.consolePaired") private var isPaired = false
+    @AppStorage("nyxian.pairedHardwareID") private var pairedHardwareID = ""
+    @AppStorage("nyxian.connectionMode") private var connectionMode = "local"
+    @State private var showNotice = false
+    @State private var notice = ""
 
     @State private var connectionStatus = "Ready to search"
     @State private var isSearching = false
@@ -44,6 +49,7 @@ struct ContentView: View {
                         }
 
                         consoleCard
+                        connectionCard
                         discoveryCard
 
                         if discovered {
@@ -94,7 +100,7 @@ struct ContentView: View {
 
                         VStack(alignment: .leading, spacing: 10) {
                             sectionTitle("REMOTE PLAY ENGINE")
-                            Text("Discovery is available. Pairing and streaming engine integration is not yet included in this build.")
+                            Text("Local PS5 discovery and registration are available. Remote Play video/audio streaming, controller input, and internet pairing are not yet implemented.")
                                 .font(.system(size: 13))
                                 .foregroundStyle(.gray)
                                 .padding(16)
@@ -113,6 +119,11 @@ struct ContentView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            .alert("Nyxian Remote", isPresented: $showNotice) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(notice)
+            }
 
             .sheet(isPresented: $showAddConsole) {
                 addConsoleSheet
@@ -124,7 +135,14 @@ struct ContentView: View {
                 PairingView(
                     consoleName: consoleName,
                     consoleIP: savedIP
-                )
+                ) { pairedName, pairedIP, hardwareID in
+                    consoleName = pairedName
+                    savedIP = pairedIP
+                    pairedHardwareID = hardwareID
+                    isPaired = true
+                    connectionStatus = "Paired with \\(pairedName)"
+                    discovered = true
+                }
             }
         }
         .preferredColorScheme(.dark)
@@ -175,9 +193,9 @@ struct ContentView: View {
 
                 Spacer()
 
-                Text(savedIP.isEmpty ? "NOT ADDED" : "SAVED")
+                Text(savedIP.isEmpty ? "NOT ADDED" : (isPaired ? "PAIRED" : "SAVED"))
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(savedIP.isEmpty ? .orange : .green)
+                    .foregroundStyle(savedIP.isEmpty ? .orange : (isPaired ? .green : .yellow))
             }
 
             Image(systemName: "playstation.logo")
@@ -234,6 +252,72 @@ struct ContentView: View {
             RoundedRectangle(cornerRadius: 22)
                 .stroke(.white.opacity(0.09), lineWidth: 1)
         }
+    }
+
+    // MARK: - Connection Modes
+
+    private var connectionCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionTitle("CONNECTION")
+            HStack(spacing: 10) {
+                modeButton(title: "Local Connection", subtitle: "Same Wi-Fi network", icon: "wifi", mode: "local")
+                modeButton(title: "Remote Connection", subtitle: "Over the internet", icon: "globe", mode: "remote")
+            }
+            Button { startConnection() } label: {
+                Label(connectionMode == "remote" ? "Connect Remotely" : "Connect Locally", systemImage: "play.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.blue)
+                    .clipShape(RoundedRectangle(cornerRadius: 13))
+            }
+            Text(connectionMode == "remote"
+                 ? "Remote connection is not available in this build."
+                 : (isPaired ? "PS5 registration is saved on this iPhone." : "Pair your PS5 before starting Remote Play."))
+                .font(.system(size: 12))
+                .foregroundStyle(.gray)
+        }
+        .padding(18)
+        .background(.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func modeButton(title: String, subtitle: String, icon: String, mode: String) -> some View {
+        Button { connectionMode = mode } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: icon).font(.system(size: 19, weight: .semibold))
+                Text(title).font(.system(size: 13, weight: .bold)).multilineTextAlignment(.leading)
+                Text(subtitle).font(.system(size: 10)).multilineTextAlignment(.leading).foregroundStyle(.white.opacity(0.65))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+            .padding(12)
+            .background(connectionMode == mode ? Color.blue.opacity(0.35) : .white.opacity(0.05))
+            .clipShape(RoundedRectangle(cornerRadius: 13))
+            .overlay { RoundedRectangle(cornerRadius: 13).stroke(connectionMode == mode ? Color.blue : .white.opacity(0.08), lineWidth: 1) }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func startConnection() {
+        if connectionMode == "remote" {
+            notice = "Remote Play over the internet is not implemented yet. Pairing currently supports the local home network only."
+            showNotice = true
+            return
+        }
+        guard !savedIP.isEmpty else {
+            notice = "Add or discover your PS5 first."
+            showNotice = true
+            showAddConsole = true
+            return
+        }
+        guard isPaired else {
+            showPairing = true
+            return
+        }
+        notice = "Your PS5 is paired and saved. Live Remote Play streaming (video, audio, and controller input) is not connected in this build yet."
+        showNotice = true
     }
 
     // MARK: - Discovery
@@ -382,6 +466,8 @@ struct ContentView: View {
                         savedIP = value
                         consoleName = "My PlayStation 5"
                         hostID = ""
+                        pairedHardwareID = ""
+                        isPaired = false
                         persistConsole()
                         discovered = false
                         connectionStatus = "Console saved manually"
@@ -488,9 +574,15 @@ struct ContentView: View {
                         connectionStatus = "Invalid discovery response"
                         return
                     }
+                    let candidateName = values["NAME"] ?? "PlayStation 5"
+                    let candidateHostID = values["HOST_ID"] ?? ""
+                    if savedIP != candidateIP || (!hostID.isEmpty && hostID != candidateHostID) {
+                        isPaired = false
+                        pairedHardwareID = ""
+                    }
                     savedIP = candidateIP
-                    consoleName = values["NAME"] ?? "PlayStation 5"
-                    hostID = values["HOST_ID"] ?? ""
+                    consoleName = candidateName
+                    hostID = candidateHostID
                     persistConsole()
 
                     discovered = true

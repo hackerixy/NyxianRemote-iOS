@@ -10,6 +10,7 @@ struct PairingView: View {
 
     let consoleName: String
     let consoleIP: String
+    let onPaired: (String, String, String) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -215,6 +216,8 @@ struct PairingView: View {
                 isError = !success
                 if success {
                     isPaired = true
+                    let hardwareID = payload?["hardwareID"] as? String ?? ""
+                    onPaired(pairedName, targetIP, hardwareID)
                     accountID = ""
                     remotePIN = ""
                     message = "✓ Registered with \(pairedName). \(resultMessage)"
