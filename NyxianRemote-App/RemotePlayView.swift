@@ -136,6 +136,74 @@ struct RemotePlayView: View {
         .preferredColorScheme(.dark)
     }
 
+
+    @ViewBuilder
+    private func renderedFrame(_ frame: UIImage, size: CGSize) -> some View {
+        let image = Image(uiImage: frame).resizable().interpolation(.high)
+        switch visualFilter {
+        case "Vivid":
+            image.saturation(1.55).contrast(1.12).brightness(0.02)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "Monochrome", "Noir":
+            image.saturation(0).contrast(visualFilter == "Noir" ? 1.55 : 1.05)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "Sepia", "Vintage":
+            image.saturation(0.55).colorMultiply(Color(red: 1, green: 0.83, blue: 0.62))
+                .contrast(visualFilter == "Vintage" ? 0.9 : 1.08)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "Warm":
+            image.colorMultiply(Color(red: 1, green: 0.94, blue: 0.82)).saturation(1.12)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "Cool":
+            image.colorMultiply(Color(red: 0.84, green: 0.92, blue: 1)).saturation(1.08)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "Cinema":
+            image.contrast(1.2).saturation(0.82).brightness(-0.025)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "Arcade":
+            image.saturation(1.8).contrast(1.3).brightness(0.015)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "Night":
+            image.brightness(-0.08).contrast(1.12).colorMultiply(Color(red: 0.82, green: 0.9, blue: 1))
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "Bright":
+            image.brightness(0.08).contrast(1.04).saturation(1.08)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "Soft":
+            image.saturation(0.85).contrast(0.88).brightness(0.025)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "High Contrast":
+            image.contrast(1.45).saturation(1.12)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "Emerald":
+            image.colorMultiply(Color(red: 0.82, green: 1, blue: 0.88)).saturation(1.15)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        case "Crimson":
+            image.colorMultiply(Color(red: 1, green: 0.82, blue: 0.84)).saturation(1.18)
+                .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                .frame(width: size.width, height: size.height).clipped()
+        default:
+            if screenMode == "Stretch" {
+                image.frame(width: size.width, height: size.height).clipped()
+            } else {
+                image.aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
+                    .frame(width: size.width, height: size.height).clipped()
+            }
+        }
+    }
+
     private var controllerOverlay: some View {
         HStack(alignment: .bottom) {
             VStack(spacing: 7) {

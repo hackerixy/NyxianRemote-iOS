@@ -261,11 +261,11 @@ struct StreamingSettingsView: View {
             }
             .navigationTitle("Streaming")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .toolbar(content: {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }.foregroundStyle(.white)
+                    Button("Done", action: { dismiss() }).foregroundStyle(.white)
                 }
-            }
+            })
             .onAppear(perform: loadProfiles)
             .onChange(of: selectedProfile) { applyProfile(selectedProfile) }
             .alert("Stream profile", isPresented: $showProfileNotice) {
