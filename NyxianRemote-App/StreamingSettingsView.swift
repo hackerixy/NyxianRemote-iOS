@@ -273,7 +273,7 @@ struct StreamingSettingsView: View {
                 .background(background)
             }
             .onAppear(perform: loadProfiles)
-            .onChange(of: selectedProfile) { applyProfile(selectedProfile) }
+            .onChange(of: selectedProfile) { applyProfile($0) }
             .alert("Stream profile", isPresented: $showProfileNotice) {
                 Button("OK", role: .cancel) { }
             } message: {
