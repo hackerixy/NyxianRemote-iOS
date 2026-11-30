@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import UIKit
+import GameController
 
 struct RemotePlayView: View {
     let consoleName: String
@@ -29,6 +30,8 @@ struct RemotePlayView: View {
     @State private var rightX: Int16 = 0
     @State private var rightY: Int16 = 0
     @State private var didStart = false
+    @State private var gameControllerConfigured = false
+    @State private var controllerName = ""
 
     private let frameTimer = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
@@ -94,6 +97,15 @@ struct RemotePlayView: View {
             if let latest = nyxian_copy_latest_frame_image() { frame = latest }
             let latestStatus = String(cString: nyxian_stream_status())
             if !latestStatus.isEmpty { status = latestStatus }
+            if !gameControllerConfigured, let controller = GCController.controllers().first {
+                configureGameController(controller)
+            } else if GCController.controllers().isEmpty && gameControllerConfigured {
+                gameControllerConfigured = false
+                controllerName = ""
+                heldButtons = 0; l2 = 0; r2 = 0
+                leftX = 0; leftY = 0; rightX = 0; rightY = 0
+                sendInput()
+            }
         }
         .onDisappear {
             if didStart { nyxian_stop_stream() }
@@ -104,6 +116,7 @@ struct RemotePlayView: View {
     private var controllerOverlay: some View {
         HStack(alignment: .bottom) {
             VStack(spacing: 7) {
+                AnalogStickPad(title: "L") { x, y in leftX = x; leftY = y; sendInput() }
                 controlButton("▲", bit: 1 << 6)
                 HStack(spacing: 7) {
                     controlButton("◀", bit: 1 << 4)
@@ -128,6 +141,11 @@ struct RemotePlayView: View {
                 HStack(spacing: 8) {
                     triggerButton("R2", left: false)
                     controlButton("R1", bit: 1 << 9)
+                }
+                HStack(spacing: 6) {
+                    controlButton("OPT", bit: 1 << 12)
+                    controlButton("PAD", bit: 1 << 14)
+                    controlButton("PS", bit: 1 << 15)
                 }
             }
         }
@@ -179,8 +197,41 @@ struct RemotePlayView: View {
         nyxian_send_controller_state(heldButtons, l2, r2, leftX, leftY, rightX, rightY)
     }
 
+    private func configureGameController(_ controller: GCController) {
+        guard let pad = controller.extendedGamepad else { return }
+        gameControllerConfigured = true
+        controllerName = controller.vendorName ?? "Game Controller"
+        pad.valueChangedHandler = { gamepad, _ in
+            var mask: UInt32 = 0
+            if gamepad.buttonA.isPressed { mask |= 1 << 0 }
+            if gamepad.buttonB.isPressed { mask |= 1 << 1 }
+            if gamepad.buttonX.isPressed { mask |= 1 << 2 }
+            if gamepad.buttonY.isPressed { mask |= 1 << 3 }
+            if gamepad.dpad.left.isPressed { mask |= 1 << 4 }
+            if gamepad.dpad.right.isPressed { mask |= 1 << 5 }
+            if gamepad.dpad.up.isPressed { mask |= 1 << 6 }
+            if gamepad.dpad.down.isPressed { mask |= 1 << 7 }
+            if gamepad.leftShoulder.isPressed { mask |= 1 << 8 }
+            if gamepad.rightShoulder.isPressed { mask |= 1 << 9 }
+            if gamepad.buttonMenu.isPressed { mask |= 1 << 12 }
+            let lx = Int16(max(-1, min(1, gamepad.leftThumbstick.xAxis.value)) * 32767)
+            let ly = Int16(max(-1, min(1, -gamepad.leftThumbstick.yAxis.value)) * 32767)
+            let rx = Int16(max(-1, min(1, gamepad.rightThumbstick.xAxis.value)) * 32767)
+            let ry = Int16(max(-1, min(1, -gamepad.rightThumbstick.yAxis.value)) * 32767)
+            let leftTrigger = UInt8(max(0, min(255, Int(gamepad.leftTrigger.value * 255))))
+            let rightTrigger = UInt8(max(0, min(255, Int(gamepad.rightTrigger.value * 255))))
+            DispatchQueue.main.async {
+                heldButtons = mask
+                leftX = lx; leftY = ly; rightX = rx; rightY = ry
+                l2 = leftTrigger; r2 = rightTrigger
+                sendInput()
+            }
+        }
+    }
+
     private func startStream() {
         guard !didStart else { return }
+        GCController.startWirelessControllerDiscovery(completionHandler: nil)
         guard !accountID.isEmpty, !hardwareID.isEmpty else {
             status = "Pair this PS5 again to save its account and hardware IDs."
             return
@@ -205,5 +256,50 @@ struct RemotePlayView: View {
                 }
             }
         }
+    }
+}
+
+private struct AnalogStickPad: View {
+    let title: String
+    let onMove: (Int16, Int16) -> Void
+    @State private var offset = CGSize.zero
+
+    var body: some View {
+        GeometryReader { geometry in
+            let radius = min(geometry.size.width, geometry.size.height) / 2 - 17
+            ZStack {
+                Circle().fill(.white.opacity(0.10))
+                Circle().stroke(.white.opacity(0.28), lineWidth: 1)
+                Circle().fill(.white.opacity(0.55))
+                    .frame(width: 32, height: 32)
+                    .offset(offset)
+                Text(title)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .offset(y: 27)
+            }
+            .contentShape(Circle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let dx = value.location.x - geometry.size.width / 2
+                        let dy = value.location.y - geometry.size.height / 2
+                        let distance = max(sqrt(dx * dx + dy * dy), 1)
+                        let factor = min(1, radius / distance)
+                        let x = dx * factor
+                        let y = dy * factor
+                        offset = CGSize(width: x, height: y)
+                        onMove(
+                            Int16(max(-1, min(1, x / radius)) * 32767),
+                            Int16(max(-1, min(1, -y / radius)) * 32767)
+                        )
+                    }
+                    .onEnded { _ in
+                        offset = .zero
+                        onMove(0, 0)
+                    }
+            )
+        }
+        .frame(width: 76, height: 76)
     }
 }
