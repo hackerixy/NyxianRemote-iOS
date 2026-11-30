@@ -19,6 +19,9 @@ struct RemotePlayView: View {
     @AppStorage("nyxian.stream.audio") private var audioEnabled = true
     @AppStorage("nyxian.stream.reconnect") private var reconnect = true
     @AppStorage("nyxian.stream.opacity") private var controlsOpacity = 0.85
+    @AppStorage("nyxian.stream.audioBufferMs") private var audioBufferMs = 20
+    @AppStorage("nyxian.stream.visualFilter") private var visualFilter = "Original"
+    @AppStorage("nyxian.stream.pinchZoom") private var pinchZoom = true
 
     @State private var status = "Starting local Remote Play…"
     @State private var frame: UIImage?
@@ -32,26 +35,37 @@ struct RemotePlayView: View {
     @State private var didStart = false
     @State private var gameControllerConfigured = false
     @State private var controllerName = ""
+    @State private var zoomScale: CGFloat = 1
+    @State private var zoomOffset: CGSize = .zero
 
-    private let frameTimer = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
+    private let frameTimer = Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
                 Color.black.ignoresSafeArea()
                 if let frame {
-                    if screenMode == "Stretch" {
-                        Image(uiImage: frame)
-                            .resizable()
-                            .frame(width: proxy.size.width, height: proxy.size.height)
-                            .clipped()
-                    } else {
-                        Image(uiImage: frame)
-                            .resizable()
-                            .aspectRatio(contentMode: screenMode == "Fill" ? .fill : .fit)
-                            .frame(width: proxy.size.width, height: proxy.size.height)
-                            .clipped()
-                    }
+                    renderedFrame(frame, size: proxy.size)
+                        .scaleEffect(zoomScale)
+                        .offset(zoomOffset)
+                        .simultaneousGesture(
+                            MagnificationGesture()
+                                .onChanged { value in
+                                    guard pinchZoom else { return }
+                                    zoomScale = min(max(value, 1), 3)
+                                    if zoomScale == 1 { zoomOffset = .zero }
+                                }
+                                .onEnded { _ in
+                                    if zoomScale <= 1 { zoomOffset = .zero }
+                                }
+                        )
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 8)
+                                .onChanged { value in
+                                    guard pinchZoom && zoomScale > 1 else { return }
+                                    zoomOffset = CGSize(width: value.translation.width, height: value.translation.height)
+                                }
+                        )
                 } else {
                     VStack(spacing: 12) {
                         ProgressView().tint(.white)
@@ -245,7 +259,7 @@ struct RemotePlayView: View {
             return
         }
         didStart = true
-        let buffer: UInt32 = performance == "Low Latency" ? 5 : (performance == "Smooth" ? 40 : 20)
+        let buffer = UInt32(min(max(audioBufferMs, 5), 100))
         DispatchQueue.global(qos: .userInitiated).async {
             let result = accountID.withCString { account in
                 hardwareID.withCString { hardware in

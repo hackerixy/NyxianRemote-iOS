@@ -1247,7 +1247,7 @@ extern "C" const char *nyxian_start_local_stream(
         return streamResultBuffer.c_str();
     }
     if (!PictureRequest::create(height, fps, bitrate_kbps, VideoCodec::h264)) {
-        streamResultBuffer = "{\"success\":false,\"message\":\"Invalid stream settings. Choose 360p–1080p, 30/60 FPS and 2–10 Mbps.\"}";
+        streamResultBuffer = "{\"success\":false,\"message\":\"Invalid stream settings. Choose a supported resolution, 30/60 FPS and 2–100 Mbps.\"}";
         return streamResultBuffer.c_str();
     }
 
