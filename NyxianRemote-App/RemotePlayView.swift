@@ -214,6 +214,18 @@ struct RemotePlayView: View {
                         .background(.black.opacity(0.55), in: Circle())
                 }
 
+                Menu {
+                    Button("Auto rotate") { orientationMode = "Auto" }
+                    Button("Portrait") { orientationMode = "Portrait" }
+                    Button("Landscape") { orientationMode = "Landscape" }
+                } label: {
+                    Image(systemName: "rotate")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(.black.opacity(0.55), in: Circle())
+                }
+
                 hudButton("xmark", title: "Disconnect") { disconnectStream() }
             }
         }
@@ -225,6 +237,7 @@ struct RemotePlayView: View {
     private var statsOverlay: some View {
         HStack(spacing: 13) {
             statItem("RTT", rttText)
+            statItem("BITRATE", String(format: "%.0f Mbps", Double(bitrate) / 1000.0))
             statItem("SPEED", speedText)
             statItem("FPS", fpsText)
             statItem("VIDEO", streamResolution)
