@@ -179,7 +179,12 @@ final class WatchPartyService: ObservableObject {
         _ = try await perform("parties/\(roomID)/chat", method: "POST", body: ["message": message])
     }
 
-    func accessToken() async throws -> String {\n        try await ensureAuth()\n        return token\n    }\n\n    func startBroadcast() {
+    func accessToken() async throws -> String {
+        try await ensureAuth()
+        return token
+    }
+
+    func startBroadcast() {
         guard isHost, activeRoomID != nil else { return }
         isBroadcasting = true
         persistRoom()
