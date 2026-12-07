@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import UIKit
 import Foundation
 
@@ -178,6 +179,12 @@ final class WatchPartyService: ObservableObject {
         _ = try await perform("parties/\(roomID)/chat", method: "POST", body: ["message": message])
     }
 
+    func startBroadcast() {
+        guard isHost, activeRoomID != nil else { return }
+        isBroadcasting = true
+        persistRoom()
+    }
+
     func stopBroadcast() async {
         guard isHost, let roomID = activeRoomID, isBroadcasting else { return }
         isBroadcasting = false
@@ -220,7 +227,7 @@ struct WatchPartyLobbyView: View {
             ZStack {
                 Color(red: 0.035, green: 0.045, blue: 0.085).ignoresSafeArea()
                 if roomActive {
-                    WatchPartyRoomView(onClose: { roomActive = false; dismiss() })
+                    WatchPartyRoomView(onClose: { if !service.isHost { Task { await service.endRoom() } }; roomActive = false; dismiss() })
                 } else {
                     VStack(alignment: .leading, spacing: 20) {
                         Label("NYXIAN WATCH PARTY", systemImage: "dot.radiowaves.left.and.right")
@@ -271,7 +278,7 @@ struct WatchPartyLobbyView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Close") { dismiss() }.foregroundStyle(.white)
                 }
             }
@@ -321,6 +328,15 @@ private struct WatchPartyRoomView: View {
                     } label: {
                         Label("Copy", systemImage: "doc.on.doc").font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.white).padding(10).background(Color.blue, in: Capsule())
+                    }
+                    Button {
+                        if service.isBroadcasting { Task { await service.stopBroadcast() } }
+                        else { service.startBroadcast() }
+                    } label: {
+                        Label(service.isBroadcasting ? "Stop" : "Start", systemImage: service.isBroadcasting ? "stop.fill" : "dot.radiowaves.left.and.right")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white).padding(10)
+                            .background(service.isBroadcasting ? Color.red : Color.green, in: Capsule())
                     }
                 }
                 .padding(14).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
