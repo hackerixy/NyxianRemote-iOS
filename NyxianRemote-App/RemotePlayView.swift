@@ -49,6 +49,7 @@ struct RemotePlayView: View {
     @State private var speedText = "—"
     @State private var fpsText = "—"
     @State private var lossText = "—"
+    @State private var showWatchPartySheet = false
 
     private let filters = [
         "Original", "Vivid", "Monochrome", "Noir", "Sepia", "Warm",
@@ -136,8 +137,18 @@ struct RemotePlayView: View {
             revealHUD()
         }
         .onChange(of: orientationMode) { _ in applyOrientation() }
+        .sheet(isPresented: $showWatchPartySheet) {
+            WatchPartyLobbyView(mode: .host)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
         .onReceive(frameTimer) { _ in
-            if let latest = nyxian_copy_latest_frame_image() { frame = latest }
+            if let latest = nyxian_copy_latest_frame_image() {
+                frame = latest
+                if WatchPartyService.shared.isBroadcasting {
+                    Task { await WatchPartyService.shared.publishFrame(latest) }
+                }
+            }
             let latestStatus = String(cString: nyxian_stream_status())
             if !latestStatus.isEmpty { status = latestStatus }
             updateStatistics()
@@ -154,6 +165,7 @@ struct RemotePlayView: View {
         }
         .onDisappear {
             applyOrientation(mode: "Auto")
+            Task { await WatchPartyService.shared.stopBroadcast() }
             if didStart {
                 didStart = false
                 DispatchQueue.global(qos: .userInitiated).async {
@@ -180,6 +192,10 @@ struct RemotePlayView: View {
                 }
                 hudButton(showStatsOverlay ? "chart.bar.fill" : "chart.bar", title: "Toggle performance statistics") {
                     showStatsOverlay.toggle()
+                }
+
+                hudButton("dot.radiowaves.left.and.right", title: "Share gameplay with a Watch Party") {
+                    showWatchPartySheet = true
                 }
 
                 Menu {

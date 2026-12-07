@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var showPairing = false
     @State private var showSettings = false
     @State private var showPlayer = false
+    @State private var showWatchParty = false
 
     @State private var consoleIP = ""
     @AppStorage("nyxian.savedConsoleIP") private var savedIP = ""
@@ -54,6 +55,7 @@ struct ContentView: View {
                         consoleCard
                         connectionCard
                         discoveryCard
+                        watchPartyCard
 
                         if discovered {
                             discoveredConsoleCard
@@ -158,6 +160,9 @@ struct ContentView: View {
                     accountID: pairedAccountID,
                     hardwareID: pairedHardwareID
                 )
+            }
+            .fullScreenCover(isPresented: $showWatchParty) {
+                WatchPartyLobbyView(mode: .join)
             }
         }
         .preferredColorScheme(.dark)
@@ -368,6 +373,28 @@ struct ContentView: View {
         .padding(18)
         .background(.white.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+
+    private var watchPartyCard: some View {
+        Button { showWatchParty = true } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "dot.radiowaves.left.and.right")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 52, height: 52)
+                    .background(Color.blue.opacity(0.85), in: RoundedRectangle(cornerRadius: 15))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("WATCH PARTY").font(.system(size: 14, weight: .bold)).tracking(1).foregroundStyle(.white)
+                    Text("Watch gameplay together with live chat").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.white.opacity(0.65))
+            }
+            .padding(16)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 17))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Discovered Console
