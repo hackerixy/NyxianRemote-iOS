@@ -74,9 +74,11 @@ final class WatchPartyService: ObservableObject {
         defaults.set(accessToken, forKey: "nyxian.watchParty.accessToken")
     }
 
-    private func perform(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> Data {
+    private func perform(_ path: String, method: String = "GET", body: [String: Any]? = nil, query: [URLQueryItem] = []) async throws -> Data {
         try await ensureAuth()
-        var request = URLRequest(url: watchPartyAPI.appendingPathComponent(path))
+        var components = URLComponents(url: watchPartyAPI.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty { components.queryItems = query }
+        var request = URLRequest(url: components.url!)
         request.httpMethod = method
         request.timeoutInterval = 12
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -143,7 +145,7 @@ final class WatchPartyService: ObservableObject {
         let renderer = UIGraphicsImageRenderer(size: target)
         let resized = renderer.image { context in
             UIColor.black.setFill()
-            context.fill(CGRect(origin: .zero, size: target))
+            context.cgContext.fill(CGRect(origin: .zero, size: target))
             image.draw(in: CGRect(origin: origin, size: drawSize))
         }
         guard var jpeg = resized.jpegData(compressionQuality: 0.34) else { return }
