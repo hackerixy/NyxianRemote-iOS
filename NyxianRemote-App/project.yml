@@ -14,6 +14,14 @@ settings:
     CLANG_ENABLE_OBJC_ARC: YES
     CLANG_ENABLE_MODULES: YES
 
+packages:
+  WebRTC:
+    url: https://github.com/stasel/WebRTC.git
+    from: 158.0.0
+  SocketIO:
+    url: https://github.com/socketio/socket.io-client-swift.git
+    from: 16.1.1
+
 targets:
   NyxianRemote:
     type: application
@@ -111,3 +119,7 @@ targets:
       - sdk: CoreVideo.framework
       - sdk: AudioToolbox.framework
       - sdk: GameController.framework
+      - package: WebRTC
+        product: WebRTC
+      - package: SocketIO
+        product: SocketIO
