@@ -68,14 +68,25 @@ final class WatchPartyRTC: NSObject, ObservableObject {
                     self.connectionState = "Could not join the live signal room"
                     return
                 }
-                if self.host { self.preparePeer() }
+                if self.host {
+                    self.preparePeer()
+                    self.connectionState = "Signaling ready — waiting for viewer…"
+                }
             }
         }
 
         socket.on("party:state") { [weak self] data, _ in
             guard let self, self.host, let state = data.first as? [String: Any],
-                  let count = state["activeCount"] as? Int, count >= 2 else { return }
-            self.makeOfferIfReady()
+                  let count = state["activeCount"] as? Int else { return }
+            if count >= 2 {
+                // Presence can arrive before the party:join acknowledgement.
+                // Ensure the host peer exists before attempting negotiation.
+                self.preparePeer()
+                self.connectionState = "Viewer joined — starting video negotiation…"
+                self.makeOfferIfReady()
+            } else {
+                self.connectionState = "Signaling ready — waiting for viewer…"
+            }
         }
 
         socket.on("rtc:offer") { [weak self] data, _ in
@@ -109,11 +120,22 @@ final class WatchPartyRTC: NSObject, ObservableObject {
             self?.isConnected = false
             self?.connectionState = "Viewer disconnected"
         }
+        socket.on(clientEvent: .error) { [weak self] data, _ in
+            let detail = data.first.map { String(describing: $0) } ?? "Unknown signaling error"
+            self?.isConnected = false
+            self?.connectionState = "Signaling error: " + String(detail.prefix(100))
+        }
+        socket.on("server:error") { [weak self] data, _ in
+            let payload = data.first as? [String: Any]
+            let message = payload?["message"] as? String ?? "The server rejected signaling."
+            self?.connectionState = message
+        }
         socket.on(clientEvent: .disconnect) { [weak self] _, _ in
             self?.isConnected = false
-            self?.connectionState = "Reconnecting…"
+            self?.connectionState = "Signaling disconnected — reconnecting…"
         }
         socket.connect()
+        connectionState = "Connecting to WatchUsParty signaling…"
     }
 
     private func preparePeer() {
