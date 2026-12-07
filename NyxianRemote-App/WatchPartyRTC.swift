@@ -28,6 +28,7 @@ final class WatchPartyRTC: NSObject, ObservableObject {
     private var host = false
     private var pendingICE: [RTCIceCandidate] = []
     private var lastVideoFrame = Date.distantPast
+    private let targetFramesPerSecond: TimeInterval = 30
     private var isMakingOffer = false
 
     private override init() { super.init() }
@@ -198,7 +199,7 @@ final class WatchPartyRTC: NSObject, ObservableObject {
 
     func publishFrame(_ image: UIImage) {
         guard host, let source = videoSource, let capturer = videoCapturer,
-              Date().timeIntervalSince(lastVideoFrame) >= (1.0 / 30.0),
+              Date().timeIntervalSince(lastVideoFrame) >= (1.0 / targetFramesPerSecond),
               let cgImage = image.cgImage else { return }
         lastVideoFrame = Date()
         let width = cgImage.width
