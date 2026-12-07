@@ -200,6 +200,7 @@ final class WatchPartyService: ObservableObject {
     func endRoom() async {
         guard let roomID = activeRoomID else { return }
         await stopBroadcast()
+        WatchPartyRTC.shared.disconnect()
         _ = try? await perform("parties/\(roomID)/leave", method: "DELETE")
         activeRoomID = nil
         inviteCode = nil
