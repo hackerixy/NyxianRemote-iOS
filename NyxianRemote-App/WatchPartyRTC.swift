@@ -5,7 +5,7 @@ import SocketIO
 import ReplayKit
 import AVFoundation
 import CoreVideo
-import CoreGraphics
+import CoreGraphics\nimport QuartzCore
 
 @MainActor
 final class WatchPartyRTC: NSObject, ObservableObject {
