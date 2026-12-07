@@ -149,8 +149,8 @@ final class WatchPartyService: ObservableObject {
             image.draw(in: CGRect(origin: origin, size: drawSize))
         }
         guard var jpeg = resized.jpegData(compressionQuality: 0.34) else { return }
-        if jpeg.count > 82_000, let smaller = resized.jpegData(compressionQuality: 0.20) { jpeg = smaller }
-        guard jpeg.count <= 82_000 else { return }
+        if jpeg.count > 70_000, let smaller = resized.jpegData(compressionQuality: 0.16) { jpeg = smaller }
+        guard jpeg.count <= 70_000 else { return }
         let base64 = jpeg.base64EncodedString()
         _ = try? await perform("parties/\(roomID)/frame", method: "POST", body: ["jpegBase64": base64, "sequence": frameSequence])
     }
