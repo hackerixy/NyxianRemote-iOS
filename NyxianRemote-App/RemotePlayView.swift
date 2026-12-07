@@ -168,7 +168,7 @@ struct RemotePlayView: View {
         }
         .onDisappear {
             applyOrientation(mode: "Auto")
-            Task { await WatchPartyService.shared.stopBroadcast() }
+            Task { await WatchPartyService.shared.stopBroadcast(); WatchPartyRTC.shared.disconnect() }
             if didStart {
                 didStart = false
                 DispatchQueue.global(qos: .userInitiated).async {
