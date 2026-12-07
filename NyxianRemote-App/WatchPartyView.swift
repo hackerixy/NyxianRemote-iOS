@@ -336,8 +336,16 @@ private struct WatchPartyRoomView: View {
                             .foregroundStyle(.white).padding(10).background(Color.blue, in: Capsule())
                     }
                     Button {
-                        if service.isBroadcasting { Task { await service.stopBroadcast() } }
-                        else { service.startBroadcast() }
+                        if service.isBroadcasting {
+                            Task { await service.stopBroadcast(); rtc.disconnect() }
+                        } else {
+                            service.startBroadcast()
+                            Task {
+                                if let id = service.activeRoomID, let token = try? await service.accessToken() {
+                                    rtc.connect(roomID: id, token: token, isHost: true)
+                                }
+                            }
+                        }
                     } label: {
                         Label(service.isBroadcasting ? "Stop" : "Start", systemImage: service.isBroadcasting ? "stop.fill" : "dot.radiowaves.left.and.right")
                             .font(.system(size: 12, weight: .bold))
