@@ -355,6 +355,10 @@ private struct WatchPartyRoomView: View {
                     }
                 }
                 .padding(14).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+                Text(rtc.connectionState)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Group {
                     if let track = rtc.remoteVideoTrack {
