@@ -146,7 +146,10 @@ struct RemotePlayView: View {
             if let latest = nyxian_copy_latest_frame_image() {
                 frame = latest
                 if WatchPartyService.shared.isBroadcasting {
-                    Task { await WatchPartyService.shared.publishFrame(latest) }
+                    WatchPartyRTC.shared.publishFrame(latest)
+                    if !WatchPartyRTC.shared.isConnected {
+                        Task { await WatchPartyService.shared.publishFrame(latest) }
+                    }
                 }
             }
             let latestStatus = String(cString: nyxian_stream_status())
