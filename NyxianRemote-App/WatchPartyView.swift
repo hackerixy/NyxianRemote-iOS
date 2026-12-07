@@ -179,7 +179,7 @@ final class WatchPartyService: ObservableObject {
         _ = try await perform("parties/\(roomID)/chat", method: "POST", body: ["message": message])
     }
 
-    func startBroadcast() {
+    func accessToken() async throws -> String {\n        try await ensureAuth()\n        return token\n    }\n\n    func startBroadcast() {
         guard isHost, activeRoomID != nil else { return }
         isBroadcasting = true
         persistRoom()
@@ -342,17 +342,20 @@ private struct WatchPartyRoomView: View {
                 .padding(14).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
             } else {
                 Group {
-                    if let image {
+                    if let track = rtc.remoteVideoTrack {
+                        WatchPartyRTCVideoView(track: track)
+                    } else if let image {
                         Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
                     } else {
                         VStack(spacing: 10) {
                             ProgressView().tint(.white)
-                            Text("Waiting for the host's gameplay…").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+                            Text(rtc.connectionState).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
                         }
                         .frame(maxWidth: .infinity).frame(height: 210)
                     }
                 }
-                .frame(maxWidth: .infinity).background(.black, in: RoundedRectangle(cornerRadius: 12))
+                .frame(maxWidth: .infinity).frame(height: 230)
+                .background(.black, in: RoundedRectangle(cornerRadius: 12))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             HStack {
@@ -396,7 +399,14 @@ private struct WatchPartyRoomView: View {
         }
         .padding(16)
         .background(Color(red: 0.035, green: 0.045, blue: 0.085))
-        .onAppear { startPolling() }
+        .onAppear {
+            startPolling()
+            Task {
+                if let id = service.activeRoomID, let token = try? await service.accessToken() {
+                    rtc.connect(roomID: id, token: token, isHost: service.isHost)
+                }
+            }
+        }
         .onDisappear {
             frameTask?.cancel()
             chatTask?.cancel()
