@@ -298,6 +298,7 @@ struct WatchPartyLobbyView: View {
 private struct WatchPartyRoomView: View {
     let onClose: () -> Void
     @StateObject private var service = WatchPartyService.shared
+    @StateObject private var rtc = WatchPartyRTC.shared
     @State private var image: UIImage?
     @State private var messages: [WatchPartyMessage] = []
     @State private var draft = ""
