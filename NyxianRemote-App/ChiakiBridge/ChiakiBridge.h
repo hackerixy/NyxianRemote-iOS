@@ -13,6 +13,8 @@ extern "C" {
 #endif
 const char *nyxian_chiaki_engine_status(void);
 const char *nyxian_pair_ps5(const char *ip, const char *base64_account_id, const char *registration_pin);
+const char *nyxian_pair_ps5_via_psn(void);
+const char *nyxian_psn_pair_status(void);
 const char *nyxian_start_local_stream(const char *base64_account_id, const char *hardware_id, uint32_t height, uint32_t fps, uint32_t bitrate_kbps, uint32_t audio_buffer_ms, uint8_t audio_enabled, uint8_t reconnect);
 const char *nyxian_stream_status(void);
 const char *nyxian_stream_statistics(void);
