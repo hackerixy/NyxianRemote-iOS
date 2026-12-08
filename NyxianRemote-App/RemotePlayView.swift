@@ -140,6 +140,14 @@ struct RemotePlayView: View {
             applyOrientation()
             startStream()
             revealHUD()
+            WatchPartyRTC.shared.onRemoteControllerState = { buttons, l2, r2, lx, ly, rx, ry in
+                guard WatchPartyService.shared.isHost else { return }
+                nyxian_send_controller_state(buttons, l2, r2, lx, ly, rx, ry)
+            }
+        }
+        .onDisappear {
+            WatchPartyRTC.shared.revokeController()
+            WatchPartyRTC.shared.onRemoteControllerState = nil
         }
         .onChange(of: orientationMode) { _ in applyOrientation() }
         .sheet(isPresented: $showWatchPartySheet) {
@@ -463,6 +471,8 @@ struct RemotePlayView: View {
     }
 
     private func sendInput() {
+        // During an approved handoff, Player 1 belongs exclusively to the guest.
+        if WatchPartyService.shared.isHost && WatchPartyRTC.shared.guestHasControl { return }
         nyxian_send_controller_state(heldButtons, l2, r2, leftX, leftY, rightX, rightY)
     }
 
