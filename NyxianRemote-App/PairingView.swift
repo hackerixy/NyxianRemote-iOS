@@ -101,8 +101,14 @@ struct PairingView: View {
                                 Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
                                     .frame(width: 190, height: 190).padding(12).background(.white)
                                     .clipShape(RoundedRectangle(cornerRadius: 14)).frame(maxWidth: .infinity)
-                                Text("Scan with your phone camera or another device")
+                                Text("Scan with another device, or open the approval page below.")
                                     .font(.caption).foregroundStyle(.gray).frame(maxWidth: .infinity)
+                                if let approvalURL = URL(string: psnQRURL) {
+                                    Link("Open PlayStation approval", destination: approvalURL)
+                                        .font(.subheadline.bold())
+                                        .foregroundStyle(accent)
+                                        .frame(maxWidth: .infinity)
+                                }
                                 if !psnUserCode.isEmpty {
                                     Text("Approval code: \(psnUserCode)")
                                         .font(.system(size: 19, weight: .bold, design: .monospaced))
