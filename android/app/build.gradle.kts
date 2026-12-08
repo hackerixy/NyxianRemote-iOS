@@ -10,9 +10,16 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
-            cmake { cppFlags += listOf("-std=c++20", "-Wall", "-Wextra") }
+            cmake {
+                cppFlags += listOf("-std=c++23", "-Wall", "-Wextra")
+                arguments += listOf(
+                    "-DVCPKG_TARGET_TRIPLET=arm64-android",
+                    "-DVCPKG_MANIFEST_DIR=" + rootProject.projectDir.absolutePath,
+                    "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + System.getenv("VCPKG_ROOT") + "/scripts/buildsystems/vcpkg.cmake"
+                )
+            }
         }
     }
 
