@@ -3,7 +3,6 @@ import SwiftUI
 import WebRTC
 import SocketIO
 import ReplayKit
-import AVFoundation
 import CoreVideo
 import CoreGraphics
 import QuartzCore
@@ -24,15 +23,19 @@ final class WatchPartyRTC: NSObject, ObservableObject {
     private var videoSource: RTCVideoSource?
     private var videoCapturer: RTCVideoCapturer?
     private var localVideoTrack: RTCVideoTrack?
-    private var localAudioTrack: RTCAudioTrack?
     private var roomID: String?
     private var host = false
     private var pendingICE: [RTCIceCandidate] = []
     private var lastVideoFrame = Date.distantPast
-    private let targetFramesPerSecond: TimeInterval = 30
+    // Older iPads (including iPad mini 5) need a conservative encode workload.
+    private let targetFramesPerSecond: TimeInterval = 15
     private var isMakingOffer = false
 
-    private override init() { super.init() }
+    private override init() {
+        super.init()
+        // WebRTC's SSL runtime is process-wide: initialize once, not on every room join.
+        RTCInitializeSSL()
+    }
 
     func connect(roomID: String, token: String, isHost: Bool) {
         guard self.roomID != roomID || socket == nil else { return }
@@ -41,7 +44,6 @@ final class WatchPartyRTC: NSObject, ObservableObject {
         self.host = isHost
         connectionState = "Connecting to Watch Party…"
 
-        RTCInitializeSSL()
         factory = RTCPeerConnectionFactory(
             encoderFactory: RTCDefaultVideoEncoderFactory(),
             decoderFactory: RTCDefaultVideoDecoderFactory()
@@ -160,18 +162,9 @@ final class WatchPartyRTC: NSObject, ObservableObject {
         localVideoTrack = video
         _ = connection.add(video, streamIds: ["nyxian-watch-party"])
 
-        let audioSource = factory.audioSource(with: constraints)
-        let audio = factory.audioTrack(with: audioSource, trackId: "nyxian-voice")
-        localAudioTrack = audio
-        _ = connection.add(audio, streamIds: ["nyxian-watch-party"])
-
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
-            try session.setActive(true)
-        } catch {
-            connectionState = "Video ready; microphone audio unavailable"
-        }
+        // This feature shares gameplay video and text chat only. Do not start
+        // microphone capture: it is unnecessary and can terminate older iOS
+        // installs when microphone privacy usage text is absent.
     }
 
     private func makeOfferIfReady() {
@@ -225,8 +218,10 @@ final class WatchPartyRTC: NSObject, ObservableObject {
               Date().timeIntervalSince(lastVideoFrame) >= (1.0 / targetFramesPerSecond),
               let cgImage = image.cgImage else { return }
         lastVideoFrame = Date()
-        let width = cgImage.width
-        let height = cgImage.height
+        // Downscale before allocating the pixel buffer to keep older iPads stable.
+        let scale = min(1.0, min(960.0 / CGFloat(cgImage.width), 540.0 / CGFloat(cgImage.height)))
+        let width = max(2, Int((CGFloat(cgImage.width) * scale).rounded()))
+        let height = max(2, Int((CGFloat(cgImage.height) * scale).rounded()))
         var pixelBuffer: CVPixelBuffer?
         let attributes: [String: Any] = [
             kCVPixelBufferCGImageCompatibilityKey as String: true,
@@ -272,14 +267,12 @@ final class WatchPartyRTC: NSObject, ObservableObject {
         videoSource = nil
         videoCapturer = nil
         localVideoTrack = nil
-        localAudioTrack = nil
         remoteVideoTrack = nil
         pendingICE.removeAll()
         roomID = nil
         isConnected = false
         connectionState = "Disconnected"
-        RTCCleanupSSL()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        factory = nil
     }
 }
 
