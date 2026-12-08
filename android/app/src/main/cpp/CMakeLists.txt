@@ -24,6 +24,8 @@ target_link_libraries(nyxian_discovery PRIVATE log libchiaking_chiaki_ng)
 
 # Android Clang diagnoses some upstream designated aggregate initializers
 # more strictly; retain the warning but do not promote it to an error.
-if(TARGET libchiaking)
-    target_compile_options(libchiaking PRIVATE -Wno-error=missing-field-initializers)
-endif()
+foreach(chiaki_target IN ITEMS libchiaking libchiaking_chiaki_ng)
+    if(TARGET ${chiaki_target})
+        target_compile_options(${chiaki_target} PRIVATE -Wno-error=missing-field-initializers)
+    endif()
+endforeach()
