@@ -3,7 +3,7 @@
 #include <android/log.h>
 #include <media/NdkMediaFormat.h>
 
-#include <algorithm>
+#include <algorithm>\n#include <cmath>\n#include <cstring>
 #include <cstring>
 #include <limits>
 
@@ -190,13 +190,170 @@ void AndroidMediaSink::on_video_gap() {
   // session's recovery request will deliver a fresh reference frame.
 }
 
+auto AndroidMediaSink::configure_audio_locked(
+    const libchiaking::media::AudioFormat& format, bool raw_pcm) -> bool {
+  if (audio_stream_) {
+    AAudioStream_requestStop(audio_stream_);
+    AAudioStream_close(audio_stream_);
+    audio_stream_ = nullptr;
+  }
+
+  auto created = libchiaking::media::AudioDecoder::create(format, raw_pcm);
+  if (!created) {
+    LOGE("Audio decoder creation failed: %d",
+         static_cast<int>(created.error()));
+    audio_decoder_.reset();
+    audio_format_.reset();
+    return false;
+  }
+  audio_decoder_.emplace(std::move(*created));
+  audio_format_ = format;
+  audio_raw_pcm_ = raw_pcm;
+  audio_read_.store(0, std::memory_order_relaxed);
+  audio_write_.store(0, std::memory_order_relaxed);
+
+  AAudioStreamBuilder* builder = nullptr;
+  aaudio_result_t result = AAudio_createStreamBuilder(&builder);
+  if (result != AAUDIO_OK || !builder) {
+    LOGE("AAudio builder creation failed: %s", AAudio_convertResultToText(result));
+    return false;
+  }
+  AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
+  AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_I16);
+  AAudioStreamBuilder_setChannelCount(builder, 2);
+  AAudioStreamBuilder_setSampleRate(
+      builder, static_cast<std::int32_t>(audio_decoder_->sample_rate()));
+  AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
+  AAudioStreamBuilder_setContentType(builder, AAUDIO_CONTENT_TYPE_MUSIC);
+  AAudioStreamBuilder_setPerformanceMode(builder,
+                                          AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+  AAudioStreamBuilder_setDataCallback(builder, &AndroidMediaSink::audio_callback,
+                                      this);
+  result = AAudioStreamBuilder_openStream(builder, &audio_stream_);
+  AAudioStreamBuilder_delete(builder);
+  if (result != AAUDIO_OK || !audio_stream_) {
+    LOGE("AAudio stream open failed: %s", AAudio_convertResultToText(result));
+    audio_stream_ = nullptr;
+    return false;
+  }
+  result = AAudioStream_requestStart(audio_stream_);
+  if (result != AAUDIO_OK) {
+    LOGE("AAudio start failed: %s", AAudio_convertResultToText(result));
+    AAudioStream_close(audio_stream_);
+    audio_stream_ = nullptr;
+    return false;
+  }
+  return true;
+}
+
+auto AndroidMediaSink::write_audio(
+    const libchiaking::media::AudioDecoder::Pcm& pcm,
+    std::size_t channels) -> bool {
+  if (channels == 0 || pcm.size() < channels) return false;
+  const std::size_t frames = pcm.size() / channels;
+  auto read = audio_read_.load(std::memory_order_acquire);
+  auto write = audio_write_.load(std::memory_order_relaxed);
+  const std::size_t free_samples =
+      kAudioRingSamples - static_cast<std::size_t>(write - read);
+  if (frames > free_samples / 2) return false;
+
+  const auto sample = [&pcm](std::size_t frame, std::size_t channel) {
+    return static_cast<float>(pcm[frame * channels + channel]);
+  };
+  const auto clamp_sample = [](float value) {
+    return static_cast<std::int16_t>(std::clamp(
+        value, static_cast<float>(std::numeric_limits<std::int16_t>::min()),
+        static_cast<float>(std::numeric_limits<std::int16_t>::max())));
+  };
+
+  for (std::size_t i = 0; i < frames; ++i) {
+    float left = sample(i, 0);
+    float right = channels > 1 ? sample(i, 1) : left;
+    if (channels >= 3) {
+      const float center = sample(i, 2) * 0.70710678F;
+      left += center;
+      right += center;
+    }
+    if (channels >= 4) {
+      const float lfe = sample(i, 3) * 0.25F;
+      left += lfe;
+      right += lfe;
+    }
+    if (channels == 6 || channels == 8) {
+      left += sample(i, 4) * 0.5F;
+      right += sample(i, 5) * 0.5F;
+      if (channels == 8) {
+        left += sample(i, 6) * 0.5F;
+        right += sample(i, 7) * 0.5F;
+      }
+    } else if (channels == 12) {
+      left += sample(i, 4) * 0.5F + sample(i, 6) * 0.5F;
+      right += sample(i, 5) * 0.5F + sample(i, 7) * 0.5F;
+      left += sample(i, 8) * 0.25F + sample(i, 10) * 0.25F;
+      right += sample(i, 9) * 0.25F + sample(i, 11) * 0.25F;
+    }
+    audio_ring_[write % kAudioRingSamples] = clamp_sample(left);
+    audio_ring_[(write + 1) % kAudioRingSamples] = clamp_sample(right);
+    write += 2;
+  }
+  audio_write_.store(write, std::memory_order_release);
+  return true;
+}
+
+auto AndroidMediaSink::audio_callback(AAudioStream* stream, void* user_data,
+                                      void* audio_data, std::int32_t frames)
+    -> aaudio_data_callback_result_t {
+  (void)stream;
+  auto* self = static_cast<AndroidMediaSink*>(user_data);
+  auto* output = static_cast<std::int16_t*>(audio_data);
+  const std::uint64_t read = self->audio_read_.load(std::memory_order_relaxed);
+  const std::uint64_t write = self->audio_write_.load(std::memory_order_acquire);
+  const std::size_t requested = static_cast<std::size_t>(frames) * 2;
+  const std::size_t available =
+      static_cast<std::size_t>(std::min<std::uint64_t>(write - read, requested));
+  for (std::size_t i = 0; i < available; ++i) {
+    output[i] = self->audio_ring_[(read + i) % kAudioRingSamples];
+  }
+  if (available < requested) {
+    std::memset(output + available, 0,
+                (requested - available) * sizeof(std::int16_t));
+  }
+  self->audio_read_.store(read + available, std::memory_order_release);
+  return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+
 auto AndroidMediaSink::on_audio(const libchiaking::media::AudioUnit& unit)
     -> libchiaking::media::AudioResult {
-  (void)unit;
-  // Audio is deliberately reported as unavailable until the Android Opus
-  // decoder and AudioTrack output are attached; never silently claim playback.
-  return {libchiaking::media::AudioVerdict::failed,
-          AMEDIA_ERROR_UNSUPPORTED};
+  std::lock_guard lock(audio_mutex_);
+  if (unit.kind == libchiaking::media::AudioUnit::Kind::format ||
+      !audio_decoder_ || !audio_format_ || *audio_format_ != unit.format ||
+      audio_raw_pcm_ != unit.raw_pcm) {
+    if (!configure_audio_locked(unit.format, unit.raw_pcm)) {
+      return {libchiaking::media::AudioVerdict::failed,
+              AMEDIA_ERROR_UNSUPPORTED};
+    }
+    if (unit.kind == libchiaking::media::AudioUnit::Kind::format) {
+      return {libchiaking::media::AudioVerdict::accepted, 0};
+    }
+  }
+  if (unit.kind == libchiaking::media::AudioUnit::Kind::format) {
+    return {libchiaking::media::AudioVerdict::accepted, 0};
+  }
+
+  const auto packet = std::span<const std::byte>(unit.bytes.data(),
+                                                 unit.bytes.size());
+  auto decoded = audio_decoder_->decode(packet);
+  if (!decoded) {
+    LOGW("Audio packet decode failed: %d",
+         static_cast<int>(decoded.error()));
+    return {libchiaking::media::AudioVerdict::failed,
+            static_cast<int>(decoded.error())};
+  }
+  if (!write_audio(*decoded, audio_decoder_->output_channels())) {
+    return {libchiaking::media::AudioVerdict::failed,
+            AMEDIA_ERROR_WOULD_BLOCK};
+  }
+  return {libchiaking::media::AudioVerdict::accepted, 0};
 }
 
 void AndroidMediaSink::on_feedback(
