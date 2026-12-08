@@ -14,12 +14,17 @@ final class WatchPartyRTC: NSObject, ObservableObject {
     @Published private(set) var remoteVideoTrack: RTCVideoTrack?
     @Published private(set) var connectionState = "Connecting…"
     @Published private(set) var isConnected = false
+    @Published private(set) var guestControlRequested = false
+    @Published private(set) var guestHasControl = false
+    @Published private(set) var controlChannelReady = false
+    var onRemoteControllerState: ((UInt32, UInt8, UInt8, Int16, Int16, Int16, Int16) -> Void)?
 
     private let apiURL = URL(string: "https://watchusparty-api.onrender.com")!
     private var manager: SocketManager?
     private var socket: SocketIOClient?
     private var factory: RTCPeerConnectionFactory?
     private var peer: RTCPeerConnection?
+    private var controlChannel: RTCDataChannel?
     private var videoSource: RTCVideoSource?
     private var videoCapturer: RTCVideoCapturer?
     private var localVideoTrack: RTCVideoTrack?
@@ -154,6 +159,12 @@ final class WatchPartyRTC: NSObject, ObservableObject {
             return
         }
         peer = connection
+        if host {
+            let channelConfig = RTCDataChannelConfiguration()
+            channelConfig.isOrdered = true
+            controlChannel = connection.dataChannel(forLabel: "nyxian-controller", configuration: channelConfig)
+            controlChannel?.delegate = self
+        }
 
         let source = factory.videoSource()
         videoSource = source
@@ -210,6 +221,65 @@ final class WatchPartyRTC: NSObject, ObservableObject {
                     self.connectionState = "Connecting to host video…"
                 }
             }
+        }
+    }
+
+    func requestController() {
+        sendControlMessage(["type": "control_request"])
+    }
+
+    func approveController() {
+        guard host else { return }
+        guestControlRequested = false
+        guestHasControl = true
+        sendControlMessage(["type": "control_granted"])
+    }
+
+    func revokeController() {
+        guard host else { return }
+        guestHasControl = false
+        guestControlRequested = false
+        sendControlMessage(["type": "control_revoked"])
+        onRemoteControllerState?(0, 0, 0, 0, 0, 0, 0)
+    }
+
+    func sendGuestController(buttons: UInt32, l2: UInt8 = 0, r2: UInt8 = 0,
+                             leftX: Int16 = 0, leftY: Int16 = 0,
+                             rightX: Int16 = 0, rightY: Int16 = 0) {
+        guard !host, guestHasControl else { return }
+        sendControlMessage([
+            "type": "controller", "buttons": Int(buttons), "l2": Int(l2), "r2": Int(r2),
+            "leftX": Int(leftX), "leftY": Int(leftY), "rightX": Int(rightX), "rightY": Int(rightY)
+        ])
+    }
+
+    private func sendControlMessage(_ payload: [String: Any]) {
+        guard let channel = controlChannel, channel.readyState == .open,
+              let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        channel.sendData(RTCDataBuffer(data: data, isBinary: false))
+    }
+
+    private func receiveControlMessage(_ data: Data) {
+        guard let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let type = payload["type"] as? String else { return }
+        switch type {
+        case "control_request":
+            if host { guestControlRequested = true }
+        case "control_granted":
+            if !host { guestHasControl = true }
+        case "control_revoked":
+            if !host { guestHasControl = false }
+        case "controller":
+            guard host, guestHasControl else { return }
+            let buttons = UInt32(clamping: payload["buttons"] as? Int ?? 0)
+            let l2 = UInt8(clamping: payload["l2"] as? Int ?? 0)
+            let r2 = UInt8(clamping: payload["r2"] as? Int ?? 0)
+            let lx = Int16(clamping: payload["leftX"] as? Int ?? 0)
+            let ly = Int16(clamping: payload["leftY"] as? Int ?? 0)
+            let rx = Int16(clamping: payload["rightX"] as? Int ?? 0)
+            let ry = Int16(clamping: payload["rightY"] as? Int ?? 0)
+            onRemoteControllerState?(buttons, l2, r2, lx, ly, rx, ry)
+        default: break
         }
     }
 
@@ -277,6 +347,13 @@ final class WatchPartyRTC: NSObject, ObservableObject {
 }
 
 extension WatchPartyRTC: RTCPeerConnectionDelegate {
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
+        Task { @MainActor in
+            self.controlChannel = dataChannel
+            dataChannel.delegate = self
+            self.controlChannelReady = dataChannel.readyState == .open
+        }
+    }
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
         if let track = stream.videoTracks.first { Task { @MainActor in self.remoteVideoTrack = track } }
@@ -328,5 +405,20 @@ struct WatchPartyRTCVideoView: UIViewRepresentable {
 
     static func dismantleUIView(_ view: RTCMTLVideoView, coordinator: ()) {
         // Renderer removal is performed by RTCVideoTrack when the track is released.
+    }
+}
+
+
+extension WatchPartyRTC: RTCDataChannelDelegate {
+    nonisolated func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
+        Task { @MainActor in
+            self.controlChannelReady = dataChannel.readyState == .open
+        }
+    }
+
+    nonisolated func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        guard !buffer.isBinary else { return }
+        let data = buffer.data
+        Task { @MainActor in self.receiveControlMessage(data) }
     }
 }
