@@ -1,5 +1,7 @@
 #include "android_runtime.hpp"
 
+#include <jni.h>
+
 #include <libchiaking/platform/crypto/openssl/provider.hpp>
 #include <libchiaking/platform/default_factory.hpp>
 #include <libchiaking/platform/http/curl/provider.hpp>
@@ -84,7 +86,7 @@ AndroidRuntime::AndroidRuntime() : state_(std::make_unique<State>()) {
           state_->credentials, state_->consoles, state_->datacenters, nullptr,
           state_->records});
   if (!opened) {
-    status_ = *opened == libchiaking::ChiakiNg::Missing::http
+    status_ = opened.error() == libchiaking::ChiakiNg::Missing::http
                   ? "Chiaki-ng startup failed: HTTP provider unavailable."
                   : "Chiaki-ng startup failed: cryptography provider unavailable.";
     return;
