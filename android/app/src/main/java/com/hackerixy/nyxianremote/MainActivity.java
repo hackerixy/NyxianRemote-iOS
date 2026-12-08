@@ -7,6 +7,9 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
 import android.widget.Button;
@@ -21,6 +24,12 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity {
     static { System.loadLibrary("nyxian_discovery"); }
     private static native String nativeDiscover();
+    static { System.loadLibrary("nyxian_decoder"); }
+    private native void nativeSetSurface(Surface surface);
+    private native int nativeConfigureDecoder(String mime, int width, int height);
+    private native int nativeQueueVideoFrame(byte[] frame, boolean render);
+    private native void nativeStopDecoder();
+    private native void nativeReleaseSurface();
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout root;
@@ -67,6 +76,29 @@ public final class MainActivity extends Activity {
         root.addView(hero, heroLp);
         TextView tag = text("PLAYSTATION REMOTE PLAY", 11, ACCENT, true); tag.setLetterSpacing(0.18f);
         root.addView(tag);
+
+        LinearLayout video = card();
+        video.addView(text("VIDEO OUTPUT  •  HARDWARE DECODER", 11, 0xFF9DA8C0, true));
+        SurfaceView streamSurface = new SurfaceView(this);
+        streamSurface.setBackgroundColor(Color.BLACK);
+        LinearLayout.LayoutParams surfaceLp = new LinearLayout.LayoutParams(-1, dp(205));
+        surfaceLp.topMargin = dp(12);
+        video.addView(streamSurface, surfaceLp);
+        TextView videoHint = text("Waiting for a Remote Play session", 12, 0xFF9DA8C0, false);
+        videoHint.setGravity(Gravity.CENTER);
+        video.addView(videoHint, top(8));
+        streamSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(SurfaceHolder holder) {
+                nativeSetSurface(holder.getSurface());
+            }
+            @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                nativeSetSurface(holder.getSurface());
+            }
+            @Override public void surfaceDestroyed(SurfaceHolder holder) {
+                nativeReleaseSurface();
+            }
+        });
+        root.addView(video, top(22));
 
         LinearLayout console = card();
         consoleTitle = text("", 21, Color.WHITE, true);
@@ -146,5 +178,5 @@ public final class MainActivity extends Activity {
         ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(ipInput.getWindowToken(), 0);
         refreshConsole(); status.setText("Console saved. Android Remote Play streaming is not enabled in this build yet.");
     }
-    @Override protected void onDestroy() { super.onDestroy(); worker.shutdownNow(); }
+    @Override protected void onDestroy() { nativeStopDecoder(); nativeReleaseSurface(); super.onDestroy(); worker.shutdownNow(); }
 }
