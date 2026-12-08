@@ -238,6 +238,9 @@ final class WatchPartyRTC: NSObject, ObservableObject {
         activeControlMode = mode == "coop" ? "coop" : "handoff"
         guestControlRequested = false
         guestHasControl = true
+        if activeControlMode == "handoff" {
+            onRemoteControllerState?(0, 0, 0, 0, 0, 0, 0)
+        }
         sendControlMessage(["type": "control_granted", "mode": activeControlMode])
     }
 
