@@ -1648,7 +1648,10 @@ extern "C" const char *nyxian_pair_ps5_via_psn(void) {
         };
         NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
         NSString *json = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"{}";
-        setPsnPairState("success", json.UTF8String ?: "PS5 paired.");
+        {
+            std::lock_guard lock(psnPairMutex);
+            psnPairState = json.UTF8String ?: "{}";
+        }
     }
     return nyxian_psn_pair_status();
 }
