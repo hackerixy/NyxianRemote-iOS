@@ -316,6 +316,10 @@ private struct WatchPartyRoomView: View {
     @State private var roomError = ""
     @State private var frameTask: Task<Void, Never>?
     @State private var chatTask: Task<Void, Never>?
+    @State private var controlMode = "handoff"
+    @State private var secondPSNAccountID = ""
+    @State private var player2PIN = ""
+    @State private var seatSetupMessage = ""
 
     var body: some View {
         VStack(spacing: 12) {
@@ -418,8 +422,103 @@ private struct WatchPartyRoomView: View {
             }
             if service.isHost {
                 VStack(alignment: .leading, spacing: 10) {
+                    Text("CONTROLLER MODE")
+                        .font(.system(size: 10, weight: .black)).tracking(1).foregroundStyle(.white.opacity(0.7))
+                    Picker("Controller mode", selection: $controlMode) {
+                        Text("Pass Player 1").tag("handoff")
+                        Text("2-Player Co-op").tag("coop")
+                    }
+                    .pickerStyle(.segmented)
+                    if controlMode == "coop" {
+                        TextField("Second PSN account ID (digits)", text: $secondPSNAccountID)
+                            .keyboardType(.numberPad)
+                            .textFieldStyle(.roundedBorder)
+                        Button("Add Player 2 to PS5") {
+                            let account = secondPSNAccountID.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !account.isEmpty else { seatSetupMessage = "Enter the second PSN account ID."; return }
+                            seatSetupMessage = account.withCString { String(cString: nyxian_add_player_seat($0)) }
+                        }
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(maxWidth: .infinity).padding(9)
+                        .background(Color.blue, in: RoundedRectangle(cornerRadius: 9))
+                        HStack {
+                            TextField("PS5 profile PIN (4 digits)", text: $player2PIN)
+                                .keyboardType(.numberPad).textFieldStyle(.roundedBorder)
+                            Button("Submit PIN") {
+                                let pin = player2PIN
+                                seatSetupMessage = pin.withCString { String(cString: nyxian_enter_seat_passcode(1, $0)) }
+                                player2PIN = ""
+                            }
+                            .font(.system(size: 11, weight: .bold))
+                        }
+                        Text("Add Player 2 first. If the PS5 asks for that profile's 4-digit console PIN, enter it here.")
+                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
+                        if !seatSetupMessage.isEmpty {
+                            Text(seatSetupMessage).font(.system(size: 10)).foregroundStyle(.orange)
+                        }
+                    }
                     HStack {
-                        Label("PLAYER 1 HANDOFF", systemImage: "gamecontroller.fill")
+                        Label(controlMode == "coop" ? "PLAYER 2 CO-OP" : "PLAYER 1 HANDOFF", systemImage: "gamecontroller.fill")
+                            .font(.system(size: 10, weight: .black)).tracking(1)
+                        Spacer()
+                        Text(rtc.guestHasControl ? (controlMode == "coop" ? "PLAYER 2 GUEST" : "PLAYER 1 GUEST") : "HOST CONTROLS")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(rtc.guestHasControl ? .orange : .green)
+                    }
+                    if rtc.guestControlRequested {
+                        HStack {
+                            Text("Guest is requesting controller access.")
+                                .font(.system(size: 11)).foregroundStyle(.white)
+                            Spacer()
+                            Button("Approve") { rtc.approveController(mode: controlMode) }
+                                .font(.system(size: 11, weight: .bold))
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .background(Color.green, in: Capsule())
+                        }
+                    }
+                    if rtc.guestHasControl {
+                        Button("Take Back Controller") { rtc.revokeController() }
+                            .font(.system(size: 12, weight: .bold))
+                            .frame(maxWidth: .infinity).padding(10)
+                            .background(Color.orange, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    Text(rtc.controlChannelReady ? "Secure controller channel ready" : "Waiting for controller channel…")
+                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
+                }
+                .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+            } else {
+                VStack(spacing: 10) {
+                    HStack {
+                        Label(rtc.activeControlMode == "coop" ? "PLAYER 2 CO-OP" : "PLAYER 1 CONTROLLER", systemImage: "gamecontroller.fill")
+                            .font(.system(size: 10, weight: .black)).tracking(1)
+                        Spacer()
+                        Text(rtc.guestHasControl ? "CONTROL GRANTED" : "VIEW ONLY")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(rtc.guestHasControl ? .green : .white.opacity(0.5))
+                    }
+                    if !rtc.guestHasControl {
+                        Button("Request Controller") { rtc.requestController() }
+                            .font(.system(size: 12, weight: .bold))
+                            .frame(maxWidth: .infinity).padding(11)
+                            .background(Color.blue, in: RoundedRectangle(cornerRadius: 10))
+                    } else {
+                        HStack(spacing: 9) {
+                            guestPadButton("↑", mask: 1 << 6)
+                            guestPadButton("←", mask: 1 << 4)
+                            guestPadButton("↓", mask: 1 << 7)
+                            guestPadButton("→", mask: 1 << 5)
+                            Spacer(minLength: 4)
+                            guestPadButton("□", mask: 1 << 2)
+                            guestPadButton("△", mask: 1 << 3)
+                            guestPadButton("○", mask: 1 << 1)
+                            guestPadButton("×", mask: 1 << 0)
+                        }
+                    }
+                }
+                .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+            }
+            HStack {
+                Text("LIVE CHAT")
                             .font(.system(size: 10, weight: .black)).tracking(1)
                         Spacer()
                         Text(rtc.guestHasControl ? "GUEST CONTROLS" : "HOST CONTROLS")
