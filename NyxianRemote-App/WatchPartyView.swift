@@ -95,6 +95,14 @@ final class WatchPartyService: ObservableObject {
         return data
     }
 
+    func createFreshRoom() async throws {
+        // Leave the saved room first so an expired invite code is never reused.
+        if activeRoomID != nil {
+            await endRoom()
+        }
+        try await createRoom()
+    }
+
     func createRoom() async throws {
         let data = try await perform("parties", method: "POST", body: ["name": "Nyxian Remote Play", "visibility": "PRIVATE"])
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -304,6 +312,8 @@ private struct WatchPartyRoomView: View {
     @State private var messages: [WatchPartyMessage] = []
     @State private var draft = ""
     @State private var sequence = -1
+    @State private var refreshingCode = false
+    @State private var roomError = ""
     @State private var frameTask: Task<Void, Never>?
     @State private var chatTask: Task<Void, Never>?
 
@@ -337,6 +347,32 @@ private struct WatchPartyRoomView: View {
                             .foregroundStyle(.white).padding(10).background(Color.blue, in: Capsule())
                     }
                     Button {
+                        Task {
+                            refreshingCode = true
+                            roomError = ""
+                            do {
+                                await service.stopBroadcast()
+                                rtc.disconnect()
+                                try await service.createFreshRoom()
+                                if let id = service.activeRoomID, let token = try? await service.accessToken() {
+                                    rtc.connect(roomID: id, token: token, isHost: true)
+                                }
+                            } catch {
+                                roomError = "Could not create a fresh code: \(error.localizedDescription)"
+                            }
+                            refreshingCode = false
+                        }
+                    } label: {
+                        if refreshingCode {
+                            ProgressView().tint(.white).padding(10)
+                        } else {
+                            Label("New Code", systemImage: "arrow.clockwise")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.white).padding(10).background(Color.orange, in: Capsule())
+                        }
+                    }
+                    .disabled(refreshingCode)
+                    Button {
                         if service.isBroadcasting {
                             Task { await service.stopBroadcast(); rtc.disconnect() }
                         } else {
@@ -355,6 +391,9 @@ private struct WatchPartyRoomView: View {
                     }
                 }
                 .padding(14).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+                if !roomError.isEmpty {
+                    Text(roomError).font(.system(size: 11)).foregroundStyle(.red)
+                }
                 Text(rtc.connectionState)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.white.opacity(0.65))
