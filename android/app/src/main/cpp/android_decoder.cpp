@@ -79,7 +79,7 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeQueueVideoFrame(
     const jsize length = env->GetArrayLength(frame);
     if (length <= 0) return AMEDIA_ERROR_INVALID_PARAMETER;
     ssize_t input_index = AMediaCodec_dequeueInputBuffer(g_codec, 0);
-    if (input_index < 0) return AMEDIA_INFO_TRY_AGAIN_LATER;
+    if (input_index < 0) return AMEDIACODEC_INFO_TRY_AGAIN_LATER;
 
     size_t capacity = 0;
     uint8_t* input = AMediaCodec_getInputBuffer(g_codec, input_index, &capacity);
