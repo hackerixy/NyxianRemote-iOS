@@ -25,6 +25,7 @@ public final class MainActivity extends Activity {
     static { System.loadLibrary("nyxian_discovery"); }
     private static native String nativeDiscover();
     static { System.loadLibrary("nyxian_decoder"); }
+    private static native String nativeInitialize();
     private native void nativeSetSurface(Surface surface);
     private native int nativeConfigureDecoder(String mime, int width, int height);
     private native int nativeQueueVideoFrame(byte[] frame, boolean render);
@@ -51,6 +52,7 @@ public final class MainActivity extends Activity {
         savedName = prefs.getString("name", "My PlayStation 5");
         buildUI();
         refreshConsole();
+        status.setText(nativeInitialize());
     }
 
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
@@ -125,7 +127,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout features = card();
         features.addView(text("NYXIAN FEATURES", 11, 0xFF9DA8C0, true));
-        features.addView(text("•  Native PS5 network discovery\n•  Saved console profiles\n•  Remote Play engine port in progress\n•  PSN QR pairing and Watch Party are planned for Android", 14, Color.WHITE, false), top(12));
+        features.addView(text("•  Native PS5 network discovery\n•  Saved console profiles\n•  Chiaki-ng runtime with OpenSSL, HTTPS and WebSocket providers\n•  Remote Play session, PSN sign-in and pairing integration in progress", 14, Color.WHITE, false), top(12));
         root.addView(features, top(16));
 
         status = text("Ready to search your network.", 13, 0xFFB7C1D8, false);
