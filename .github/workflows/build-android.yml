@@ -4,6 +4,7 @@ on:
     branches: [app-source-import]
     paths:
       - 'android/**'
+      - 'vendor/chiaki-ng-core/**'
       - '.github/workflows/build-android.yml'
   workflow_dispatch:
 permissions:
@@ -23,7 +24,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/16.0/bin:$ANDROID_HOME/platform-tools:$PATH"
           command -v sdkmanager
           yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.31.0" "ndk;27.2.12479018"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
