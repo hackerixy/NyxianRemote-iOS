@@ -19,6 +19,9 @@ const char *nyxian_stream_statistics(void);
 void nyxian_stop_stream(void);
 UIImage * _Nullable nyxian_copy_latest_frame_image(void);
 void nyxian_send_controller_state(uint32_t buttons, uint8_t l2, uint8_t r2, int16_t left_x, int16_t left_y, int16_t right_x, int16_t right_y);
+void nyxian_send_controller_state_for_seat(uint8_t seat, uint32_t buttons, uint8_t l2, uint8_t r2, int16_t left_x, int16_t left_y, int16_t right_x, int16_t right_y);
+const char *nyxian_add_player_seat(const char *account_id_decimal);
+const char *nyxian_enter_seat_passcode(uint8_t seat, const char *passcode);
 #ifdef __cplusplus
 }
 #endif
