@@ -3,7 +3,7 @@ project(nyxian_android LANGUAGES C CXX)
 
 # Chiaki-ng uses C++20. Build its real protocol/session core for Android;
 # Android-specific providers and the MediaCodec frontend are wired separately.
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
@@ -34,7 +34,7 @@ endforeach()
 add_library(nyxian_decoder SHARED
     android_decoder.cpp
     android_media_sink.cpp)
-target_compile_features(nyxian_decoder PRIVATE cxx_std_20)
+target_compile_features(nyxian_decoder PRIVATE cxx_std_23)
 target_link_libraries(nyxian_decoder PRIVATE
     mediandk aaudio android log
     libchiaking libchiaking_media_opus)
