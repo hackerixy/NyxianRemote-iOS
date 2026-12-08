@@ -1513,7 +1513,7 @@ extern "C" int nyxian_is_player2_seat_ready(void) {
 
 namespace {
 std::mutex psnPairMutex;
-std::string psnPairState = "{\\"state\\":\\"idle\\",\\"message\\":\\"Ready to sign in with PlayStation Network.\\"}";
+std::string psnPairState = R"json({"state":"idle","message":"Ready to sign in with PlayStation Network."})json";
 
 void setPsnPairState(const std::string& state, const std::string& message,
                      const std::string& qrURL = {}, const std::string& userCode = {}) {
