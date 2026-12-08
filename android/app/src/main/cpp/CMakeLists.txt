@@ -21,3 +21,9 @@ add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../../../../vendor/chiaki-ng-core
 add_library(nyxian_discovery SHARED discovery.cpp)
 target_compile_features(nyxian_discovery PRIVATE cxx_std_20)
 target_link_libraries(nyxian_discovery PRIVATE log libchiaking_chiaki_ng)
+
+# Android Clang diagnoses some upstream designated aggregate initializers
+# more strictly; retain the warning but do not promote it to an error.
+if(TARGET libchiaking)
+    target_compile_options(libchiaking PRIVATE -Wno-error=missing-field-initializers)
+endif()
