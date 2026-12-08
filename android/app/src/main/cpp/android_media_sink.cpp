@@ -217,6 +217,8 @@ auto AndroidMediaSink::configure_audio_locked(
   aaudio_result_t result = AAudio_createStreamBuilder(&builder);
   if (result != AAUDIO_OK || !builder) {
     LOGE("AAudio builder creation failed: %s", AAudio_convertResultToText(result));
+    audio_decoder_.reset();
+    audio_format_.reset();
     return false;
   }
   AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
@@ -235,6 +237,8 @@ auto AndroidMediaSink::configure_audio_locked(
   if (result != AAUDIO_OK || !audio_stream_) {
     LOGE("AAudio stream open failed: %s", AAudio_convertResultToText(result));
     audio_stream_ = nullptr;
+    audio_decoder_.reset();
+    audio_format_.reset();
     return false;
   }
   result = AAudioStream_requestStart(audio_stream_);
@@ -242,6 +246,8 @@ auto AndroidMediaSink::configure_audio_locked(
     LOGE("AAudio start failed: %s", AAudio_convertResultToText(result));
     AAudioStream_close(audio_stream_);
     audio_stream_ = nullptr;
+    audio_decoder_.reset();
+    audio_format_.reset();
     return false;
   }
   return true;
