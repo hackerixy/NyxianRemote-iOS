@@ -42,7 +42,7 @@ class AndroidMediaSink final : public libchiaking::media::MediaSink {
                         std::span<const std::byte> codec_header) -> media_status_t;
   auto queue_locked(std::span<const std::byte> bytes, std::int64_t pts_us,
                     std::uint32_t flags) -> media_status_t;
-  void drain_locked();\n  auto configure_audio_locked(const libchiaking::media::AudioFormat& format) -> bool;\n  auto write_audio(const libchiaking::media::AudioDecoder::Pcm& pcm,\n                   std::size_t channels) -> bool;\n  static auto audio_callback(AAudioStream* stream, void* user_data,\n                             void* audio_data, std::int32_t frames)\n      -> aaudio_data_callback_result_t;
+  void drain_locked();\n  auto configure_audio_locked(const libchiaking::media::AudioFormat& format,\n                              bool raw_pcm) -> bool;\n  auto write_audio(const libchiaking::media::AudioDecoder::Pcm& pcm,\n                   std::size_t channels) -> bool;\n  static auto audio_callback(AAudioStream* stream, void* user_data,\n                             void* audio_data, std::int32_t frames)\n      -> aaudio_data_callback_result_t;
 
   std::mutex mutex_;
   ANativeWindow* window_{};
