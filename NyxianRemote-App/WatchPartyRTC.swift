@@ -17,6 +17,7 @@ final class WatchPartyRTC: NSObject, ObservableObject {
     @Published private(set) var guestControlRequested = false
     @Published private(set) var guestHasControl = false
     @Published private(set) var controlChannelReady = false
+    @Published private(set) var activeControlMode = "handoff"
     var onRemoteControllerState: ((UInt32, UInt8, UInt8, Int16, Int16, Int16, Int16) -> Void)?
 
     private let apiURL = URL(string: "https://watchusparty-api.onrender.com")!
@@ -228,17 +229,19 @@ final class WatchPartyRTC: NSObject, ObservableObject {
         sendControlMessage(["type": "control_request"])
     }
 
-    func approveController() {
+    func approveController(mode: String = "handoff") {
         guard host else { return }
+        activeControlMode = mode == "coop" ? "coop" : "handoff"
         guestControlRequested = false
         guestHasControl = true
-        sendControlMessage(["type": "control_granted"])
+        sendControlMessage(["type": "control_granted", "mode": activeControlMode])
     }
 
     func revokeController() {
         guard host else { return }
         guestHasControl = false
         guestControlRequested = false
+        activeControlMode = "handoff"
         sendControlMessage(["type": "control_revoked"])
         onRemoteControllerState?(0, 0, 0, 0, 0, 0, 0)
     }
@@ -266,9 +269,15 @@ final class WatchPartyRTC: NSObject, ObservableObject {
         case "control_request":
             if host { guestControlRequested = true }
         case "control_granted":
-            if !host { guestHasControl = true }
+            if !host {
+                guestHasControl = true
+                activeControlMode = (payload["mode"] as? String) == "coop" ? "coop" : "handoff"
+            }
         case "control_revoked":
-            if !host { guestHasControl = false }
+            if !host {
+                guestHasControl = false
+                activeControlMode = "handoff"
+            }
         case "controller":
             guard host, guestHasControl else { return }
             let buttons = UInt32(clamping: payload["buttons"] as? Int ?? 0)
@@ -343,6 +352,7 @@ final class WatchPartyRTC: NSObject, ObservableObject {
         controlChannelReady = false
         guestControlRequested = false
         guestHasControl = false
+        activeControlMode = "handoff"
         onRemoteControllerState?(0, 0, 0, 0, 0, 0, 0)
         onRemoteControllerState = nil
         roomID = nil
