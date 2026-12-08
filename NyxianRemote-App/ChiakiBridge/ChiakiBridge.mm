@@ -42,6 +42,7 @@
 #include "../ChiakiEngine/include/libchiaking/detail/play/preferences.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/play/session.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/play/session_events.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/play/access_code.hpp"
 
 using namespace libchiaking;
 using namespace libchiaking::platform;
@@ -1155,6 +1156,7 @@ public:
     void on_state(SessionState state) override;
     void on_ended(const Outcome&) override;
     void on_connect_progress(const ConnectProgress& progress) override;
+    void on_seat_passcode_needed(controllers::SeatNumber seat, bool retry) override;
 private:
     StreamState& owner_;
 };
@@ -1186,6 +1188,11 @@ void IOSSessionEvents::on_connect_progress(const ConnectProgress& progress) {
     std::lock_guard lock(owner_.statusMutex);
     if (progress.reconnecting) owner_.status = "Reconnecting to PS5…";
     else owner_.status = "Connecting to PS5 (attempt " + std::to_string(progress.attempt) + ")…";
+}
+
+void IOSSessionEvents::on_seat_passcode_needed(controllers::SeatNumber seat, bool retry) {
+    std::lock_guard lock(owner_.statusMutex);
+    owner_.status = "PLAYER_SEAT_PIN_REQUIRED:" + std::to_string(seat.index()) + (retry ? ":RETRY" : "");
 }
 
 std::mutex streamMutex;
@@ -1423,4 +1430,65 @@ extern "C" void nyxian_send_controller_state(
     (void)activeStream->session->controllers().send(
         controllers::SeatNumber::first(), state
     );
+}
+
+
+extern "C" const char *nyxian_add_player_seat(const char *account_id_decimal) {
+    std::lock_guard lock(streamMutex);
+    if (!activeStream || !activeStream->session) {
+        streamResultBuffer = "No active Remote Play session.";
+        return streamResultBuffer.c_str();
+    }
+    if (!account_id_decimal) {
+        streamResultBuffer = "Enter the second PSN account ID.";
+        return streamResultBuffer.c_str();
+    }
+    auto account = AccountId::parse(account_id_decimal);
+    auto seat = controllers::SeatNumber::create(1);
+    if (!account || !seat) {
+        streamResultBuffer = "The second PSN account ID is invalid.";
+        return streamResultBuffer.c_str();
+    }
+    auto queued = activeStream->session->seats().add_player(
+        *seat, controllers::ControllerKind::dualsense, *account
+    );
+    if (!queued) {
+        streamResultBuffer = "Could not request Player 2 seat (Chiaki input refusal).";
+        return streamResultBuffer.c_str();
+    }
+    streamResultBuffer = "Player 2 join requested. Follow the PS5 passcode prompt if shown.";
+    return streamResultBuffer.c_str();
+}
+
+extern "C" const char *nyxian_enter_seat_passcode(std::uint8_t seat_index, const char *passcode) {
+    std::lock_guard lock(streamMutex);
+    if (!activeStream || !activeStream->session || !passcode) {
+        streamResultBuffer = "No active session or passcode.";
+        return streamResultBuffer.c_str();
+    }
+    auto seat = controllers::SeatNumber::create(seat_index);
+    auto code = AccessCode::parse(passcode);
+    if (!seat || !code) {
+        streamResultBuffer = "Enter exactly four digits.";
+        return streamResultBuffer.c_str();
+    }
+    auto queued = activeStream->session->seats().enter_passcode(*seat, std::move(*code));
+    streamResultBuffer = queued ? "Player 2 passcode submitted." : "The PS5 rejected the passcode request.";
+    return streamResultBuffer.c_str();
+}
+
+extern "C" void nyxian_send_controller_state_for_seat(
+    std::uint8_t seat_index, std::uint32_t buttons, std::uint8_t l2, std::uint8_t r2,
+    std::int16_t left_x, std::int16_t left_y, std::int16_t right_x, std::int16_t right_y
+) {
+    std::lock_guard lock(streamMutex);
+    if (!activeStream || !activeStream->session) return;
+    auto seat = controllers::SeatNumber::create(seat_index);
+    if (!seat) return;
+    controllers::ControllerState state;
+    state.buttons = buttons & controllers::ControllerState::button_mask;
+    state.l2 = l2; state.r2 = r2;
+    state.left_x = left_x; state.left_y = left_y;
+    state.right_x = right_x; state.right_y = right_y;
+    (void)activeStream->session->controllers().send(*seat, state);
 }
