@@ -36,6 +36,10 @@
 #include "../ChiakiEngine/include/libchiaking/detail/consoles/host.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/consoles/pairing.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/users/account_id.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/users/device_id.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/users/qr_sign_in.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/consoles/account_console.hpp"
+#include "../ChiakiEngine/include/libchiaking/detail/consoles/known_consoles.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/controllers/controller_state.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/controllers/seat_number.hpp"
 #include "../ChiakiEngine/include/libchiaking/detail/play/play.hpp"
@@ -1500,4 +1504,151 @@ extern "C" int nyxian_is_player2_seat_ready(void) {
     auto seat = controllers::SeatNumber::create(1);
     if (!seat) return 0;
     return activeStream->session->seats().seat(*seat).state() == play::SeatState::playing ? 1 : 0;
+}
+
+
+// ============================================================
+// Password-free PSN QR sign-in + PS5 Remote Play pairing
+// ============================================================
+
+namespace {
+std::mutex psnPairMutex;
+std::string psnPairState = "{\\"state\\":\\"idle\\",\\"message\\":\\"Ready to sign in with PlayStation Network.\\"}";
+
+void setPsnPairState(const std::string& state, const std::string& message,
+                     const std::string& qrURL = {}, const std::string& userCode = {}) {
+    @autoreleasepool {
+        NSMutableDictionary *payload = [@{
+            @"state": [NSString stringWithUTF8String:state.c_str()] ?: @"working",
+            @"message": [NSString stringWithUTF8String:message.c_str()] ?: @""
+        } mutableCopy];
+        if (!qrURL.empty()) payload[@"qrURL"] = [NSString stringWithUTF8String:qrURL.c_str()] ?: @"";
+        if (!userCode.empty()) payload[@"userCode"] = [NSString stringWithUTF8String:userCode.c_str()] ?: @"";
+        NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+        NSString *json = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"{}";
+        std::lock_guard lock(psnPairMutex);
+        psnPairState = json.UTF8String ?: "{}";
+    }
+}
+
+std::string accountBase64(AccountId account) {
+    const auto bytes = account.bytes();
+    NSData *data = [NSData dataWithBytes:bytes.data() length:bytes.size()];
+    return [[data base64EncodedStringWithOptions:0] UTF8String] ?: "";
+}
+}
+
+extern "C" const char *nyxian_psn_pair_status(void) {
+    thread_local std::string snapshot;
+    {
+        std::lock_guard lock(psnPairMutex);
+        snapshot = psnPairState;
+    }
+    return snapshot.c_str();
+}
+
+// Runs on a worker thread. The observer publishes the PSN approval QR and
+// six-digit confirmation code while the user completes sign-in on another device.
+extern "C" const char *nyxian_pair_ps5_via_psn(void) {
+    Runtime *r = getRuntime();
+    if (!r->engine) {
+        setPsnPairState("failed", r->status);
+        return nyxian_psn_pair_status();
+    }
+
+    setPsnPairState("preparing", "Preparing secure PlayStation Network sign-in…");
+    auto device = users::DeviceId::generate(r->platform.random());
+    if (!device) {
+        setPsnPairState("failed", "Could not create a secure sign-in device identity.");
+        return nyxian_psn_pair_status();
+    }
+
+    const std::string correlation = [[[NSUUID UUID] UUIDString] UTF8String] ?: "";
+    users::QrSignInOptions options;
+    options.device_name("Nyxian Remote");
+    auto signedIn = r->engine->users().sign_in_with_qr(
+        *device, correlation, platform::StopToken{},
+        [](const users::QrSignInState& state) {
+            switch (state.step()) {
+                case users::QrSignInStep::preparing:
+                    setPsnPairState("preparing", "Requesting a PlayStation sign-in QR code…");
+                    break;
+                case users::QrSignInStep::awaiting_approval:
+                    setPsnPairState("awaiting_approval",
+                        "Scan this QR code or open the approval link, then enter the displayed code.",
+                        std::string(state.approval_url()), std::string(state.user_code()));
+                    break;
+                case users::QrSignInStep::signing_in:
+                    setPsnPairState("signing_in", "Approval received. Signing in securely…");
+                    break;
+                case users::QrSignInStep::signed_in:
+                    setPsnPairState("signed_in", "PlayStation Network sign-in successful. Finding your PS5…");
+                    break;
+                case users::QrSignInStep::failed:
+                    setPsnPairState("failed", "PlayStation Network sign-in failed.");
+                    break;
+            }
+        }, options
+    );
+
+    if (!signedIn) {
+        setPsnPairState("failed", "PSN sign-in failed. Try again or use manual local pairing.");
+        return nyxian_psn_pair_status();
+    }
+
+    auto user = *signedIn;
+    auto account = user->account_id();
+    setPsnPairState("listing", "Signed in. Checking PS5 consoles registered to this PSN account…");
+
+    auto accountConsoles = r->engine->consoles().consoles_on_account(
+        *user, Generation::ps5, platform::StopToken{}
+    );
+    if (!accountConsoles) {
+        setPsnPairState("failed", "Could not retrieve PS5 consoles from this PSN account.");
+        return nyxian_psn_pair_status();
+    }
+
+    auto selected = std::find_if(accountConsoles->begin(), accountConsoles->end(),
+        [](const AccountConsole& console) { return console.remote_play_enabled(); });
+    if (selected == accountConsoles->end()) {
+        setPsnPairState("failed", accountConsoles->empty()
+            ? "No PS5 is registered to this PSN account."
+            : "No PS5 with Remote Play enabled was found. Enable Remote Play on your console.");
+        return nyxian_psn_pair_status();
+    }
+
+    setPsnPairState("pairing", "Pairing with your PS5 through PlayStation Network. Keep the console online…");
+    auto paired = r->engine->consoles().pair_over_the_internet(
+        *user, *selected, nullptr, platform::StopToken{}
+    );
+    if (!paired) {
+        std::string reason = "Remote Play internet pairing failed (Chiaki error " +
+            std::to_string(static_cast<unsigned>(paired.error().reason)) + ").";
+        if (paired.error().reason == PairingFailure::Reason::internet_pairing_missing)
+            reason = "This build does not include the PSN internet-pairing transport.";
+        else if (paired.error().reason == PairingFailure::Reason::session_playing)
+            reason = "Stop the current Remote Play session on the PS5 and try again.";
+        else if (paired.error().reason == PairingFailure::Reason::remote_play_disabled)
+            reason = "Remote Play is disabled for this PS5 in its settings.";
+        setPsnPairState("failed", reason);
+        return nyxian_psn_pair_status();
+    }
+
+    auto console = *paired;
+    const std::string name = console->name();
+    const std::string hardware = console->hardware_id().text();
+    const std::string account64 = accountBase64(account);
+    @autoreleasepool {
+        NSDictionary *payload = @{
+            @"state": @"success",
+            @"message": @"PS5 paired through PlayStation Network. No console registration PIN was required.",
+            @"consoleName": [NSString stringWithUTF8String:name.c_str()] ?: @"PlayStation 5",
+            @"hardwareID": [NSString stringWithUTF8String:hardware.c_str()] ?: @"",
+            @"accountID": [NSString stringWithUTF8String:account64.c_str()] ?: @""
+        };
+        NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+        NSString *json = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"{}";
+        setPsnPairState("success", json.UTF8String ?: "PS5 paired.");
+    }
+    return nyxian_psn_pair_status();
 }
