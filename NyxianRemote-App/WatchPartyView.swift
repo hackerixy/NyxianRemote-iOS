@@ -518,66 +518,6 @@ private struct WatchPartyRoomView: View {
                 .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
             }
             HStack {
-                Text("LIVE CHAT")
-                            .font(.system(size: 10, weight: .black)).tracking(1)
-                        Spacer()
-                        Text(rtc.guestHasControl ? "GUEST CONTROLS" : "HOST CONTROLS")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(rtc.guestHasControl ? .orange : .green)
-                    }
-                    if rtc.guestControlRequested {
-                        HStack {
-                            Text("Guest is requesting Player 1.")
-                                .font(.system(size: 11)).foregroundStyle(.white)
-                            Spacer()
-                            Button("Approve") { rtc.approveController() }
-                                .font(.system(size: 11, weight: .bold))
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(Color.green, in: Capsule())
-                        }
-                    }
-                    if rtc.guestHasControl {
-                        Button("Take Back Controller") { rtc.revokeController() }
-                            .font(.system(size: 12, weight: .bold))
-                            .frame(maxWidth: .infinity).padding(10)
-                            .background(Color.orange, in: RoundedRectangle(cornerRadius: 10))
-                    }
-                    Text(rtc.controlChannelReady ? "Secure controller channel ready" : "Waiting for controller channel…")
-                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
-                }
-                .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-            } else {
-                VStack(spacing: 10) {
-                    HStack {
-                        Label("PLAYER 1 CONTROLLER", systemImage: "gamecontroller.fill")
-                            .font(.system(size: 10, weight: .black)).tracking(1)
-                        Spacer()
-                        Text(rtc.guestHasControl ? "CONTROL GRANTED" : "VIEW ONLY")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(rtc.guestHasControl ? .green : .white.opacity(0.5))
-                    }
-                    if !rtc.guestHasControl {
-                        Button("Request Controller") { rtc.requestController() }
-                            .font(.system(size: 12, weight: .bold))
-                            .frame(maxWidth: .infinity).padding(11)
-                            .background(Color.blue, in: RoundedRectangle(cornerRadius: 10))
-                    } else {
-                        HStack(spacing: 9) {
-                            guestPadButton("↑", mask: 1 << 6)
-                            guestPadButton("←", mask: 1 << 4)
-                            guestPadButton("↓", mask: 1 << 7)
-                            guestPadButton("→", mask: 1 << 5)
-                            Spacer(minLength: 4)
-                            guestPadButton("□", mask: 1 << 2)
-                            guestPadButton("△", mask: 1 << 3)
-                            guestPadButton("○", mask: 1 << 1)
-                            guestPadButton("×", mask: 1 << 0)
-                        }
-                    }
-                }
-                .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-            }
-            HStack {
                 Text("LIVE CHAT").font(.system(size: 10, weight: .black)).tracking(1.5).foregroundStyle(.white.opacity(0.7))
                 Spacer()
                 Text("\(messages.count) messages").font(.system(size: 10)).foregroundStyle(.white.opacity(0.4))
