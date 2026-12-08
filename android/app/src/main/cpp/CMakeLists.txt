@@ -29,3 +29,8 @@ foreach(chiaki_target IN ITEMS libchiaking libchiaking_chiaki_ng)
         target_compile_options(${chiaki_target} PRIVATE -Wno-error=missing-field-initializers)
     endif()
 endforeach()
+
+# Android hardware video decoder used by the Remote Play media frontend.
+add_library(nyxian_decoder SHARED android_decoder.cpp)
+target_compile_features(nyxian_decoder PRIVATE cxx_std_20)
+target_link_libraries(nyxian_decoder PRIVATE mediandk android log)
