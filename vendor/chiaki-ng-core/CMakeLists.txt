@@ -25,6 +25,20 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Version.cmake")
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Core.cmake")
 
+# Android does not ship libopus in the NDK. Build the upstream Opus decoder
+# from source so Chiaki-ng can decode PS5 audio on every supported ABI.
+if(ANDROID)
+    include(FetchContent)
+    set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+    set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+    set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+    set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(chiaki_opus
+        URL https://github.com/xiph/opus/archive/refs/tags/v1.5.2.tar.gz
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    FetchContent_MakeAvailable(chiaki_opus)
+endif()
+
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/providers/crypto.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/providers/curl.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/providers/gateway.cmake")
