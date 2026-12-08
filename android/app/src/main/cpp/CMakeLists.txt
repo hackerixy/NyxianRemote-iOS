@@ -10,9 +10,9 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(LIBCHIAKING_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LIBCHIAKING_KAKUSAN OFF CACHE BOOL "" FORCE)
 set(LIBCHIAKING_CLOUD OFF CACHE BOOL "" FORCE)
-set(LIBCHIAKING_CRYPTO_OPENSSL OFF CACHE BOOL "" FORCE)
+set(LIBCHIAKING_CRYPTO_OPENSSL ON CACHE BOOL "" FORCE)
 set(LIBCHIAKING_CRYPTO_BORINGSSL OFF CACHE BOOL "" FORCE)
-set(LIBCHIAKING_CURL OFF CACHE BOOL "" FORCE)
+set(LIBCHIAKING_CURL ON CACHE BOOL "" FORCE)
 set(LIBCHIAKING_MEDIA_OPUS ON CACHE BOOL "" FORCE)
 
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../../../../vendor/chiaki-ng-core
@@ -37,4 +37,6 @@ add_library(nyxian_decoder SHARED
 target_compile_features(nyxian_decoder PRIVATE cxx_std_23)
 target_link_libraries(nyxian_decoder PRIVATE
     mediandk aaudio android log
-    libchiaking libchiaking_media_opus)
+    libchiaking libchiaking_media_opus
+    libchiaking_crypto_openssl libchiaking_curl
+    libchiaking_default_platform)
