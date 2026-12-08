@@ -39,8 +39,8 @@ class MemoryDatacenterStore final : public libchiaking::play::DatacenterStore {
             std::span<const libchiaking::play::DatacenterMeasurement> values)
       -> libchiaking::Expected<void, Error> override {
     std::lock_guard lock(mutex_);
-    values_.insert_or_assign(service, std::vector<libchiaking::play::DatacenterMeasurement>{
-        values.begin(), values.end()});
+    values_.insert_or_assign(service, std::vector<libchiaking::play::DatacenterMeasurement>(
+        values.begin(), values.end()));
     return {};
   }
 
