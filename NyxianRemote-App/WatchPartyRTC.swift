@@ -28,7 +28,7 @@ final class WatchPartyRTC: NSObject, ObservableObject {
     private var pendingICE: [RTCIceCandidate] = []
     private var lastVideoFrame = Date.distantPast
     // Older iPads (including iPad mini 5) need a conservative encode workload.
-    private let targetFramesPerSecond: TimeInterval = 15
+    private let targetFramesPerSecond: TimeInterval = 24
     private var isMakingOffer = false
 
     private override init() {
@@ -219,7 +219,7 @@ final class WatchPartyRTC: NSObject, ObservableObject {
               let cgImage = image.cgImage else { return }
         lastVideoFrame = Date()
         // Downscale before allocating the pixel buffer to keep older iPads stable.
-        let scale = min(1.0, min(960.0 / CGFloat(cgImage.width), 540.0 / CGFloat(cgImage.height)))
+        let scale = min(1.0, min(1280.0 / CGFloat(cgImage.width), 720.0 / CGFloat(cgImage.height)))
         let width = max(2, Int((CGFloat(cgImage.width) * scale).rounded()))
         let height = max(2, Int((CGFloat(cgImage.height) * scale).rounded()))
         var pixelBuffer: CVPixelBuffer?
