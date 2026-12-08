@@ -20,7 +20,7 @@ if(LIBCHIAKING_OPUS_TARGET)
         PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(libchiaking_media_opus
         PUBLIC libchiaking
-        PRIVATE ${LIBCHIAKING_OPUS_TARGET})
+        PRIVATE $<BUILD_INTERFACE:${LIBCHIAKING_OPUS_TARGET}>)
     libchiaking_enable_strict_warnings(libchiaking_media_opus)
     set(LIBCHIAKING_HAS_MEDIA_OPUS 1)
 endif()
