@@ -320,6 +320,8 @@ private struct WatchPartyRoomView: View {
     @State private var secondPSNAccountID = ""
     @State private var player2PIN = ""
     @State private var seatSetupMessage = ""
+    @State private var player2Ready = false
+    private let seatStatusTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(spacing: 12) {
@@ -453,9 +455,9 @@ private struct WatchPartyRoomView: View {
                         }
                         Text("Add Player 2 first. If the PS5 asks for that profile's 4-digit console PIN, enter it here.")
                             .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
-                        Text(nyxian_is_player2_seat_ready() == 1 ? "Player 2 is connected to the PS5." : "Player 2 seat is not ready yet. Approve co-op only after the PS5 accepts the second player.")
+                        Text(player2Ready ? "Player 2 is connected to the PS5." : "Player 2 seat is not ready yet. Approve co-op only after the PS5 accepts the second player.")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(nyxian_is_player2_seat_ready() == 1 ? .green : .orange)
+                            .foregroundStyle(player2Ready ? .green : .orange)
                         if !seatSetupMessage.isEmpty {
                             Text(seatSetupMessage).font(.system(size: 10)).foregroundStyle(.orange)
                         }
@@ -477,7 +479,7 @@ private struct WatchPartyRoomView: View {
                                 .font(.system(size: 11, weight: .bold))
                                 .padding(.horizontal, 12).padding(.vertical, 8)
                                 .background(Color.green, in: Capsule())
-                                .disabled(!rtc.controlChannelReady || (controlMode == "coop" && nyxian_is_player2_seat_ready() != 1))
+                                .disabled(!rtc.controlChannelReady || (controlMode == "coop" && !player2Ready))
                         }
                     }
                     if rtc.guestHasControl {
@@ -505,6 +507,7 @@ private struct WatchPartyRoomView: View {
                             .font(.system(size: 12, weight: .bold))
                             .frame(maxWidth: .infinity).padding(11)
                             .background(Color.blue, in: RoundedRectangle(cornerRadius: 10))
+                            .disabled(!rtc.controlChannelReady)
                     } else {
                         HStack(spacing: 9) {
                             guestPadButton("↑", mask: 1 << 6)
@@ -573,6 +576,11 @@ private struct WatchPartyRoomView: View {
         .onDisappear {
             frameTask?.cancel()
             chatTask?.cancel()
+        }
+        .onReceive(seatStatusTimer) { _ in
+            if service.isHost && controlMode == "coop" {
+                player2Ready = nyxian_is_player2_seat_ready() == 1
+            }
         }
     }
 
