@@ -3,6 +3,10 @@
   "version-string": "1.0.0",
   "dependencies": [
     "openssl",
-    "curl"
+    {
+      "name": "curl",
+      "default-features": false,
+      "features": ["openssl"]
+    }
   ]
 }
