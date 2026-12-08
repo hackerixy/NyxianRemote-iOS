@@ -27,7 +27,7 @@ final class WatchPartyRTC: NSObject, ObservableObject {
     private var host = false
     private var pendingICE: [RTCIceCandidate] = []
     private var lastVideoFrame = Date.distantPast
-    // Older iPads (including iPad mini 5) need a conservative encode workload.
+    // Keep Watch Party capture lighter than Remote Play while preserving readable 720p detail on supported devices.
     private let targetFramesPerSecond: TimeInterval = 24
     private var isMakingOffer = false
 
