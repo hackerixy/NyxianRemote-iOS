@@ -202,7 +202,7 @@ struct PairingView: View {
                             .font(.footnote)
                             .foregroundStyle(isError ? .red : .gray)
 
-                        Text("Your account record and pairing keys are stored on this iPhone. Pairing requires the PS5 to be awake, on the same network, and showing its current Remote Play registration code.")
+                        Text("Your PSN sign-in and pairing keys are stored securely on this iPhone. QR pairing requires the PS5 to be registered to the same PSN account with Remote Play enabled. Manual local pairing requires the console's current 8-digit registration code.")
                             .font(.caption)
                             .foregroundStyle(.gray.opacity(0.8))
                     }
