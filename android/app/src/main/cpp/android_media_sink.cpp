@@ -3,7 +3,8 @@
 #include <android/log.h>
 #include <media/NdkMediaFormat.h>
 
-#include <algorithm>\n#include <cmath>\n#include <cstring>
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <limits>
 
