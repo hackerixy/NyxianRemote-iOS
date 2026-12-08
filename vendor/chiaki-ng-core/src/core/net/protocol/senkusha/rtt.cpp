@@ -27,8 +27,8 @@ auto RttSampler::summarize(
     if (value > std::numeric_limits<std::uint64_t>::max() - sum)
       return unexpected(Error::arithmetic_overflow);
     sum += value;
-    minimum = std::min(minimum, sample.count());
-    maximum = std::max(maximum, sample.count());
+    minimum = std::min(minimum, static_cast<std::int64_t>(sample.count()));
+    maximum = std::max(maximum, static_cast<std::int64_t>(sample.count()));
   }
 
   const auto successful = static_cast<std::uint32_t>(successful_samples.size());
