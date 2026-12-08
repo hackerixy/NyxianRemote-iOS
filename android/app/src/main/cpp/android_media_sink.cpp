@@ -226,8 +226,6 @@ auto AndroidMediaSink::configure_audio_locked(
   AAudioStreamBuilder_setChannelCount(builder, 2);
   AAudioStreamBuilder_setSampleRate(
       builder, static_cast<std::int32_t>(audio_decoder_->sample_rate()));
-  AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
-  AAudioStreamBuilder_setContentType(builder, AAUDIO_CONTENT_TYPE_MUSIC);
   AAudioStreamBuilder_setPerformanceMode(builder,
                                           AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
   AAudioStreamBuilder_setDataCallback(builder, &AndroidMediaSink::audio_callback,
@@ -264,7 +262,7 @@ auto AndroidMediaSink::write_audio(
       kAudioRingSamples - static_cast<std::size_t>(write - read);
   if (frames > free_samples / 2) return false;
 
-  const auto sample = [&pcm](std::size_t frame, std::size_t channel) {
+  const auto sample = [&pcm, channels](std::size_t frame, std::size_t channel) {
     return static_cast<float>(pcm[frame * channels + channel]);
   };
   const auto clamp_sample = [](float value) {
