@@ -339,6 +339,12 @@ final class WatchPartyRTC: NSObject, ObservableObject {
         localVideoTrack = nil
         remoteVideoTrack = nil
         pendingICE.removeAll()
+        controlChannel = nil
+        controlChannelReady = false
+        guestControlRequested = false
+        guestHasControl = false
+        onRemoteControllerState?(0, 0, 0, 0, 0, 0, 0)
+        onRemoteControllerState = nil
         roomID = nil
         isConnected = false
         connectionState = "Disconnected"
@@ -380,7 +386,6 @@ extension WatchPartyRTC: RTCPeerConnectionDelegate {
         }
     }
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
-    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {
         if let track = transceiver.receiver.track as? RTCVideoTrack {
             Task { @MainActor in self.remoteVideoTrack = track }
