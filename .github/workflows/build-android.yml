@@ -7,6 +7,9 @@ on:
       - 'vendor/chiaki-ng-core/**'
       - '.github/workflows/build-android.yml'
   workflow_dispatch:
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
