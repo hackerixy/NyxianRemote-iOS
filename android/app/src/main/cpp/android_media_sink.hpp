@@ -1,11 +1,11 @@
 #pragma once
 
-#include <libchiaking/detail/media/media_sink.hpp>
+#include <libchiaking/detail/media/media_sink.hpp>\n#include <libchiaking/detail/media/audio_decoder.hpp>\n#include <aaudio/AAudio.h>
 
 #include <android/native_window.h>
 #include <media/NdkMediaCodec.h>
 
-#include <cstdint>
+#include <atomic>\n#include <cstdint>\n#include <optional>\n#include <vector>
 #include <mutex>
 #include <optional>
 #include <string_view>
@@ -42,7 +42,7 @@ class AndroidMediaSink final : public libchiaking::media::MediaSink {
                         std::span<const std::byte> codec_header) -> media_status_t;
   auto queue_locked(std::span<const std::byte> bytes, std::int64_t pts_us,
                     std::uint32_t flags) -> media_status_t;
-  void drain_locked();
+  void drain_locked();\n  auto configure_audio_locked(const libchiaking::media::AudioFormat& format) -> bool;\n  auto write_audio(const libchiaking::media::AudioDecoder::Pcm& pcm,\n                   std::size_t channels) -> bool;\n  static auto audio_callback(AAudioStream* stream, void* user_data,\n                             void* audio_data, std::int32_t frames)\n      -> aaudio_data_callback_result_t;
 
   std::mutex mutex_;
   ANativeWindow* window_{};
@@ -53,7 +53,7 @@ class AndroidMediaSink final : public libchiaking::media::MediaSink {
   bool hevc_{};
   bool have_frame_index_{};
   std::uint16_t last_frame_index_{};
-  std::uint64_t unwrapped_frame_index_{};
+  std::uint64_t unwrapped_frame_index_{};\n\n  std::mutex audio_mutex_;\n  std::optional<libchiaking::media::AudioDecoder> audio_decoder_;\n  std::optional<libchiaking::media::AudioFormat> audio_format_;\n  bool audio_raw_pcm_{};\n  AAudioStream* audio_stream_{};\n  static constexpr std::size_t kAudioRingSamples = 1U << 17U;\n  std::vector<std::int16_t> audio_ring_ =\n      std::vector<std::int16_t>(kAudioRingSamples);\n  std::atomic<std::uint64_t> audio_write_{0};\n  std::atomic<std::uint64_t> audio_read_{0};
 };
 
 }  // namespace nyxian::android
