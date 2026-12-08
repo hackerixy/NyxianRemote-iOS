@@ -1,8 +1,14 @@
 import SwiftUI
 import Foundation
+import CoreImage
+import CoreImage.CIFilterBuiltins
 
 @_silgen_name("nyxian_pair_ps5")
 private func nyxian_pair_ps5(_ ip: UnsafePointer<CChar>, _ accountID: UnsafePointer<CChar>, _ pin: UnsafePointer<CChar>) -> UnsafePointer<CChar>
+@_silgen_name("nyxian_pair_ps5_via_psn")
+private func nyxian_pair_ps5_via_psn() -> UnsafePointer<CChar>
+@_silgen_name("nyxian_psn_pair_status")
+private func nyxian_psn_pair_status() -> UnsafePointer<CChar>
 
 // MARK: - Pairing View
 
@@ -17,6 +23,9 @@ struct PairingView: View {
     @State private var accountID = ""
     @State private var remotePIN = ""
     @State private var isPaired = false
+    @State private var isPsnPairing = false
+    @State private var psnQRURL = ""
+    @State private var psnUserCode = ""
 
     @State private var isRegistering = false
     @State private var message = "Enter your PSN Account ID and Remote Play PIN."
@@ -52,7 +61,7 @@ struct PairingView: View {
                                 .font(.system(size: 27, weight: .bold))
                                 .foregroundStyle(.white)
 
-                            Text("Register this iPhone with your PS5 over your home network.")
+                            Text("Pair using your PlayStation account or register locally with a console code.")
                                 .foregroundStyle(.gray)
                         }
 
@@ -81,6 +90,45 @@ struct PairingView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(.white.opacity(0.06))
                         .clipShape(RoundedRectangle(cornerRadius: 18))
+
+                        // Password-free PSN pairing
+                        VStack(alignment: .leading, spacing: 12) {
+                            Label("PAIR WITHOUT A CONSOLE PIN", systemImage: "qrcode")
+                                .font(.caption.bold()).tracking(1).foregroundStyle(accent)
+                            Text("Sign in through PlayStation's QR approval. Nyxian will find the PS5 on your account and pair through Remote Play.")
+                                .font(.footnote).foregroundStyle(.gray)
+                            if let image = makeQRImage(from: psnQRURL) {
+                                Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
+                                    .frame(width: 190, height: 190).padding(12).background(.white)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14)).frame(maxWidth: .infinity)
+                                Text("Scan with your phone camera or another device")
+                                    .font(.caption).foregroundStyle(.gray).frame(maxWidth: .infinity)
+                                if !psnUserCode.isEmpty {
+                                    Text("Approval code: \(psnUserCode)")
+                                        .font(.system(size: 19, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(.white).frame(maxWidth: .infinity)
+                                }
+                            }
+                            Button { beginPSNPairing() } label: {
+                                HStack {
+                                    if isPsnPairing { ProgressView().tint(.white) }
+                                    Text(isPsnPairing ? "Waiting for PlayStation approval…" : "Pair with PlayStation Account")
+                                        .fontWeight(.bold)
+                                }
+                                .frame(maxWidth: .infinity).padding().background(accent)
+                                .foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius: 14))
+                            }
+                            .disabled(isPsnPairing || isPaired || isRegistering)
+                        }
+                        .padding().background(.white.opacity(0.06))
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
+
+                        HStack {
+                            Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
+                            Text("OR MANUAL LOCAL PAIRING").font(.system(size: 10, weight: .bold))
+                                .tracking(1).foregroundStyle(.gray).fixedSize()
+                            Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
+                        }
 
                         // PSN Account ID
 
@@ -176,7 +224,59 @@ struct PairingView: View {
     }
 
     private var canRegister: Bool {
-        !accountID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && remotePIN.count == 8 && !isPaired
+        !accountID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && remotePIN.count == 8 && !isPaired && !isPsnPairing
+    }
+
+    private func makeQRImage(from value: String) -> UIImage? {
+        guard !value.isEmpty, let data = value.data(using: .utf8) else { return nil }
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = data
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+        guard let cgImage = CIContext().createCGImage(scaled, from: scaled.extent.integral) else { return nil }
+        return UIImage(cgImage: cgImage)
+    }
+
+    private func beginPSNPairing() {
+        guard !isPsnPairing else { return }
+        isPsnPairing = true
+        psnQRURL = ""
+        psnUserCode = ""
+        message = "Starting secure PlayStation Network sign-in…"
+        isError = false
+
+        Task.detached(priority: .userInitiated) { _ = nyxian_pair_ps5_via_psn() }
+
+        Task {
+            while isPsnPairing {
+                let raw = String(cString: nyxian_psn_pair_status())
+                if let data = raw.data(using: .utf8),
+                   let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    let state = payload["state"] as? String ?? "working"
+                    message = payload["message"] as? String ?? "Contacting PlayStation Network…"
+                    psnQRURL = payload["qrURL"] as? String ?? ""
+                    psnUserCode = payload["userCode"] as? String ?? ""
+                    if state == "success" {
+                        let name = payload["consoleName"] as? String ?? "PlayStation 5"
+                        let hardwareID = payload["hardwareID"] as? String ?? ""
+                        let account = payload["accountID"] as? String ?? ""
+                        isPsnPairing = false
+                        isPaired = true
+                        isError = false
+                        onPaired(name, "", hardwareID, account)
+                        dismiss()
+                        break
+                    }
+                    if state == "failed" {
+                        isPsnPairing = false
+                        isError = true
+                        break
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
     }
 
     private func beginRegistration() {
