@@ -1492,3 +1492,12 @@ extern "C" void nyxian_send_controller_state_for_seat(
     state.right_x = right_x; state.right_y = right_y;
     (void)activeStream->session->controllers().send(*seat, state);
 }
+
+
+extern "C" int nyxian_is_player2_seat_ready(void) {
+    std::lock_guard lock(streamMutex);
+    if (!activeStream || !activeStream->session) return 0;
+    auto seat = controllers::SeatNumber::create(1);
+    if (!seat) return 0;
+    return activeStream->session->seats().seat(*seat).state() == play::SeatState::playing ? 1 : 0;
+}
