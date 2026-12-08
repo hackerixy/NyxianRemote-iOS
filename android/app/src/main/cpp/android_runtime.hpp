@@ -3,6 +3,7 @@
 #include <libchiaking/chiaki_ng.hpp>
 
 #include <memory>
+#include <optional>
 #include <mutex>
 #include <string>
 
