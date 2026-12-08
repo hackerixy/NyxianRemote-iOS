@@ -2,6 +2,9 @@ name: NyxianRemote iOS Build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - app-source-import
 
 permissions:
   contents: read
