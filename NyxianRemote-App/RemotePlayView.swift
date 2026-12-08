@@ -96,6 +96,11 @@ struct RemotePlayView: View {
                     }
                 }
 
+                if WatchPartyService.shared.isHost && WatchPartyService.shared.isBroadcasting {
+                    WatchPartyFloatingChatOverlay()
+                        .zIndex(20)
+                }
+
                 if hudVisible {
                     Button(action: sendPSButton) {
                         Image(systemName: "playstation.logo")
