@@ -33,7 +33,8 @@ endforeach()
 # Android hardware video decoder used by the Remote Play media frontend.
 add_library(nyxian_decoder SHARED
     android_decoder.cpp
-    android_media_sink.cpp)
+    android_media_sink.cpp
+    android_runtime.cpp)
 target_compile_features(nyxian_decoder PRIVATE cxx_std_23)
 target_link_libraries(nyxian_decoder PRIVATE
     mediandk aaudio android log
