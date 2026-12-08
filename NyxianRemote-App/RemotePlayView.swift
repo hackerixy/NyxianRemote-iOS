@@ -142,7 +142,11 @@ struct RemotePlayView: View {
             revealHUD()
             WatchPartyRTC.shared.onRemoteControllerState = { buttons, l2, r2, lx, ly, rx, ry in
                 guard WatchPartyService.shared.isHost else { return }
-                nyxian_send_controller_state(buttons, l2, r2, lx, ly, rx, ry)
+                if WatchPartyRTC.shared.activeControlMode == "coop" {
+                    nyxian_send_controller_state_for_seat(1, buttons, l2, r2, lx, ly, rx, ry)
+                } else {
+                    nyxian_send_controller_state(buttons, l2, r2, lx, ly, rx, ry)
+                }
             }
         }
         .onDisappear {
@@ -472,7 +476,7 @@ struct RemotePlayView: View {
 
     private func sendInput() {
         // During an approved handoff, Player 1 belongs exclusively to the guest.
-        if WatchPartyService.shared.isHost && WatchPartyRTC.shared.guestHasControl { return }
+        if WatchPartyService.shared.isHost && WatchPartyRTC.shared.guestHasControl && WatchPartyRTC.shared.activeControlMode == "handoff" { return }
         nyxian_send_controller_state(heldButtons, l2, r2, leftX, leftY, rightX, rightY)
     }
 
