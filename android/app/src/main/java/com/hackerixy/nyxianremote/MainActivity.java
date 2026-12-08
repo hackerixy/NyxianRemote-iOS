@@ -1,0 +1,150 @@
+package com.hackerixy.nyxianremote;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public final class MainActivity extends Activity {
+    static { System.loadLibrary("nyxian_discovery"); }
+    private static native String nativeDiscover();
+
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private LinearLayout root;
+    private TextView status, consoleTitle, consoleDetails;
+    private EditText ipInput;
+    private String savedIp = "";
+    private String savedName = "My PlayStation 5";
+    private static final int BG = Color.rgb(9, 12, 22);
+    private static final int CARD = Color.rgb(22, 27, 43);
+    private static final int ACCENT = Color.rgb(70, 120, 255);
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        var prefs = getSharedPreferences("nyxian", MODE_PRIVATE);
+        savedIp = prefs.getString("ip", "");
+        savedName = prefs.getString("name", "My PlayStation 5");
+        buildUI();
+        refreshConsole();
+    }
+
+    private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView v = new TextView(this); v.setText(value); v.setTextSize(size); v.setTextColor(color);
+        if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return v;
+    }
+    private LinearLayout column() {
+        LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL);
+        return v;
+    }
+    private void pad(View v, int all) { v.setPadding(dp(all), dp(all), dp(all), dp(all)); }
+    private void buildUI() {
+        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
+        root = column(); root.setBackgroundColor(BG); root.setPadding(dp(22), dp(28), dp(22), dp(24));
+        scroll.addView(root); setContentView(scroll);
+
+        TextView brand = text("◉  NYXIAN  REMOTE", 20, Color.WHITE, true);
+        brand.setLetterSpacing(0.12f); root.addView(brand);
+        TextView hero = text("Your games.\nYour screen.", 34, Color.WHITE, true);
+        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2); heroLp.topMargin = dp(30);
+        root.addView(hero, heroLp);
+        TextView tag = text("PLAYSTATION REMOTE PLAY", 11, ACCENT, true); tag.setLetterSpacing(0.18f);
+        root.addView(tag);
+
+        LinearLayout console = card();
+        consoleTitle = text("", 21, Color.WHITE, true);
+        consoleDetails = text("", 13, Color.LTGRAY, false);
+        console.addView(text("YOUR CONSOLE", 11, 0xFF9DA8C0, true));
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2); titleLp.topMargin = dp(15);
+        console.addView(consoleTitle, titleLp);
+        console.addView(consoleDetails);
+        Button scan = button("SEARCH FOR PS5");
+        scan.setOnClickListener(v -> discover());
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, dp(52)); btnLp.topMargin = dp(18);
+        console.addView(scan, btnLp);
+        root.addView(console, top(26));
+
+        LinearLayout manual = card();
+        manual.addView(text("ADD CONSOLE MANUALLY", 11, 0xFF9DA8C0, true));
+        ipInput = new EditText(this); ipInput.setSingleLine(true); ipInput.setHint("PS5 IP address (e.g. 192.168.0.115)");
+        ipInput.setTextColor(Color.WHITE); ipInput.setHintTextColor(0xFF778099); ipInput.setText(savedIp);
+        manual.addView(ipInput, top(12));
+        Button save = button("SAVE CONSOLE");
+        save.setOnClickListener(v -> saveConsole(ipInput.getText().toString().trim(), "My PlayStation 5"));
+        manual.addView(save, top(10));
+        root.addView(manual, top(16));
+
+        LinearLayout features = card();
+        features.addView(text("NYXIAN FEATURES", 11, 0xFF9DA8C0, true));
+        features.addView(text("•  Native PS5 network discovery\n•  Saved console profiles\n•  Remote Play engine port in progress\n•  PSN QR pairing and Watch Party are planned for Android", 14, Color.WHITE, false), top(12));
+        root.addView(features, top(16));
+
+        status = text("Ready to search your network.", 13, 0xFFB7C1D8, false);
+        root.addView(status, top(18));
+        TextView footer = text("NYXIAN REMOTE  •  ANDROID 1.0", 10, 0xFF65708A, true);
+        footer.setGravity(Gravity.CENTER); root.addView(footer, top(28));
+    }
+    private LinearLayout card() {
+        LinearLayout v = column(); v.setBackgroundColor(CARD); pad(v, 18);
+        return v;
+    }
+    private Button button(String label) {
+        Button b = new Button(this); b.setText(label); b.setTextColor(Color.WHITE);
+        b.setTextSize(13); b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        return b;
+    }
+    private LinearLayout.LayoutParams top(int margin) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = dp(margin); return p;
+    }
+    private void refreshConsole() {
+        if (savedIp.isEmpty()) { consoleTitle.setText("No console added"); consoleDetails.setText("Search your local network or enter your PS5 address."); }
+        else { consoleTitle.setText(savedName); consoleDetails.setText("Saved • " + savedIp); }
+    }
+    private void discover() {
+        status.setText("Searching your local network for PlayStation 5…");
+        worker.execute(() -> {
+            String result = nativeDiscover();
+            runOnUiThread(() -> {
+                if (result.startsWith("FOUND\n")) {
+                    String ip = field(result, "IP"), name = field(result, "NAME");
+                    saveConsole(ip, name.isEmpty() ? "PlayStation 5" : name);
+                    status.setText("Found " + savedName + " at " + savedIp);
+                } else status.setText(result.equals("NO_CONSOLE_FOUND")
+                        ? "No PS5 found. Check that your phone and console are on the same Wi-Fi network."
+                        : "Discovery error: " + result);
+            });
+        });
+    }
+    private String field(String data, String key) {
+        for (String line : data.split("\\n")) if (line.startsWith(key + "=")) return line.substring(key.length() + 1);
+        return "";
+    }
+    private void saveConsole(String ip, String name) {
+        if (!ip.matches("(?i)^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$")) {
+            Toast.makeText(this, "Enter a valid IPv4 address.", Toast.LENGTH_SHORT).show(); return;
+        }
+        savedIp = ip; savedName = name;
+        getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("ip", ip).putString("name", name).apply();
+        ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(ipInput.getWindowToken(), 0);
+        refreshConsole(); status.setText("Console saved. Android Remote Play streaming is not enabled in this build yet.");
+    }
+    @Override protected void onDestroy() { super.onDestroy(); worker.shutdownNow(); }
+}
