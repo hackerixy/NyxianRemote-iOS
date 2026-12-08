@@ -31,6 +31,6 @@ foreach(chiaki_target IN ITEMS libchiaking libchiaking_chiaki_ng)
 endforeach()
 
 # Android hardware video decoder used by the Remote Play media frontend.
-add_library(nyxian_decoder SHARED android_decoder.cpp)
+add_library(nyxian_decoder SHARED\n    android_decoder.cpp\n    android_media_sink.cpp)
 target_compile_features(nyxian_decoder PRIVATE cxx_std_20)
-target_link_libraries(nyxian_decoder PRIVATE mediandk android log)
+target_link_libraries(nyxian_decoder PRIVATE mediandk android log libchiaking)
