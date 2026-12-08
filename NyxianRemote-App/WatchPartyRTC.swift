@@ -124,9 +124,11 @@ final class WatchPartyRTC: NSObject, ObservableObject {
             self.addICE(RTCIceCandidate(sdp: candidate, sdpMLineIndex: Int32(line), sdpMid: mid))
         }
         socket.on("rtc:hangup") { [weak self] _, _ in
-            self?.remoteVideoTrack = nil
-            self?.isConnected = false
-            self?.connectionState = "Viewer disconnected"
+            guard let self else { return }
+            self.remoteVideoTrack = nil
+            self.isConnected = false
+            self.connectionState = "Viewer disconnected"
+            if self.host { self.revokeController() }
         }
         socket.on(clientEvent: .error) { [weak self] data, _ in
             let detail = data.first.map { String(describing: $0) } ?? "Unknown signaling error"
@@ -139,8 +141,10 @@ final class WatchPartyRTC: NSObject, ObservableObject {
             self?.connectionState = message
         }
         socket.on(clientEvent: .disconnect) { [weak self] _, _ in
-            self?.isConnected = false
-            self?.connectionState = "Signaling disconnected — reconnecting…"
+            guard let self else { return }
+            self.isConnected = false
+            self.connectionState = "Signaling disconnected — reconnecting…"
+            if self.host { self.revokeController() }
         }
         socket.connect()
         connectionState = "Connecting to WatchUsParty signaling…"
@@ -382,6 +386,7 @@ extension WatchPartyRTC: RTCPeerConnectionDelegate {
         Task { @MainActor in
             self.isConnected = newState == .connected || newState == .completed
             self.connectionState = self.isConnected ? "Live • WebRTC connected" : "WebRTC: \(newState.rawValue)"
+            if self.host && !self.isConnected { self.revokeController() }
         }
     }
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
