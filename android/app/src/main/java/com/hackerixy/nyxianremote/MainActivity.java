@@ -1148,16 +1148,24 @@ public final class MainActivity extends Activity {
 
     private void showStreamingSettingsDialog() {
         android.content.SharedPreferences p = getSharedPreferences("nyxian", MODE_PRIVATE);
-        String[] sections = {"Stream preset", "Device display", "Video & frame rate", "Display", "Network & latency", "Decoding & audio", "Controllers", "In-stream HUD", "Experimental display"};
+        String[] sections = {"Stream preset", "Device display", "Resolution", "Frame rate", "Video bitrate", "Screen scaling", "Pinch to zoom", "Visual filter", "Network profile", "Reconnect", "Stream audio", "Audio buffer", "Controller mode", "Touch controls", "Touch opacity", "Performance overlay", "Experimental display"};
         new AlertDialog.Builder(this).setTitle("Streaming Settings").setItems(sections, (d, which) -> {
             if (which == 0) chooseSetting("Stream preset", new String[]{"Low Latency", "Balanced", "Smooth"}, "stream_profile");
             else if (which == 1) chooseSetting("Orientation", new String[]{"Auto", "Portrait", "Landscape"}, "orientation");
             else if (which == 2) chooseSetting("Resolution", new String[]{"360p", "540p", "720p", "1080p"}, "resolution_label");
-            else if (which == 3) chooseSetting("Screen scaling", new String[]{"Native Aspect", "Fill", "Stretch"}, "screen_mode");
-            else if (which == 4) chooseSetting("Network profile", new String[]{"Low Latency", "Balanced", "Smooth"}, "performance");
-            else if (which == 5) toggleSetting("Stream audio", "audio_enabled", true);
-            else if (which == 6) chooseSetting("Controller mode", new String[]{"One controller", "Two controllers (local co-op)"}, "controller_mode");
-            else if (which == 7) toggleSetting("Show performance overlay", "show_stats", true);
+            else if (which == 3) chooseSetting("Frame rate", new String[]{"30 FPS", "60 FPS"}, "fps_label");
+            else if (which == 4) chooseSetting("Video bitrate", new String[]{"2 Mbps", "5 Mbps", "10 Mbps", "20 Mbps", "40 Mbps", "60 Mbps", "80 Mbps", "100 Mbps"}, "bitrate_label");
+            else if (which == 5) chooseSetting("Screen scaling", new String[]{"Native Aspect", "Fill", "Stretch"}, "screen_mode");
+            else if (which == 6) toggleSetting("Pinch to zoom", "pinch_zoom", true);
+            else if (which == 7) chooseSetting("Visual filter", new String[]{"Original","Vivid","Monochrome","Noir","Sepia","Warm","Cool","Cinema","Vintage","Arcade","Night","Bright","Soft","High Contrast","Emerald","Crimson"}, "visual_filter");
+            else if (which == 8) chooseSetting("Network profile", new String[]{"Low Latency", "Balanced", "Smooth"}, "performance");
+            else if (which == 9) toggleSetting("Reconnect after a stream drop", "reconnect", true);
+            else if (which == 10) toggleSetting("Stream audio", "audio_enabled", true);
+            else if (which == 11) chooseSetting("Audio output buffer", new String[]{"5 ms","10 ms","20 ms","40 ms","60 ms","80 ms","100 ms"}, "audio_buffer_label");
+            else if (which == 12) chooseSetting("Controller mode", new String[]{"One controller", "Two controllers (local co-op)"}, "controller_mode");
+            else if (which == 13) toggleSetting("Show touch controls", "show_controls", true);
+            else if (which == 14) chooseSetting("Touch control opacity", new String[]{"35%","50%","65%","80%","85%","100%"}, "opacity_label");
+            else if (which == 15) toggleSetting("Show performance overlay", "show_stats", true);
             else new AlertDialog.Builder(this).setTitle("Experimental display").setMessage("90/120 FPS generation, HDR10/Dolby Vision, 2D-to-3D and native 4K output are not supported by the current Android streaming engine.").setPositiveButton("OK", null).show();
         }).setNegativeButton("CLOSE", null).show();
     }
@@ -1167,8 +1175,13 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(choices, indexOf(choices,current), (d,w)->{
             p.edit().putString(key,choices[w]).apply();
             if ("resolution_label".equals(key)) p.edit().putInt("resolution",Integer.parseInt(choices[w].replace("p",""))).apply();
+            if ("fps_label".equals(key)) p.edit().putInt("fps",w==0?30:60).apply();
+            if ("bitrate_label".equals(key)) p.edit().putInt("bitrate",Integer.parseInt(choices[w].split(" ")[0])*1000).apply();
+            if ("audio_buffer_label".equals(key)) p.edit().putInt("audio_buffer_ms",Integer.parseInt(choices[w].split(" ")[0])).apply();
+            if ("opacity_label".equals(key)) p.edit().putFloat("controls_opacity",Integer.parseInt(choices[w].replace("%",""))/100f).apply();
             if ("controller_mode".equals(key)) { twoControllerMode=w==1; p.edit().putBoolean("two_controllers",twoControllerMode).apply(); }
             if ("screen_mode".equals(key)) playerDisplayMode=choices[w];
+            if ("visual_filter".equals(key)) { playerVisualFilter=choices[w]; applyPlayerVisualFilter(); }
             if ("performance".equals(key)) { int buffer="Low Latency".equals(choices[w])?5:"Smooth".equals(choices[w])?40:20; p.edit().putInt("audio_buffer_ms",buffer).apply(); }
             if (playerMode) { applyPlayerDisplayMode(); applyPlayerVisualFilter(); }
             d.dismiss();
