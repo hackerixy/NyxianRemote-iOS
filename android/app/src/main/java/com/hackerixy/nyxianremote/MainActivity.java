@@ -613,7 +613,6 @@ public final class MainActivity extends Activity {
     }
 
     private void showPairingPinDialog() {
-        if (ipInput != null && !savedIp.isEmpty()) ipInput.setText(savedIp);
         EditText pin = new EditText(this);
         pin.setSingleLine(true);
         pin.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -1488,8 +1487,8 @@ public final class MainActivity extends Activity {
     };
 
     private void pairConsole() {
-        String host = ipInput.getText().toString().trim();
-        String pin = pairingPinInput.getText().toString().trim();
+        String host = savedIp.trim();
+        String pin = pairingPinInput == null ? "" : pairingPinInput.getText().toString().trim();
         if (host.isEmpty()) { Toast.makeText(this, "Enter or discover your PS5 IP first.", Toast.LENGTH_LONG).show(); return; }
         if (!pin.matches("[0-9]{8}")) { Toast.makeText(this, "Enter the 8-digit PS5 pairing code.", Toast.LENGTH_LONG).show(); return; }
         status.setText("Registering this device with your PS5…");
@@ -1575,7 +1574,8 @@ public final class MainActivity extends Activity {
         }
         savedIp = ip; savedName = name;
         getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("ip", ip).putString("name", name).putBoolean("paired", false).apply();
-        ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(ipInput.getWindowToken(), 0);
+        View focused = getCurrentFocus();
+        if (focused != null) ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focused.getWindowToken(), 0);
         refreshConsole(); status.setText("Console saved. Sign in to PSN, pair this PS5, then start Remote Play.");
     }
 
