@@ -42,12 +42,16 @@ public final class MainActivity extends Activity {
     private native String nativeStartRemotePlay(Surface surface);
     private native String nativeStopRemotePlay();
     private native boolean nativeSendControllerState(int buttons, int leftX, int leftY, int rightX, int rightY, int l2, int r2);
+    private native String nativeStartWatchParty();
+    private native String nativeInviteWatchPartyGuest();
+    private native String nativeWatchPartyText();
+    private native String nativeStopWatchParty();
     private int controllerButtons = 0;
     private int leftX, leftY, rightX, rightY;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout root;
-    private TextView status, consoleTitle, consoleDetails, qrDetails;
+    private TextView status, consoleTitle, consoleDetails, qrDetails, watchPartyDetails;
     private SurfaceView streamSurface;
     private ImageView qrImage;
     private EditText ipInput, pairingPinInput;
@@ -142,6 +146,40 @@ public final class MainActivity extends Activity {
             }
         });
         root.addView(video, top(22));
+
+        LinearLayout watch = card();
+        watch.addView(text("WATCH PARTY  •  PEER-TO-PEER", 11, 0xFF9DA8C0, true));
+        watchPartyDetails = text("Share your live PS5 session with another Nyxian Remote device.", 13, Color.WHITE, false);
+        watch.addView(watchPartyDetails, top(12));
+        Button startWatch = button("START WATCH PARTY");
+        startWatch.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeStartWatchParty();
+            runOnUiThread(() -> watchPartyDetails.setText(result));
+        }));
+        watch.addView(startWatch, top(10));
+        Button makeInvite = button("CREATE GUEST INVITE");
+        makeInvite.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeInviteWatchPartyGuest();
+            String invite = nativeWatchPartyText();
+            runOnUiThread(() -> watchPartyDetails.setText(result + "\\n\\n" + invite));
+        }));
+        watch.addView(makeInvite, top(8));
+        Button copyInvite = button("COPY INVITE / CODE");
+        copyInvite.setOnClickListener(v -> {
+            String invite = nativeWatchPartyText();
+            android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Nyxian Watch Party", invite));
+            Toast.makeText(this, "Watch Party text copied.", Toast.LENGTH_SHORT).show();
+        });
+        watch.addView(copyInvite, top(8));
+        Button stopWatch = button("STOP WATCH PARTY");
+        stopWatch.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeStopWatchParty();
+            runOnUiThread(() -> watchPartyDetails.setText(result));
+        }));
+        watch.addView(stopWatch, top(8));
+        root.addView(watch, top(16));
 
         LinearLayout console = card();
         consoleTitle = text("", 21, Color.WHITE, true);
