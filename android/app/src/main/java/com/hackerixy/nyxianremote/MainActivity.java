@@ -526,9 +526,7 @@ public final class MainActivity extends Activity {
         controllerQuick.setOnClickListener(v -> {
             scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, controllerMode.getTop() + root.getTop())));
         });
-        settingsQuick.setOnClickListener(v -> {
-            scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, streamSettings.getTop() + root.getTop())));
-        });
+        settingsQuick.setOnClickListener(v -> showStreamingSettingsDialog());
 
         TextView footer = text("NYXIAN REMOTE  •  VERSION 1.0", 10, 0xFF65708A, true);
         footer.setLetterSpacing(0.18f);
