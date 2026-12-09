@@ -3,7 +3,9 @@
 #include <libchiaking/chiaki_ng.hpp>
 #include <libchiaking/detail/users/device_id.hpp>
 
+#include <functional>
 #include <memory>
+#include <string_view>
 #include <optional>
 #include <mutex>
 #include <string>
