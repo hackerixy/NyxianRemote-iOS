@@ -1,4 +1,6 @@
 #include "android_runtime.hpp"
+#include "android_media_sink.hpp"
+#include <android/native_window_jni.h>
 
 #include <jni.h>
 #include <libchiaking/detail/users/qr_sign_in.hpp>
@@ -26,6 +28,27 @@
 #include <vector>
 
 namespace nyxian::android {
+
+class AndroidRuntime::AndroidSessionEvents final : public libchiaking::play::SessionEvents {
+ public:
+  void on_state(libchiaking::play::SessionState state) override {
+    std::lock_guard lock(mutex_);
+    switch (state) {
+      case libchiaking::play::SessionState::connecting: status_ = "Connecting to PS5…"; break;
+      case libchiaking::play::SessionState::playing: status_ = "Remote Play connected."; break;
+      case libchiaking::play::SessionState::leaving: status_ = "Disconnecting from PS5…"; break;
+      case libchiaking::play::SessionState::ended: status_ = "Remote Play session ended."; break;
+    }
+  }
+  void on_ended(const libchiaking::play::Outcome&) override {
+    std::lock_guard lock(mutex_);
+    status_ = "Remote Play session ended. Check the PS5 and network, then reconnect.";
+  }
+ private:
+  std::mutex mutex_;
+  std::string status_{"Remote Play ready."};
+};
+
 namespace {
 
 class MemoryDatacenterStore final : public libchiaking::play::DatacenterStore {
@@ -142,7 +165,40 @@ auto AndroidRuntime::pair_at_home(std::string_view host_text, std::string_view p
     return "PS5 pairing failed (Chiaki error " +
         std::to_string(static_cast<unsigned>(paired.error().reason)) + ").";
   }
+  paired_console_ = *paired;
   return "PS5 successfully paired. Pairing keys remain in runtime memory.";
+}
+
+auto AndroidRuntime::start_remote_play(ANativeWindow* window) -> std::string {
+  if (!engine_) return "Chiaki-ng runtime is unavailable.";
+  if (!signed_in_user_) return "Sign in to PlayStation Network first.";
+  if (!paired_console_) return "Pair this PS5 before starting Remote Play.";
+  if (!window) return "The video surface is not ready. Reopen the app and try again.";
+  if (session_ && session_->state() != libchiaking::play::SessionState::ended)
+    return "A Remote Play session is already active.";
+  session_.reset();
+  session_events_ = std::make_unique<AndroidSessionEvents>();
+  media_sink_ = std::make_unique<AndroidMediaSink>(window);
+  auto started = engine_->play().start_on_console(
+      signed_in_user_, paired_console_, libchiaking::play::Preferences{},
+      *media_sink_, *session_events_);
+  if (!started) {
+    media_sink_.reset();
+    session_events_.reset();
+    return "Remote Play could not start. Verify the PS5 is awake, paired and on the same network.";
+  }
+  session_ = *started;
+  return "Remote Play connection started. Waiting for the PS5 video stream…";
+}
+
+auto AndroidRuntime::stop_remote_play() -> std::string {
+  if (session_) {
+    session_->leave(libchiaking::play::Leave::disconnect);
+    session_.reset();
+  }
+  media_sink_.reset();
+  session_events_.reset();
+  return "Remote Play disconnected.";
 }
 
 AndroidRuntime::~AndroidRuntime() = default;
@@ -203,5 +259,22 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeSignInWithQr(
         env->DeleteLocalRef(jcode);
       });
   env->DeleteLocalRef(activity_class);
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeStartRemotePlay(
+    JNIEnv* env, jobject, jobject surface) {
+  ANativeWindow* window = ANativeWindow_fromSurface(env, surface);
+  if (!window) return env->NewStringUTF("Could not access the video surface.");
+  const auto result = nyxian::android::initialize_runtime().start_remote_play(window);
+  ANativeWindow_release(window);
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeStopRemotePlay(
+    JNIEnv* env, jobject) {
+  const auto result = nyxian::android::initialize_runtime().stop_remote_play();
   return env->NewStringUTF(result.c_str());
 }
