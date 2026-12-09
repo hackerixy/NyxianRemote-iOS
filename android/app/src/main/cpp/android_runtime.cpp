@@ -493,3 +493,25 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeStopWatchParty(
   const auto result = nyxian::android::initialize_runtime().stop_watch_party();
   return env->NewStringUTF(result.c_str());
 }
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeAcceptWatchPartyReply(
+    JNIEnv* env, jobject, jstring reply) {
+  const char* chars = env->GetStringUTFChars(reply, nullptr);
+  if (!chars) return env->NewStringUTF("Could not read guest reply.");
+  const std::string value{chars};
+  env->ReleaseStringUTFChars(reply, chars);
+  const auto result = nyxian::android::initialize_runtime().accept_watch_party_reply(value);
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeVerifyWatchPartyGuest(
+    JNIEnv* env, jobject, jstring code) {
+  const char* chars = env->GetStringUTFChars(code, nullptr);
+  if (!chars) return env->NewStringUTF("Could not read verification code.");
+  const std::string value{chars};
+  env->ReleaseStringUTFChars(code, chars);
+  const auto result = nyxian::android::initialize_runtime().verify_watch_party_guest(value);
+  return env->NewStringUTF(result.c_str());
+}
