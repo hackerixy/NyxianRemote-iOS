@@ -763,129 +763,157 @@ public final class MainActivity extends Activity {
         playerMode = true;
         playerZoom = 1f;
         touchL2 = touchR2 = 0;
+        playerStatsVisible = true;
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+
         playerStage = new FrameLayout(this);
         playerStage.setBackgroundColor(Color.BLACK);
         if (streamSurface.getParent() instanceof ViewGroup)
             ((ViewGroup) streamSurface.getParent()).removeView(streamSurface);
         playerStage.addView(streamSurface, new FrameLayout.LayoutParams(-1, -1));
 
-        playerStatus = text("Connecting to PlayStation…", 11, 0xFFD7DCE8, false);
+        // iOS-parity HUD: title/status at left, compact icon actions at right.
+        playerStatus = text("Connecting to PlayStation…", 10, 0xFFD7DCE8, false);
         playerStatus.setMaxLines(1);
         TextView consoleLabel = text(savedName, 14, Color.WHITE, true);
-        Button back = button("‹");
-        back.setTextSize(24);
-        back.setMinWidth(dp(42));
-        back.setBackground(rounded(0x990A0D14, 0x44FFFFFF, 22));
-        back.setOnClickListener(v -> stopRemotePlay());
         playerTopBar = new LinearLayout(this);
         playerTopBar.setGravity(Gravity.CENTER_VERTICAL);
-        playerTopBar.setPadding(dp(9), dp(6), dp(9), dp(6));
-        playerTopBar.setBackground(rounded(0xAA090C16, 0x33FFFFFF, 15));
-        playerTopBar.addView(back, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        playerTopBar.setOrientation(LinearLayout.HORIZONTAL);
+        playerTopBar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        playerTopBar.setBackground(rounded(0x99090C16, 0x33FFFFFF, 14));
+
         LinearLayout title = column();
         title.addView(consoleLabel);
         title.addView(playerStatus, top(3));
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1);
-        titleLp.leftMargin = dp(9);
+        titleLp.leftMargin = dp(5);
+        titleLp.rightMargin = dp(5);
         playerTopBar.addView(title, titleLp);
-        Button controlsToggle = compactPlayerButton("CTRL");
+
+        Button controlsToggle = compactPlayerButton("⌘");
+        controlsToggle.setContentDescription("Toggle touch controls");
         controlsToggle.setOnClickListener(v -> {
-            if (playerControls != null) playerControls.setVisibility(
-                    playerControls.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            if (playerControls != null) {
+                boolean show = playerControls.getVisibility() != View.VISIBLE;
+                playerControls.setVisibility(show ? View.VISIBLE : View.GONE);
+                if (!show) releaseAndroidTouchInputs();
+            }
             scheduleHudHide();
         });
         playerTopBar.addView(controlsToggle);
-        Button filter = compactPlayerButton("FX");
-        filter.setOnClickListener(v -> showPlayerFilters());
-        playerTopBar.addView(filter);
-        Button stats = compactPlayerButton("INFO");
+
+        Button stats = compactPlayerButton("▤");
+        stats.setContentDescription("Toggle performance statistics");
         stats.setOnClickListener(v -> {
             playerStatsVisible = !playerStatsVisible;
-            if (playerStats != null) playerStats.setVisibility(playerStatsVisible ? View.VISIBLE : View.GONE);
+            if (playerStats != null) playerStats.setVisibility(playerHudVisible && playerStatsVisible ? View.VISIBLE : View.GONE);
             scheduleHudHide();
         });
         playerTopBar.addView(stats);
-        playerStats = text("SESSION INFO  •  " + selectedQualityLabel() + "  •  " + nativeSessionStatus(),
-                10, 0xFFE3E9F5, false);
-        playerStats.setPadding(dp(10), dp(8), dp(10), dp(8));
-        playerStats.setBackground(rounded(0x99070A12, 0x22FFFFFF, 10));
-        FrameLayout.LayoutParams statsLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
-        statsLp.setMargins(dp(10), dp(66), dp(10), 0);
-        playerStage.addView(playerStats, statsLp);
-        Button party = compactPlayerButton("PARTY");
+
+        Button party = compactPlayerButton("◉");
+        party.setContentDescription("Watch Party");
         party.setOnClickListener(v -> showPlayerWatchParty());
         playerTopBar.addView(party);
+
+        Button filter = compactPlayerButton("◐");
+        filter.setContentDescription("Visual filters");
+        filter.setOnClickListener(v -> showPlayerFilters());
+        playerTopBar.addView(filter);
+
         Button settings = compactPlayerButton("⚙");
+        settings.setContentDescription("Player settings");
         settings.setOnClickListener(v -> showPlayerSettings());
         playerTopBar.addView(settings);
+
         Button disconnect = compactPlayerButton("×");
-        disconnect.setTextSize(20);
+        disconnect.setTextSize(19);
+        disconnect.setContentDescription("Disconnect");
         disconnect.setOnClickListener(v -> stopRemotePlay());
         playerTopBar.addView(disconnect);
+
         FrameLayout.LayoutParams topLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
-        topLp.setMargins(dp(9), dp(10), dp(9), 0);
+        topLp.setMargins(dp(9), dp(9), dp(9), 0);
         playerStage.addView(playerTopBar, topLp);
 
+        // Compact translucent statistics strip, matching the iOS HUD.
+        playerStats = text("RTT  —     QUALITY  " + selectedQualityLabel() + "     SESSION  Connecting…",
+                10, 0xFFE3E9F5, false);
+        playerStats.setSingleLine(true);
+        playerStats.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        playerStats.setPadding(dp(11), dp(9), dp(11), dp(9));
+        playerStats.setBackground(rounded(0x99070A12, 0x22FFFFFF, 10));
+        FrameLayout.LayoutParams statsLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        statsLp.setMargins(dp(10), dp(68), dp(10), 0);
+        playerStage.addView(playerStats, statsLp);
+
+        // Touch controls float over the game image; no separate bottom-player panel.
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setOrientation(LinearLayout.HORIZONTAL);
-        controls.setPadding(dp(8), dp(7), dp(8), dp(8));
-        controls.setBackground(rounded(0x66070A12, 0x22FFFFFF, 18));
+        controls.setPadding(dp(3), dp(3), dp(3), dp(3));
+        controls.setBackgroundColor(Color.TRANSPARENT);
+
         LinearLayout left = column();
         left.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         left.addView(createAnalogStick("L", true));
         LinearLayout dpadTop = new LinearLayout(this);
+        dpadTop.setGravity(Gravity.CENTER);
         addOverlayTouch(dpadTop, "▲", 1 << 6);
         left.addView(dpadTop);
         LinearLayout dpadBottom = new LinearLayout(this);
+        dpadBottom.setGravity(Gravity.CENTER);
         addOverlayTouch(dpadBottom, "◀", 1 << 4);
         addOverlayTouch(dpadBottom, "▼", 1 << 7);
         addOverlayTouch(dpadBottom, "▶", 1 << 5);
         left.addView(dpadBottom);
         LinearLayout leftShoulders = new LinearLayout(this);
+        leftShoulders.setGravity(Gravity.CENTER);
         addTriggerTouch(leftShoulders, "L2", true);
         addOverlayTouch(leftShoulders, "L1", 1 << 8);
-        left.addView(leftShoulders, top(3));
+        left.addView(leftShoulders, top(2));
 
         LinearLayout right = column();
         right.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         right.addView(createAnalogStick("R", false));
         LinearLayout faceTop = new LinearLayout(this);
+        faceTop.setGravity(Gravity.CENTER);
         addOverlayTouch(faceTop, "△", 1 << 3);
         addOverlayTouch(faceTop, "□", 1 << 2);
         right.addView(faceTop);
         LinearLayout faceBottom = new LinearLayout(this);
+        faceBottom.setGravity(Gravity.CENTER);
         addOverlayTouch(faceBottom, "×", 1 << 0);
         addOverlayTouch(faceBottom, "○", 1 << 1);
         right.addView(faceBottom);
         LinearLayout rightShoulders = new LinearLayout(this);
+        rightShoulders.setGravity(Gravity.CENTER);
         addTriggerTouch(rightShoulders, "R2", false);
         addOverlayTouch(rightShoulders, "R1", 1 << 9);
-        right.addView(rightShoulders, top(3));
+        right.addView(rightShoulders, top(2));
         LinearLayout options = new LinearLayout(this);
+        options.setGravity(Gravity.CENTER);
         addOverlayTouch(options, "OPT", 1 << 12);
         addOverlayTouch(options, "PAD", 1 << 14);
-        right.addView(options, top(3));
+        right.addView(options, top(2));
 
         controls.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-        View gap = new View(this);
-        controls.addView(gap, new LinearLayout.LayoutParams(dp(16), 1));
+        controls.addView(new View(this), new LinearLayout.LayoutParams(dp(10), 1));
         controls.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
         FrameLayout.LayoutParams controlLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        controlLp.setMargins(dp(8), 0, dp(8), dp(8));
+        controlLp.setMargins(dp(5), 0, dp(5), dp(8));
         playerStage.addView(controls, controlLp);
         playerControls = controls;
 
-        Button ps = compactPlayerButton("PS");
-        ps.setTextSize(14);
-        ps.setBackground(rounded(0xAA111827, 0x66FFFFFF, 28));
+        Button ps = compactPlayerButton("●");
+        ps.setTextSize(17);
+        ps.setBackground(rounded(0xAA111827, 0x66FFFFFF, 26));
         ps.setTag("nyxian_ps_button");
-        FrameLayout.LayoutParams psLp = new FrameLayout.LayoutParams(dp(54), dp(48), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        psLp.topMargin = dp(65);
+        FrameLayout.LayoutParams psLp = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        psLp.topMargin = dp(68);
         playerStage.addView(ps, psLp);
         ps.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_DOWN) { controllerButtons |= 1 << 15; sendTouchControllerState(); return true; }
@@ -919,12 +947,23 @@ public final class MainActivity extends Activity {
 
     private Button compactPlayerButton(String label) {
         Button b = button(label);
-        b.setTextSize(10);
-        b.setMinWidth(dp(38));
-        b.setMinimumWidth(dp(38));
-        b.setPadding(dp(5), dp(4), dp(5), dp(4));
-        b.setBackground(rounded(0x990A0D14, 0x44FFFFFF, 20));
+        b.setTextSize(15);
+        b.setMinWidth(dp(32));
+        b.setMinimumWidth(dp(32));
+        b.setWidth(dp(32));
+        b.setHeight(dp(34));
+        b.setPadding(0, 0, 0, 0);
+        b.setGravity(Gravity.CENTER);
+        b.setTextColor(Color.WHITE);
+        b.setBackground(rounded(0x990A0D14, 0x44FFFFFF, 22));
         return b;
+    }
+
+    private void releaseAndroidTouchInputs() {
+        controllerButtons = 0;
+        leftX = leftY = rightX = rightY = 0;
+        touchL2 = touchR2 = 0;
+        sendTouchControllerState();
     }
 
     private void setPlayerHudVisible(boolean visible) {
@@ -1191,9 +1230,10 @@ public final class MainActivity extends Activity {
 
     private Button overlayButton(String label, int bit) {
         Button b = button(label);
-        b.setTextSize(11);
-        b.setMinHeight(dp(36));
-        b.setBackground(rounded(0x990A0D14, 0x55FFFFFF, 18));
+        b.setTextSize(13);
+        b.setMinHeight(dp(34));
+        b.setTextColor(Color.WHITE);
+        b.setBackground(rounded(0x880A0D14, 0x55FFFFFF, 28));
         b.setOnTouchListener((view, event) -> {
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                 controllerButtons |= bit; sendTouchControllerState(); return true;
@@ -1273,7 +1313,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (current != null && !current.isEmpty()) { status.setText(current); if (playerStatus != null) playerStatus.setText(current);
-                    if (playerStats != null && playerStatsVisible) playerStats.setText("SESSION INFO  •  " + selectedQualityLabel() + "  •  " + current); }
+                    if (playerStats != null && playerStatsVisible) playerStats.setText("RTT  —     QUALITY  " + selectedQualityLabel() + "     SESSION  " + current); }
                     if (!current.contains("disconnected") && !current.contains("ended"))
                         sessionHandler.postDelayed(this, 1000);
                 });
