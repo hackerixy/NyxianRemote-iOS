@@ -23,15 +23,27 @@ AndroidMediaSink::AndroidMediaSink(ANativeWindow* window) : window_(window) {
 }
 
 AndroidMediaSink::~AndroidMediaSink() {
-  std::lock_guard lock(mutex_);
-  if (codec_) {
-    AMediaCodec_stop(codec_);
-    AMediaCodec_delete(codec_);
-    codec_ = nullptr;
+  {
+    std::lock_guard lock(audio_mutex_);
+    if (audio_stream_) {
+      AAudioStream_requestStop(audio_stream_);
+      AAudioStream_close(audio_stream_);
+      audio_stream_ = nullptr;
+    }
+    audio_decoder_.reset();
+    audio_format_.reset();
   }
-  if (window_) {
-    ANativeWindow_release(window_);
-    window_ = nullptr;
+  {
+    std::lock_guard lock(mutex_);
+    if (codec_) {
+      AMediaCodec_stop(codec_);
+      AMediaCodec_delete(codec_);
+      codec_ = nullptr;
+    }
+    if (window_) {
+      ANativeWindow_release(window_);
+      window_ = nullptr;
+    }
   }
 }
 
