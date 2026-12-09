@@ -2,6 +2,7 @@
 
 #include <libchiaking/chiaki_ng.hpp>
 #include <libchiaking/detail/users/device_id.hpp>
+#include <libchiaking/detail/users/ps_user.hpp>
 
 #include <functional>
 #include <memory>
@@ -31,7 +32,7 @@ class AndroidRuntime {
   class State;
   std::unique_ptr<State> state_;
   std::optional<libchiaking::ChiakiNg> engine_;
-  std::optional<libchiaking::users::DeviceId> device_id_;
+  std::optional<libchiaking::users::DeviceId> device_id_;\n  std::shared_ptr<libchiaking::users::PsUser> signed_in_user_;
   std::string status_;
 };
 
