@@ -46,6 +46,8 @@ public final class MainActivity extends Activity {
     private native String nativeInviteWatchPartyGuest();
     private native String nativeWatchPartyText();
     private native String nativeStopWatchParty();
+    private native String nativeAcceptWatchPartyReply(String reply);
+    private native String nativeVerifyWatchPartyGuest(String code);
     private int controllerButtons = 0;
     private int leftX, leftY, rightX, rightY;
 
@@ -54,7 +56,7 @@ public final class MainActivity extends Activity {
     private TextView status, consoleTitle, consoleDetails, qrDetails, watchPartyDetails;
     private SurfaceView streamSurface;
     private ImageView qrImage;
-    private EditText ipInput, pairingPinInput;
+    private EditText ipInput, pairingPinInput, watchReplyInput, watchCodeInput;
     private String savedIp = "";
     private String savedName = "My PlayStation 5";
     private static final int BG = Color.rgb(9, 12, 22);
@@ -173,6 +175,38 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Watch Party text copied.", Toast.LENGTH_SHORT).show();
         });
         watch.addView(copyInvite, top(8));
+        watchReplyInput = new EditText(this);
+        watchReplyInput.setHint("Paste guest reply text here");
+        watchReplyInput.setTextColor(Color.WHITE);
+        watchReplyInput.setHintTextColor(0xFF778099);
+        watchReplyInput.setMinLines(2);
+        watchReplyInput.setGravity(Gravity.TOP);
+        watch.addView(watchReplyInput, top(10));
+        Button acceptReply = button("ACCEPT GUEST REPLY");
+        acceptReply.setOnClickListener(v -> {
+            String reply = watchReplyInput.getText().toString().trim();
+            worker.execute(() -> {
+                String result = nativeAcceptWatchPartyReply(reply);
+                runOnUiThread(() -> watchPartyDetails.setText(result));
+            });
+        });
+        watch.addView(acceptReply, top(8));
+        watchCodeInput = new EditText(this);
+        watchCodeInput.setHint("Guest's 4-digit verification code");
+        watchCodeInput.setSingleLine(true);
+        watchCodeInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        watchCodeInput.setTextColor(Color.WHITE);
+        watchCodeInput.setHintTextColor(0xFF778099);
+        watch.addView(watchCodeInput, top(8));
+        Button verifyGuest = button("VERIFY GUEST");
+        verifyGuest.setOnClickListener(v -> {
+            String code = watchCodeInput.getText().toString().trim();
+            worker.execute(() -> {
+                String result = nativeVerifyWatchPartyGuest(code);
+                runOnUiThread(() -> watchPartyDetails.setText(result));
+            });
+        });
+        watch.addView(verifyGuest, top(8));
         Button stopWatch = button("STOP WATCH PARTY");
         stopWatch.setOnClickListener(v -> worker.execute(() -> {
             String result = nativeStopWatchParty();
