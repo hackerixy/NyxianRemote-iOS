@@ -20,6 +20,10 @@ import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.UUID;
@@ -51,6 +55,12 @@ public final class MainActivity extends Activity {
     private native String nativeGiveWatchPartyGuestSeat(String accountId);
     private int controllerButtons = 0;
     private int leftX, leftY, rightX, rightY;
+    private boolean twoControllerMode = false;
+    private final Map<Integer, Integer> gamepadSeats = new HashMap<>();
+    private final Map<Integer, Integer> gamepadButtons = new HashMap<>();
+    private final Map<Integer, int[]> gamepadAxes = new HashMap<>();
+    private EditText playerTwoAccountInput;
+    private int nextGamepadSeat = 0;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout root;
@@ -149,6 +159,55 @@ public final class MainActivity extends Activity {
             }
         });
         root.addView(video, top(22));
+
+        LinearLayout controllerMode = card();
+        controllerMode.addView(text("CONTROLLER MODE", 11, 0xFF9DA8C0, true));
+        Spinner modePicker = new Spinner(this);
+        ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item,
+                new String[]{"One controller", "Two controllers (local co-op)"});
+        modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        modePicker.setAdapter(modeAdapter);
+        controllerMode.addView(modePicker, top(8));
+        playerTwoAccountInput = new EditText(this);
+        playerTwoAccountInput.setSingleLine(true);
+        playerTwoAccountInput.setHint("Player 2 PSN Account ID");
+        playerTwoAccountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        playerTwoAccountInput.setTextColor(Color.WHITE);
+        playerTwoAccountInput.setHintTextColor(0xFF778099);
+        controllerMode.addView(playerTwoAccountInput, top(8));
+        Button activatePlayerTwo = button("ADD PLAYER 2 TO PS5");
+        activatePlayerTwo.setOnClickListener(v -> {
+            String account = playerTwoAccountInput.getText().toString().trim();
+            if (account.isEmpty()) {
+                Toast.makeText(this, "Enter Player 2's PSN Account ID.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            status.setText("Requesting Player 2 seat…");
+            worker.execute(() -> {
+                String result = nativeAddLocalPlayer(account);
+                runOnUiThread(() -> status.setText(result));
+            });
+        });
+        controllerMode.addView(activatePlayerTwo, top(8));
+        modePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                twoControllerMode = position == 1;
+                playerTwoAccountInput.setEnabled(twoControllerMode);
+                activatePlayerTwo.setEnabled(twoControllerMode);
+                if (!twoControllerMode) {
+                    gamepadSeats.clear();
+                    gamepadButtons.clear();
+                    gamepadAxes.clear();
+                    nextGamepadSeat = 0;
+                }
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+        playerTwoAccountInput.setEnabled(false);
+        activatePlayerTwo.setEnabled(false);
+        controllerMode.addView(text("Two-controller mode requires a second PSN account on the PS5. The second connected gamepad is routed to Player 2.", 12, 0xFF9DA8C0, false), top(8));
+        root.addView(controllerMode, top(16));
 
         LinearLayout watch = card();
         watch.addView(text("WATCH PARTY  •  PEER-TO-PEER", 11, 0xFF9DA8C0, true));
@@ -427,7 +486,7 @@ public final class MainActivity extends Activity {
         b.setOnTouchListener((view, event) -> {
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                 controllerButtons |= bit;
-                sendGamepadState();
+                sendTouchControllerState();
                 return true;
             }
             if (event.getAction() == android.view.MotionEvent.ACTION_UP
@@ -462,15 +521,32 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void sendGamepadState() {
-        nativeSendControllerState(controllerButtons, leftX, leftY, rightX, rightY, 0, 0);
+    private int seatForDevice(int deviceId) {
+        Integer existing = gamepadSeats.get(deviceId);
+        if (existing != null) return existing;
+        int seat = (!twoControllerMode || nextGamepadSeat == 0) ? 0 : 1;
+        if (twoControllerMode && nextGamepadSeat < 2) nextGamepadSeat++;
+        gamepadSeats.put(deviceId, seat);
+        return seat;
+    }
+
+    private void sendGamepadState(int deviceId) {
+        int seat = seatForDevice(deviceId);
+        int buttons = gamepadButtons.getOrDefault(deviceId, 0);
+        int[] axes = gamepadAxes.getOrDefault(deviceId, new int[4]);
+        nativeSendControllerState(seat, buttons, axes[0], axes[1], axes[2], axes[3], 0, 0);
+    }
+
+    private void sendTouchControllerState() {
+        nativeSendControllerState(0, controllerButtons, leftX, leftY, rightX, rightY, 0, 0);
     }
 
     @Override public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
         int bit = gamepadButton(keyCode);
         if (bit != 0 && event.getRepeatCount() == 0) {
-            controllerButtons |= bit;
-            sendGamepadState();
+            int id = event.getDeviceId();
+            gamepadButtons.put(id, gamepadButtons.getOrDefault(id, 0) | bit);
+            sendGamepadState(id);
             return true;
         }
         return super.onKeyDown(keyCode, event);
@@ -479,8 +555,9 @@ public final class MainActivity extends Activity {
     @Override public boolean onKeyUp(int keyCode, android.view.KeyEvent event) {
         int bit = gamepadButton(keyCode);
         if (bit != 0) {
-            controllerButtons &= ~bit;
-            sendGamepadState();
+            int id = event.getDeviceId();
+            gamepadButtons.put(id, gamepadButtons.getOrDefault(id, 0) & ~bit);
+            sendGamepadState(id);
             return true;
         }
         return super.onKeyUp(keyCode, event);
@@ -490,11 +567,13 @@ public final class MainActivity extends Activity {
         if ((event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK)
                 == android.view.InputDevice.SOURCE_JOYSTICK
                 && event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
-            leftX = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_X))) * 32767);
-            leftY = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_Y))) * 32767);
-            rightX = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_Z))) * 32767);
-            rightY = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_RZ))) * 32767);
-            sendGamepadState();
+            int id = event.getDeviceId();
+            int[] axes = gamepadAxes.computeIfAbsent(id, ignored -> new int[4]);
+            axes[0] = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_X))) * 32767);
+            axes[1] = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_Y))) * 32767);
+            axes[2] = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_Z))) * 32767);
+            axes[3] = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_RZ))) * 32767);
+            sendGamepadState(id);
             return true;
         }
         return super.onGenericMotionEvent(event);
