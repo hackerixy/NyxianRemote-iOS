@@ -124,95 +124,364 @@ public final class MainActivity extends Activity {
         return v;
     }
     private void pad(View v, int all) { v.setPadding(dp(all), dp(all), dp(all), dp(all)); }
+    private String connectionMode = "local";
+
     private void buildUI() {
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
-        root = column(); root.setBackgroundColor(BG); root.setPadding(dp(20), dp(22), dp(20), dp(30));
-        scroll.addView(root); setContentView(scroll);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        root = column();
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(22), dp(22), dp(22), dp(34));
+        scroll.addView(root);
+        setContentView(scroll);
 
-        TextView brand = text("◉  NYXIAN", 19, Color.WHITE, true);
-        brand.setLetterSpacing(0.12f); root.addView(brand);
-        TextView hero = text("Your games.\nYour screen.", 32, Color.WHITE, true);
-        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2); heroLp.topMargin = dp(24);
-        root.addView(hero, heroLp);
-        TextView tag = text("PLAYSTATION REMOTE PLAY", 11, ACCENT, true); tag.setLetterSpacing(0.18f);
-        root.addView(tag);
-        TextView subtitle = text("Connect your console and play anywhere.", 13, 0xFF9DA8C0, false);
-        root.addView(subtitle, top(8));
+        // Header — mirrors the iOS NYXIAN / REMOTE brand row.
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        TextView logo = text("◉", 27, Color.WHITE, true);
+        header.addView(logo);
+        TextView brand = text("NYXIAN", 20, Color.WHITE, true);
+        brand.setLetterSpacing(0.10f);
+        LinearLayout.LayoutParams brandLp = new LinearLayout.LayoutParams(-2, -2);
+        brandLp.leftMargin = dp(9);
+        header.addView(brand, brandLp);
+        TextView remote = text("REMOTE", 10, ACCENT, true);
+        remote.setLetterSpacing(0.10f);
+        LinearLayout.LayoutParams remoteLp = new LinearLayout.LayoutParams(-2, -2);
+        remoteLp.leftMargin = dp(8);
+        header.addView(remote, remoteLp);
+        View headerSpacer = new View(this);
+        header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1));
+        Button addConsole = button("+");
+        addConsole.setTextSize(20);
+        addConsole.setMinWidth(dp(44));
+        addConsole.setMinimumWidth(dp(44));
+        addConsole.setWidth(dp(44));
+        addConsole.setHeight(dp(44));
+        addConsole.setBackground(rounded(0x1AFFFFFF, 0x22FFFFFF, 24));
+        addConsole.setOnClickListener(v -> {
+            if (ipInput != null) ipInput.requestFocus();
+            scroll.smoothScrollTo(0, ipInput == null ? 0 : ipInput.getTop());
+        });
+        header.addView(addConsole);
+        root.addView(header);
 
+        // iOS hero.
+        LinearLayout hero = column();
+        TextView eyebrow = text("REMOTE PLAY", 11, ACCENT, true);
+        eyebrow.setLetterSpacing(0.25f);
+        hero.addView(eyebrow);
+        TextView headline = text("Your games.\nYour screen.", 36, Color.WHITE, true);
+        hero.addView(headline, top(8));
+        root.addView(hero, top(27));
+
+        // Console card — first major card, matching the iOS home screen.
+        LinearLayout console = card();
+        console.setBackground(rounded(0xFF17284F, 0xFF344B7A, 22));
+        LinearLayout consoleTop = new LinearLayout(this);
+        consoleTop.setGravity(Gravity.CENTER_VERTICAL);
+        TextView consoleLabel = text("◈  CONSOLE", 11, 0xFFB8C5E2, true);
+        consoleLabel.setLetterSpacing(0.16f);
+        consoleTop.addView(consoleLabel);
+        View consoleSpacer = new View(this);
+        consoleTop.addView(consoleSpacer, new LinearLayout.LayoutParams(0, 1, 1));
+        TextView consoleBadge = text(savedIp.isEmpty() ? "NOT ADDED" : "SAVED", 10,
+                savedIp.isEmpty() ? 0xFFFFC46B : 0xFF75E6A0, true);
+        consoleTop.addView(consoleBadge);
+        console.addView(consoleTop);
+
+        TextView consoleGlyph = text("◉", 65, Color.WHITE, true);
+        consoleGlyph.setGravity(Gravity.CENTER);
+        console.addView(consoleGlyph, top(14));
+        consoleTitle = text(savedIp.isEmpty() ? "No console added" : savedName, 22, Color.WHITE, true);
+        console.addView(consoleTitle, top(10));
+        consoleDetails = text(savedIp.isEmpty()
+                ? "Find your PS5 or add it manually."
+                : "IP address: " + savedIp, 13, 0xFFCAD3E6, false);
+        console.addView(consoleDetails, top(6));
+
+        ipInput = new EditText(this);
+        ipInput.setSingleLine(true);
+        ipInput.setHint("PS5 IP address (e.g. 192.168.0.115)");
+        ipInput.setText(savedIp);
+        ipInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        console.addView(ipInput, top(16));
+        Button saveConsole = button(savedIp.isEmpty() ? "＋  Add Manually" : "Edit Console");
+        saveConsole.setOnClickListener(v -> saveConsole(ipInput.getText().toString().trim(), "My PlayStation 5"));
+        console.addView(saveConsole, top(12));
+        Button psnSignIn = button("Sign in with PlayStation Network");
+        psnSignIn.setBackground(rounded(0xFF2866D9, 0xFF5D8EF0, 13));
+        psnSignIn.setOnClickListener(v -> startPsnQrSignIn());
+        console.addView(psnSignIn, top(9));
+        pairingPinInput = new EditText(this);
+        pairingPinInput.setSingleLine(true);
+        pairingPinInput.setHint("8-digit code shown on your PS5");
+        pairingPinInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        console.addView(pairingPinInput, top(10));
+        Button pairConsoleButton = button("Pair PlayStation");
+        pairConsoleButton.setBackground(rounded(0xCC238B62, 0xFF55B78C, 13));
+        pairConsoleButton.setOnClickListener(v -> pairConsole());
+        console.addView(pairConsoleButton, top(9));
+        root.addView(console, top(22));
+
+        // Connection mode cards, matching iOS side-by-side selection.
+        LinearLayout connection = card();
+        connection.addView(sectionHeading("CONNECTION"));
+        LinearLayout modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button localMode = button("◉\nLocal Connection\nSame Wi-Fi network");
+        Button remoteMode = button("◎\nRemote Connection\nOver the internet");
+        localMode.setTextSize(12);
+        remoteMode.setTextSize(12);
+        localMode.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        remoteMode.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(0, dp(100), 1);
+        modeLp.rightMargin = dp(6);
+        modeRow.addView(localMode, modeLp);
+        LinearLayout.LayoutParams remoteLp2 = new LinearLayout.LayoutParams(0, dp(100), 1);
+        remoteLp2.leftMargin = dp(6);
+        modeRow.addView(remoteMode, remoteLp2);
+        connection.addView(modeRow, top(14));
+        TextView modeHint = text("Choose how your phone connects to your paired PS5.", 12, 0xFF9DA8C0, false);
+        connection.addView(modeHint, top(10));
+        Runnable updateModeStyle = () -> {
+            localMode.setBackground(rounded(connectionMode.equals("local") ? 0x593B78F6 : 0xFF171D2D,
+                    connectionMode.equals("local") ? ACCENT : 0xFF303A52, 14));
+            remoteMode.setBackground(rounded(connectionMode.equals("remote") ? 0x593B78F6 : 0xFF171D2D,
+                    connectionMode.equals("remote") ? ACCENT : 0xFF303A52, 14));
+            modeHint.setText(connectionMode.equals("remote")
+                    ? "Remote connection selected. PSN pairing is required for internet play."
+                    : "Local connection selected. Your phone and PS5 should be on the same Wi-Fi.");
+        };
+        localMode.setOnClickListener(v -> { connectionMode = "local"; updateModeStyle.run(); });
+        remoteMode.setOnClickListener(v -> { connectionMode = "remote"; updateModeStyle.run(); });
+        updateModeStyle.run();
+        Button connect = button("▶  " + (connectionMode.equals("remote") ? "Connect Remotely" : "Connect Locally"));
+        connect.setOnClickListener(v -> {
+            connect.setText("Starting Remote Play…");
+            startRemotePlay();
+        });
+        connection.addView(connect, top(14));
+        root.addView(connection, top(16));
+
+        // Discovery card.
+        LinearLayout discovery = card();
+        discovery.addView(sectionHeading("AUTOMATIC DISCOVERY"));
+        discovery.addView(text("Find your PlayStation on the local network.", 13, 0xFF9DA8C0, false), top(10));
+        Button scan = button("⌁  Find PS5");
+        scan.setOnClickListener(v -> discover());
+        discovery.addView(scan, top(14));
+        root.addView(discovery, top(16));
+
+        // Watch Party entry card with advanced controls retained in an expandable area.
+        LinearLayout watch = card();
+        LinearLayout watchHeader = new LinearLayout(this);
+        watchHeader.setGravity(Gravity.CENTER_VERTICAL);
+        TextView watchIcon = text("◉", 25, Color.WHITE, true);
+        watchIcon.setGravity(Gravity.CENTER);
+        watchIcon.setBackground(rounded(0xFF2866D9, 0xFF2866D9, 15));
+        watchIcon.setWidth(dp(52));
+        watchIcon.setHeight(dp(52));
+        watchHeader.addView(watchIcon);
+        LinearLayout watchTitles = column();
+        TextView watchTitle = text("WATCH PARTY", 14, Color.WHITE, true);
+        watchTitle.setLetterSpacing(0.08f);
+        watchTitles.addView(watchTitle);
+        watchTitles.addView(text("Watch gameplay together with live chat", 12, 0xFFB0B9CC, false), top(5));
+        LinearLayout.LayoutParams watchTitleLp = new LinearLayout.LayoutParams(0, -2, 1);
+        watchTitleLp.leftMargin = dp(13);
+        watchHeader.addView(watchTitles, watchTitleLp);
+        watchHeader.addView(text("›", 25, 0xFFB0B9CC, false));
+        watch.addView(watchHeader);
+        watchPartyDetails = text("Share your live PS5 session with another Nyxian Remote device.", 13, Color.WHITE, false);
+        LinearLayout watchAdvanced = column();
+        watchAdvanced.setVisibility(View.GONE);
+        watchAdvanced.addView(watchPartyDetails, top(12));
+        Button startWatch = button("Start Watch Party");
+        startWatch.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeStartWatchParty();
+            runOnUiThread(() -> watchPartyDetails.setText(result));
+        }));
+        watchAdvanced.addView(startWatch, top(10));
+        Button makeInvite = button("Create Guest Invite");
+        makeInvite.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeInviteWatchPartyGuest();
+            String invite = nativeWatchPartyText();
+            runOnUiThread(() -> watchPartyDetails.setText(result + "\n\n" + invite));
+        }));
+        watchAdvanced.addView(makeInvite, top(8));
+        Button copyInvite = button("Copy Invite / Code");
+        copyInvite.setOnClickListener(v -> {
+            String invite = nativeWatchPartyText();
+            android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Nyxian Watch Party", invite));
+            Toast.makeText(this, "Watch Party text copied.", Toast.LENGTH_SHORT).show();
+        });
+        watchAdvanced.addView(copyInvite, top(8));
+        watchReplyInput = new EditText(this);
+        watchReplyInput.setHint("Paste guest reply text here");
+        watchReplyInput.setMinLines(2);
+        watchReplyInput.setGravity(Gravity.TOP);
+        watchAdvanced.addView(watchReplyInput, top(8));
+        Button acceptReply = button("Accept Guest Reply");
+        acceptReply.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeAcceptWatchPartyReply(watchReplyInput.getText().toString().trim());
+            runOnUiThread(() -> watchPartyDetails.setText(result));
+        }));
+        watchAdvanced.addView(acceptReply, top(8));
+        watchCodeInput = new EditText(this);
+        watchCodeInput.setHint("Guest's 4-digit verification code");
+        watchCodeInput.setSingleLine(true);
+        watchCodeInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        watchAdvanced.addView(watchCodeInput, top(8));
+        Button verifyGuest = button("Verify Guest");
+        verifyGuest.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeVerifyWatchPartyGuest(watchCodeInput.getText().toString().trim());
+            runOnUiThread(() -> watchPartyDetails.setText(result));
+        }));
+        watchAdvanced.addView(verifyGuest, top(8));
+        watchGuestAccountInput = new EditText(this);
+        watchGuestAccountInput.setHint("Guest's PSN Account ID (for Player 2)");
+        watchGuestAccountInput.setSingleLine(true);
+        watchGuestAccountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        watchAdvanced.addView(watchGuestAccountInput, top(8));
+        Button assignSeat = button("Assign Player 2 Seat");
+        assignSeat.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeGiveWatchPartyGuestSeat(watchGuestAccountInput.getText().toString().trim());
+            runOnUiThread(() -> watchPartyDetails.setText(result));
+        }));
+        watchAdvanced.addView(assignSeat, top(8));
+        Button stopWatch = button("Stop Watch Party");
+        stopWatch.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeStopWatchParty();
+            runOnUiThread(() -> watchPartyDetails.setText(result));
+        }));
+        watchAdvanced.addView(stopWatch, top(8));
+        Button openWatch = button("Open Watch Party  ⌄");
+        openWatch.setOnClickListener(v -> {
+            boolean opening = watchAdvanced.getVisibility() != View.VISIBLE;
+            watchAdvanced.setVisibility(opening ? View.VISIBLE : View.GONE);
+            openWatch.setText(opening ? "Close Watch Party  ⌃" : "Open Watch Party  ⌄");
+        });
+        watch.addView(openWatch, top(14));
+        watch.addView(watchAdvanced);
+        root.addView(watch, top(16));
+
+        // Quick access — same two-card row as iOS.
+        LinearLayout quick = column();
+        quick.addView(sectionHeading("QUICK ACCESS"));
+        LinearLayout quickRow = new LinearLayout(this);
+        quickRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button controllerQuick = button("🎮\nController\nOpen player controls");
+        Button settingsQuick = button("⚙\nSettings\nStream & performance");
+        controllerQuick.setTextSize(12);
+        settingsQuick.setTextSize(12);
+        controllerQuick.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        settingsQuick.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        LinearLayout.LayoutParams quickLp = new LinearLayout.LayoutParams(0, dp(112), 1);
+        quickLp.rightMargin = dp(6);
+        quickRow.addView(controllerQuick, quickLp);
+        LinearLayout.LayoutParams quickLp2 = new LinearLayout.LayoutParams(0, dp(112), 1);
+        quickLp2.leftMargin = dp(6);
+        quickRow.addView(settingsQuick, quickLp2);
+        quick.addView(quickRow, top(12));
+        root.addView(quick, top(22));
+
+        // Status + engine information follow the same order as iOS.
+        LinearLayout network = column();
+        network.addView(sectionHeading("NETWORK STATUS"));
+        status = text("Ready to search", 14, Color.WHITE, false);
+        LinearLayout statusCard = new LinearLayout(this);
+        statusCard.setGravity(Gravity.CENTER_VERTICAL);
+        statusCard.setPadding(dp(16), dp(16), dp(16), dp(16));
+        statusCard.setBackground(rounded(0x1AFFFFFF, 0x18FFFFFF, 14));
+        View statusDot = new View(this);
+        statusDot.setBackground(rounded(0xFFFFB84D, 0xFFFFB84D, 9));
+        statusDot.setLayoutParams(new LinearLayout.LayoutParams(dp(9), dp(9)));
+        statusCard.addView(statusDot);
+        LinearLayout.LayoutParams statusTextLp = new LinearLayout.LayoutParams(0, -2, 1);
+        statusTextLp.leftMargin = dp(12);
+        statusCard.addView(status, statusTextLp);
+        network.addView(statusCard, top(12));
+        root.addView(network, top(22));
+
+        LinearLayout engine = column();
+        engine.addView(sectionHeading("REMOTE PLAY ENGINE"));
+        TextView engineInfo = text("Local discovery and PSN-based internet pairing are supported. Pair your PS5 with your PlayStation Network account, then start Remote Play in local or internet mode.", 13, 0xFF9DA8C0, false);
+        engineInfo.setPadding(dp(16), dp(16), dp(16), dp(16));
+        engineInfo.setBackground(rounded(0x1AFFFFFF, 0x18FFFFFF, 14));
+        engine.addView(engineInfo, top(10));
+        root.addView(engine, top(20));
+
+        // Player output and controls are below the iOS-equivalent home sections.
         LinearLayout video = card();
-        video.addView(text("VIDEO OUTPUT  •  HARDWARE DECODER", 11, 0xFF9DA8C0, true));
+        video.addView(sectionHeading("REMOTE PLAY PLAYER"));
+        TextView videoHint = text("Waiting for a Remote Play session", 12, 0xFF9DA8C0, false);
+        videoHint.setGravity(Gravity.CENTER);
         streamSurface = new SurfaceView(this);
         streamSurface.setBackgroundColor(Color.BLACK);
         LinearLayout.LayoutParams surfaceLp = new LinearLayout.LayoutParams(-1, dp(205));
         surfaceLp.topMargin = dp(12);
         video.addView(streamSurface, surfaceLp);
-        TextView videoHint = text("Waiting for a Remote Play session", 12, 0xFF9DA8C0, false);
-        videoHint.setGravity(Gravity.CENTER);
         video.addView(videoHint, top(8));
+        streamSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(SurfaceHolder holder) { nativeSetSurface(holder.getSurface()); }
+            @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) { nativeSetSurface(holder.getSurface()); }
+            @Override public void surfaceDestroyed(SurfaceHolder holder) { nativeReleaseSurface(); }
+        });
         qualityPicker = new Spinner(this);
-        ArrayAdapter<String> qualityAdapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item,
+        ArrayAdapter<String> qualityAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
                 new String[]{"Balanced • 720p 60 FPS", "High • 1080p 60 FPS", "Data saver • 540p 30 FPS"});
         qualityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         qualityPicker.setAdapter(qualityAdapter);
-        video.addView(text("STREAM QUALITY", 11, 0xFF9DA8C0, true), top(12));
-        video.addView(qualityPicker, top(6));
-        Button startStream = button("START REMOTE PLAY");
+        video.addView(sectionHeading("STREAM QUALITY"), top(14));
+        video.addView(qualityPicker, top(8));
+        Button startStream = button("Start Remote Play");
         startStream.setOnClickListener(v -> startRemotePlay());
         video.addView(startStream, top(12));
-        Button stopStream = button("DISCONNECT");
+        Button stopStream = button("Disconnect");
         stopStream.setOnClickListener(v -> stopRemotePlay());
         video.addView(stopStream, top(8));
-        LinearLayout touchRowOne = new LinearLayout(this);
-        touchRowOne.setOrientation(LinearLayout.HORIZONTAL);
-        addTouchButton(touchRowOne, "←", 1 << 4);
-        addTouchButton(touchRowOne, "↑", 1 << 6);
-        addTouchButton(touchRowOne, "↓", 1 << 7);
-        addTouchButton(touchRowOne, "→", 1 << 5);
-        video.addView(touchRowOne, top(12));
-        LinearLayout touchRowTwo = new LinearLayout(this);
-        touchRowTwo.setOrientation(LinearLayout.HORIZONTAL);
-        addTouchButton(touchRowTwo, "□", 1 << 2);
-        addTouchButton(touchRowTwo, "△", 1 << 3);
-        addTouchButton(touchRowTwo, "×", 1 << 0);
-        addTouchButton(touchRowTwo, "○", 1 << 1);
-        video.addView(touchRowTwo, top(6));
-        LinearLayout touchRowThree = new LinearLayout(this);
-        touchRowThree.setOrientation(LinearLayout.HORIZONTAL);
-        addTouchButton(touchRowThree, "L1", 1 << 8);
-        addTouchButton(touchRowThree, "OPTIONS", 1 << 12);
-        addTouchButton(touchRowThree, "R1", 1 << 9);
-        video.addView(touchRowThree, top(6));
-        streamSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
-            @Override public void surfaceCreated(SurfaceHolder holder) {
-                nativeSetSurface(holder.getSurface());
-            }
-            @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-                nativeSetSurface(holder.getSurface());
-            }
-            @Override public void surfaceDestroyed(SurfaceHolder holder) {
-                nativeReleaseSurface();
-            }
-        });
+        LinearLayout touchOne = new LinearLayout(this);
+        touchOne.setOrientation(LinearLayout.HORIZONTAL);
+        addTouchButton(touchOne, "←", 1 << 4);
+        addTouchButton(touchOne, "↑", 1 << 6);
+        addTouchButton(touchOne, "↓", 1 << 7);
+        addTouchButton(touchOne, "→", 1 << 5);
+        video.addView(touchOne, top(12));
+        LinearLayout touchTwo = new LinearLayout(this);
+        touchTwo.setOrientation(LinearLayout.HORIZONTAL);
+        addTouchButton(touchTwo, "□", 1 << 2);
+        addTouchButton(touchTwo, "△", 1 << 3);
+        addTouchButton(touchTwo, "×", 1 << 0);
+        addTouchButton(touchTwo, "○", 1 << 1);
+        video.addView(touchTwo, top(6));
+        LinearLayout touchThree = new LinearLayout(this);
+        touchThree.setOrientation(LinearLayout.HORIZONTAL);
+        addTouchButton(touchThree, "L1", 1 << 8);
+        addTouchButton(touchThree, "OPTIONS", 1 << 12);
+        addTouchButton(touchThree, "R1", 1 << 9);
+        video.addView(touchThree, top(6));
+        root.addView(video, top(22));
 
-
+        // Controller settings are retained, reachable from the iOS-style quick-access card.
         LinearLayout controllerMode = card();
-        controllerMode.addView(text("CONTROLLER MODE", 11, 0xFF9DA8C0, true));
+        controllerMode.addView(sectionHeading("CONTROLLER"));
         Spinner modePicker = new Spinner(this);
-        ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item,
+        ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
                 new String[]{"One controller", "Two controllers (local co-op)"});
         modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         modePicker.setAdapter(modeAdapter);
-        controllerMode.addView(modePicker, top(8));
+        controllerMode.addView(modePicker, top(10));
         playerTwoAccountInput = new EditText(this);
         playerTwoAccountInput.setSingleLine(true);
         playerTwoAccountInput.setHint("Player 2 PSN Account ID");
         playerTwoAccountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        playerTwoAccountInput.setTextColor(Color.WHITE);
-        playerTwoAccountInput.setHintTextColor(0xFF778099);
         controllerMode.addView(playerTwoAccountInput, top(8));
-        Button activatePlayerTwo = button("ADD PLAYER 2 TO PS5");
+        Button activatePlayerTwo = button("Add Player 2 to PS5");
         activatePlayerTwo.setOnClickListener(v -> {
             String account = playerTwoAccountInput.getText().toString().trim();
             if (account.isEmpty()) {
@@ -243,146 +512,30 @@ public final class MainActivity extends Activity {
         playerTwoAccountInput.setEnabled(false);
         activatePlayerTwo.setEnabled(false);
         controllerMode.addView(text("Two-controller mode requires a second PSN account on the PS5. The second connected gamepad is routed to Player 2.", 12, 0xFF9DA8C0, false), top(8));
-
-
-        LinearLayout watch = card();
-        watch.addView(text("WATCH PARTY  •  PEER-TO-PEER", 11, 0xFF9DA8C0, true));
-        watchPartyDetails = text("Share your live PS5 session with another Nyxian Remote device.", 13, Color.WHITE, false);
-        watch.addView(watchPartyDetails, top(12));
-        Button startWatch = button("START WATCH PARTY");
-        startWatch.setOnClickListener(v -> worker.execute(() -> {
-            String result = nativeStartWatchParty();
-            runOnUiThread(() -> watchPartyDetails.setText(result));
-        }));
-        watch.addView(startWatch, top(10));
-        Button makeInvite = button("CREATE GUEST INVITE");
-        makeInvite.setOnClickListener(v -> worker.execute(() -> {
-            String result = nativeInviteWatchPartyGuest();
-            String invite = nativeWatchPartyText();
-            runOnUiThread(() -> watchPartyDetails.setText(result + "\n\n" + invite));
-        }));
-        watch.addView(makeInvite, top(8));
-        Button copyInvite = button("COPY INVITE / CODE");
-        copyInvite.setOnClickListener(v -> {
-            String invite = nativeWatchPartyText();
-            android.content.ClipboardManager clipboard =
-                (android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Nyxian Watch Party", invite));
-            Toast.makeText(this, "Watch Party text copied.", Toast.LENGTH_SHORT).show();
-        });
-        watch.addView(copyInvite, top(8));
-        watchReplyInput = new EditText(this);
-        watchReplyInput.setHint("Paste guest reply text here");
-        watchReplyInput.setTextColor(Color.WHITE);
-        watchReplyInput.setHintTextColor(0xFF778099);
-        watchReplyInput.setMinLines(2);
-        watchReplyInput.setGravity(Gravity.TOP);
-        watch.addView(watchReplyInput, top(10));
-        Button acceptReply = button("ACCEPT GUEST REPLY");
-        acceptReply.setOnClickListener(v -> {
-            String reply = watchReplyInput.getText().toString().trim();
-            worker.execute(() -> {
-                String result = nativeAcceptWatchPartyReply(reply);
-                runOnUiThread(() -> watchPartyDetails.setText(result));
-            });
-        });
-        watch.addView(acceptReply, top(8));
-        watchCodeInput = new EditText(this);
-        watchCodeInput.setHint("Guest's 4-digit verification code");
-        watchCodeInput.setSingleLine(true);
-        watchCodeInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        watchCodeInput.setTextColor(Color.WHITE);
-        watchCodeInput.setHintTextColor(0xFF778099);
-        watch.addView(watchCodeInput, top(8));
-        Button verifyGuest = button("VERIFY GUEST");
-        verifyGuest.setOnClickListener(v -> {
-            String code = watchCodeInput.getText().toString().trim();
-            worker.execute(() -> {
-                String result = nativeVerifyWatchPartyGuest(code);
-                runOnUiThread(() -> watchPartyDetails.setText(result));
-            });
-        });
-        watch.addView(verifyGuest, top(8));
-        watchGuestAccountInput = new EditText(this);
-        watchGuestAccountInput.setHint("Guest's PSN Account ID (required for PS5 Player 2)");
-        watchGuestAccountInput.setSingleLine(true);
-        watchGuestAccountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        watchGuestAccountInput.setTextColor(Color.WHITE);
-        watchGuestAccountInput.setHintTextColor(0xFF778099);
-        watch.addView(watchGuestAccountInput, top(8));
-        Button assignSeat = button("ASSIGN PLAYER 2 SEAT");
-        assignSeat.setOnClickListener(v -> {
-            String accountId = watchGuestAccountInput.getText().toString().trim();
-            worker.execute(() -> {
-                String result = nativeGiveWatchPartyGuestSeat(accountId);
-                runOnUiThread(() -> watchPartyDetails.setText(result));
-            });
-        });
-        watch.addView(assignSeat, top(8));
-        Button stopWatch = button("STOP WATCH PARTY");
-        stopWatch.setOnClickListener(v -> worker.execute(() -> {
-            String result = nativeStopWatchParty();
-            runOnUiThread(() -> watchPartyDetails.setText(result));
-        }));
-        watch.addView(stopWatch, top(8));
-
-
-        LinearLayout console = card();
-        consoleTitle = text("", 21, Color.WHITE, true);
-        consoleDetails = text("", 13, Color.LTGRAY, false);
-        console.addView(text("YOUR CONSOLE", 11, 0xFF9DA8C0, true));
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2); titleLp.topMargin = dp(15);
-        console.addView(consoleTitle, titleLp);
-        console.addView(consoleDetails);
-        Button scan = button("SEARCH FOR PS5");
-        scan.setOnClickListener(v -> discover());
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, dp(52)); btnLp.topMargin = dp(18);
-        console.addView(scan, btnLp);
-        root.addView(console, top(26));
-
-        LinearLayout manual = card();
-        manual.addView(text("ADD CONSOLE MANUALLY", 11, 0xFF9DA8C0, true));
-        ipInput = new EditText(this); ipInput.setSingleLine(true); ipInput.setHint("PS5 IP address (e.g. 192.168.0.115)");
-        ipInput.setTextColor(Color.WHITE); ipInput.setHintTextColor(0xFF778099); ipInput.setText(savedIp);
-        manual.addView(ipInput, top(12));
-        Button save = button("SAVE CONSOLE");
-        save.setOnClickListener(v -> saveConsole(ipInput.getText().toString().trim(), "My PlayStation 5"));
-        manual.addView(save, top(10));
-        root.addView(manual, top(16));
-
-        LinearLayout psn = card();
-        psn.addView(text("PLAYSTATION NETWORK", 11, 0xFF9DA8C0, true));
-        Button psnSignIn = button("SIGN IN WITH PSN QR");
-        psnSignIn.setOnClickListener(v -> startPsnQrSignIn());
-        psn.addView(psnSignIn, top(12));
-        pairingPinInput = new EditText(this);
-        pairingPinInput.setSingleLine(true);
-        pairingPinInput.setHint("8-digit code shown on your PS5");
-        pairingPinInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        pairingPinInput.setTextColor(Color.WHITE);
-        pairingPinInput.setHintTextColor(0xFF778099);
-        psn.addView(pairingPinInput, top(10));
-        Button pair = button("PAIR THIS PS5");
-        pair.setOnClickListener(v -> pairConsole());
-        psn.addView(pair, top(10));
-        root.addView(psn, top(16));
-
-        root.addView(video, top(22));
         root.addView(controllerMode, top(16));
-        root.addView(watch, top(16));
 
-        LinearLayout features = card();
-        features.addView(text("NYXIAN FEATURES", 11, 0xFF9DA8C0, true));
-        features.addView(text("•  Native PS5 network discovery\n•  Saved console profiles\n•  Chiaki-ng runtime with OpenSSL, HTTPS and WebSocket providers\n•  Native Chiaki-ng PSN QR sign-in\n•  PSN-authenticated Remote Play and console pairing", 14, Color.WHITE, false), top(12));
-        root.addView(features, top(16));
+        controllerQuick.setOnClickListener(v -> {
+            scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, controllerMode.getTop() + root.getTop())));
+        });
+        settingsQuick.setOnClickListener(v -> {
+            scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, video.getTop() + root.getTop())));
+        });
 
-        status = text("Ready to search your network.", 13, 0xFFB7C1D8, false);
-        root.addView(status, top(18));
-        TextView footer = text("NYXIAN REMOTE  •  ANDROID 1.0", 10, 0xFF65708A, true);
-        footer.setGravity(Gravity.CENTER); root.addView(footer, top(28));
+        TextView footer = text("NYXIAN REMOTE  •  VERSION 1.0", 10, 0xFF65708A, true);
+        footer.setLetterSpacing(0.18f);
+        footer.setGravity(Gravity.CENTER);
+        root.addView(footer, top(28));
+
         polishTree(root);
         installFloatingChatButton();
     }
+
+    private TextView sectionHeading(String title) {
+        TextView heading = text(title, 12, 0xFF9DA8C0, true);
+        heading.setLetterSpacing(0.16f);
+        return heading;
+    }
+
     private void installFloatingChatButton() {
         FrameLayout decor = (FrameLayout) getWindow().getDecorView();
         floatingChatButton = button("CHAT");
