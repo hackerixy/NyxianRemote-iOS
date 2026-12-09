@@ -11,6 +11,27 @@
 using namespace libchiaking;
 using namespace libchiaking::platform;
 
+@interface ChiakiWebSocketTaskDelegate : NSObject <NSURLSessionWebSocketDelegate, NSURLSessionTaskDelegate>
+@property(nonatomic) dispatch_semaphore_t opened;
+@property(nonatomic, strong) NSError *connectError;
+@property(nonatomic) BOOL didOpen;
+@end
+
+@implementation ChiakiWebSocketTaskDelegate
+- (void)URLSession:(NSURLSession *)session
+    webSocketTask:(NSURLSessionWebSocketTask *)webSocketTask
+    didOpenWithProtocol:(NSString *)protocol {
+    self.didOpen = YES;
+    dispatch_semaphore_signal(self.opened);
+}
+- (void)URLSession:(NSURLSession *)session
+              task:(NSURLSessionTask *)task
+    didCompleteWithError:(NSError *)error {
+    if (error) self.connectError = error;
+    dispatch_semaphore_signal(self.opened);
+}
+@end
+
 namespace {
 
 NSString *wsString(std::string_view value) {
@@ -237,22 +258,20 @@ auto nyxian::ChiakiWebSocketProvider::connect(
             [NSURLSessionConfiguration ephemeralSessionConfiguration];
         configuration.URLCache = nil;
         configuration.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
-        NSURLSession *session = [NSURLSession sessionWithConfiguration:configuration];
+        ChiakiWebSocketTaskDelegate *delegate = [ChiakiWebSocketTaskDelegate new];
+        delegate.opened = dispatch_semaphore_create(0);
+        NSURLSession *session = [NSURLSession sessionWithConfiguration:configuration
+                                                              delegate:delegate
+                                                         delegateQueue:nil];
         NSURLSessionWebSocketTask *task =
             [session webSocketTaskWithRequest:nativeRequest protocols:protocols];
-
-        dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
-        __block NSError *connectError = nil;
         [task resume];
 
-        // URLSession exposes the handshake result through its task delegate;
-        // the first receive operation resolves a failed upgrade. Wait until
-        // the task reports an open state or the requested deadline expires.
         const auto deadline = request.connect_timeout.count() > 0
             ? std::chrono::steady_clock::now() + request.connect_timeout
             : std::chrono::steady_clock::now() + std::chrono::seconds(30);
 
-        while (task.state == NSURLSessionTaskStateRunning) {
+        while (!delegate.didOpen && !delegate.connectError) {
             if (stopToken.stop_requested()) {
                 [task cancel];
                 [session invalidateAndCancel];
@@ -263,14 +282,15 @@ auto nyxian::ChiakiWebSocketProvider::connect(
                 [session invalidateAndCancel];
                 return unexpected(WebSocketError::timed_out);
             }
-            // WebSocket task state remains running both while connecting and
-            // after opening. The task's internal handshake is asynchronous;
-            // return the connection and surface any upgrade failure on receive.
-            break;
+            dispatch_semaphore_wait(delegate.opened,
+                dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC));
         }
 
-        (void)semaphore;
-        (void)connectError;
+        if (delegate.connectError) {
+            WebSocketError error = mapWSError(delegate.connectError);
+            [session invalidateAndCancel];
+            return unexpected(error);
+        }
 
         return std::unique_ptr<WebSocketConnection>(
             new AppleWebSocketConnection(
