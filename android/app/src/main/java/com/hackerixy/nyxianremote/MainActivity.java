@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.ViewGroup;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -109,7 +111,11 @@ public final class MainActivity extends Activity {
 
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
     private TextView text(String value, int size, int color, boolean bold) {
-        TextView v = new TextView(this); v.setText(value); v.setTextSize(size); v.setTextColor(color);
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextSize(size);
+        v.setTextColor(color);
+        v.setIncludeFontPadding(false);
         if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return v;
     }
@@ -120,16 +126,18 @@ public final class MainActivity extends Activity {
     private void pad(View v, int all) { v.setPadding(dp(all), dp(all), dp(all), dp(all)); }
     private void buildUI() {
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
-        root = column(); root.setBackgroundColor(BG); root.setPadding(dp(22), dp(28), dp(22), dp(24));
+        root = column(); root.setBackgroundColor(BG); root.setPadding(dp(20), dp(22), dp(20), dp(30));
         scroll.addView(root); setContentView(scroll);
 
-        TextView brand = text("◉  NYXIAN  REMOTE", 20, Color.WHITE, true);
+        TextView brand = text("◉  NYXIAN", 19, Color.WHITE, true);
         brand.setLetterSpacing(0.12f); root.addView(brand);
-        TextView hero = text("Your games.\nYour screen.", 34, Color.WHITE, true);
-        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2); heroLp.topMargin = dp(30);
+        TextView hero = text("Your games.\nYour screen.", 32, Color.WHITE, true);
+        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2); heroLp.topMargin = dp(24);
         root.addView(hero, heroLp);
         TextView tag = text("PLAYSTATION REMOTE PLAY", 11, ACCENT, true); tag.setLetterSpacing(0.18f);
         root.addView(tag);
+        TextView subtitle = text("Connect your console and play anywhere.", 13, 0xFF9DA8C0, false);
+        root.addView(subtitle, top(8));
 
         LinearLayout video = card();
         video.addView(text("VIDEO OUTPUT  •  HARDWARE DECODER", 11, 0xFF9DA8C0, true));
@@ -186,7 +194,7 @@ public final class MainActivity extends Activity {
                 nativeReleaseSurface();
             }
         });
-        root.addView(video, top(22));
+
 
         LinearLayout controllerMode = card();
         controllerMode.addView(text("CONTROLLER MODE", 11, 0xFF9DA8C0, true));
@@ -235,7 +243,7 @@ public final class MainActivity extends Activity {
         playerTwoAccountInput.setEnabled(false);
         activatePlayerTwo.setEnabled(false);
         controllerMode.addView(text("Two-controller mode requires a second PSN account on the PS5. The second connected gamepad is routed to Player 2.", 12, 0xFF9DA8C0, false), top(8));
-        root.addView(controllerMode, top(16));
+
 
         LinearLayout watch = card();
         watch.addView(text("WATCH PARTY  •  PEER-TO-PEER", 11, 0xFF9DA8C0, true));
@@ -317,7 +325,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> watchPartyDetails.setText(result));
         }));
         watch.addView(stopWatch, top(8));
-        root.addView(watch, top(16));
+
 
         LinearLayout console = card();
         consoleTitle = text("", 21, Color.WHITE, true);
@@ -359,6 +367,10 @@ public final class MainActivity extends Activity {
         psn.addView(pair, top(10));
         root.addView(psn, top(16));
 
+        root.addView(video, top(22));
+        root.addView(controllerMode, top(16));
+        root.addView(watch, top(16));
+
         LinearLayout features = card();
         features.addView(text("NYXIAN FEATURES", 11, 0xFF9DA8C0, true));
         features.addView(text("•  Native PS5 network discovery\n•  Saved console profiles\n•  Chiaki-ng runtime with OpenSSL, HTTPS and WebSocket providers\n•  Native Chiaki-ng PSN QR sign-in\n•  PSN-authenticated Remote Play and console pairing", 14, Color.WHITE, false), top(12));
@@ -368,6 +380,7 @@ public final class MainActivity extends Activity {
         root.addView(status, top(18));
         TextView footer = text("NYXIAN REMOTE  •  ANDROID 1.0", 10, 0xFF65708A, true);
         footer.setGravity(Gravity.CENTER); root.addView(footer, top(28));
+        polishTree(root);
         installFloatingChatButton();
     }
     private void installFloatingChatButton() {
@@ -504,14 +517,50 @@ public final class MainActivity extends Activity {
         }, 5000);
     }
 
+    private GradientDrawable rounded(int color, int strokeColor, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        drawable.setStroke(dp(1), strokeColor);
+        return drawable;
+    }
+    private void polishTree(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof EditText) {
+                EditText field = (EditText) child;
+                field.setTextColor(Color.WHITE);
+                field.setHintTextColor(0xFF8490AA);
+                field.setTextSize(15);
+                field.setPadding(dp(14), dp(13), dp(14), dp(13));
+                field.setBackground(rounded(0xFF111827, 0xFF303B54, 13));
+            } else if (child instanceof Spinner) {
+                child.setBackground(rounded(0xFF111827, 0xFF303B54, 12));
+                child.setPadding(dp(10), dp(4), dp(10), dp(4));
+            } else if (child instanceof ViewGroup) {
+                polishTree((ViewGroup) child);
+            }
+        }
+    }
     private LinearLayout card() {
-        LinearLayout v = column(); v.setBackgroundColor(CARD); pad(v, 18);
+        LinearLayout v = column();
+        v.setBackground(rounded(CARD, 0xFF303A52, 20));
+        v.setElevation(dp(2));
+        pad(v, 18);
         return v;
     }
     private Button button(String label) {
-        Button b = new Button(this); b.setText(label); b.setTextColor(Color.WHITE);
-        b.setTextSize(13); b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(13);
+        b.setAllCaps(false);
+        b.setLetterSpacing(0.025f);
+        b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        b.setMinHeight(dp(50));
+        b.setPadding(dp(16), dp(10), dp(16), dp(10));
+        b.setBackground(rounded(ACCENT, 0xFF789AFF, 15));
+        b.setElevation(dp(1));
         return b;
     }
     private LinearLayout.LayoutParams top(int margin) {
