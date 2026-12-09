@@ -7,6 +7,7 @@
 #include <libchiaking/detail/consoles/console.hpp>
 #include <libchiaking/detail/play/session.hpp>
 #include <libchiaking/detail/controllers/controller_state.hpp>
+#include <libchiaking/detail/kakusan/shared_session.hpp>
 #include <string>
 
 #include <functional>
@@ -35,6 +36,10 @@ class AndroidRuntime {
   auto start_remote_play(ANativeWindow* window) -> std::string;
   auto stop_remote_play() -> std::string;
   auto send_controller_state(const libchiaking::controllers::ControllerState& state) -> bool;
+  auto start_watch_party() -> std::string;
+  auto invite_watch_party_guest() -> std::string;
+  auto watch_party_text() const -> std::string;
+  auto stop_watch_party() -> std::string;
   auto engine() -> libchiaking::ChiakiNg* {
     return engine_ ? &*engine_ : nullptr;
   }
@@ -48,8 +53,11 @@ class AndroidRuntime {
   std::shared_ptr<libchiaking::consoles::Console> paired_console_;
   std::unique_ptr<AndroidMediaSink> media_sink_;
   class AndroidSessionEvents;
+  class AndroidWatchPartyObserver;
   std::unique_ptr<AndroidSessionEvents> session_events_;
   std::shared_ptr<libchiaking::play::Session> session_;
+  std::unique_ptr<AndroidWatchPartyObserver> watch_observer_;
+  std::unique_ptr<libchiaking::kakusan::SharedSession> watch_session_;
   std::string status_;
 };
 
