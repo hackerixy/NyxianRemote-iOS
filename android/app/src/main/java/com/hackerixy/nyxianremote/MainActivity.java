@@ -1154,26 +1154,134 @@ public final class MainActivity extends Activity {
 
     private void showStreamingSettingsDialog() {
         android.content.SharedPreferences p = getSharedPreferences("nyxian", MODE_PRIVATE);
-        String[] sections = {"Stream preset", "Device display", "Resolution", "Frame rate", "Video bitrate", "Screen scaling", "Pinch to zoom", "Visual filter", "Network profile", "Reconnect", "Stream audio", "Audio buffer", "Controller mode", "Touch controls", "Touch opacity", "Performance overlay", "Experimental display"};
+        String activeProfile = p.getString("active_stream_profile", "");
+        String[] sections = {"PROFILE  •  " + (activeProfile.isEmpty() ? "Default settings" : activeProfile),
+                "Stream preset", "Device display", "Resolution", "Frame rate", "Video bitrate", "Screen scaling",
+                "Pinch to zoom", "Visual filter", "Network profile", "Reconnect", "Stream audio", "Audio buffer",
+                "Controller mode", "Touch controls", "Touch opacity", "Performance overlay", "Experimental display"};
         new AlertDialog.Builder(this).setTitle("Streaming Settings").setItems(sections, (d, which) -> {
-            if (which == 0) chooseSetting("Stream preset", new String[]{"Low Latency", "Balanced", "Smooth"}, "stream_profile");
-            else if (which == 1) chooseSetting("Orientation", new String[]{"Auto", "Portrait", "Landscape"}, "orientation");
-            else if (which == 2) chooseSetting("Resolution", new String[]{"360p", "540p", "720p", "1080p"}, "resolution_label");
-            else if (which == 3) chooseSetting("Frame rate", new String[]{"30 FPS", "60 FPS"}, "fps_label");
-            else if (which == 4) chooseSetting("Video bitrate", new String[]{"2 Mbps", "5 Mbps", "10 Mbps", "20 Mbps", "40 Mbps", "60 Mbps", "80 Mbps", "100 Mbps"}, "bitrate_label");
-            else if (which == 5) chooseSetting("Screen scaling", new String[]{"Native Aspect", "Fill", "Stretch"}, "screen_mode");
-            else if (which == 6) toggleSetting("Pinch to zoom", "pinch_zoom", true);
-            else if (which == 7) chooseSetting("Visual filter", new String[]{"Original","Vivid","Monochrome","Noir","Sepia","Warm","Cool","Cinema","Vintage","Arcade","Night","Bright","Soft","High Contrast","Emerald","Crimson"}, "visual_filter");
-            else if (which == 8) chooseSetting("Network profile", new String[]{"Low Latency", "Balanced", "Smooth"}, "performance");
-            else if (which == 9) toggleSetting("Reconnect after a stream drop", "reconnect", true);
-            else if (which == 10) toggleSetting("Stream audio", "audio_enabled", true);
-            else if (which == 11) chooseSetting("Audio output buffer", new String[]{"5 ms","10 ms","20 ms","40 ms","60 ms","80 ms","100 ms"}, "audio_buffer_label");
-            else if (which == 12) chooseSetting("Controller mode", new String[]{"One controller", "Two controllers (local co-op)"}, "controller_mode");
-            else if (which == 13) toggleSetting("Show touch controls", "show_controls", true);
-            else if (which == 14) chooseSetting("Touch control opacity", new String[]{"35%","50%","65%","80%","85%","100%"}, "opacity_label");
-            else if (which == 15) toggleSetting("Show performance overlay", "show_stats", true);
+            if (which == 0) { showStreamProfileManager(); return; }
+            int item = which - 1;
+            if (item == 0) chooseSetting("Stream preset", new String[]{"Low Latency", "Balanced", "Smooth"}, "stream_profile");
+            else if (item == 1) chooseSetting("Orientation", new String[]{"Auto", "Portrait", "Landscape"}, "orientation");
+            else if (item == 2) chooseSetting("Resolution", new String[]{"360p", "540p", "720p", "1080p"}, "resolution_label");
+            else if (item == 3) chooseSetting("Frame rate", new String[]{"30 FPS", "60 FPS"}, "fps_label");
+            else if (item == 4) chooseSetting("Video bitrate", new String[]{"2 Mbps", "5 Mbps", "10 Mbps", "20 Mbps", "40 Mbps", "60 Mbps", "80 Mbps", "100 Mbps"}, "bitrate_label");
+            else if (item == 5) chooseSetting("Screen scaling", new String[]{"Native Aspect", "Fill", "Stretch"}, "screen_mode");
+            else if (item == 6) toggleSetting("Pinch to zoom", "pinch_zoom", true);
+            else if (item == 7) chooseSetting("Visual filter", new String[]{"Original","Vivid","Monochrome","Noir","Sepia","Warm","Cool","Cinema","Vintage","Arcade","Night","Bright","Soft","High Contrast","Emerald","Crimson"}, "visual_filter");
+            else if (item == 8) chooseSetting("Network profile", new String[]{"Low Latency", "Balanced", "Smooth"}, "performance");
+            else if (item == 9) toggleSetting("Reconnect after a stream drop", "reconnect", true);
+            else if (item == 10) toggleSetting("Stream audio", "audio_enabled", true);
+            else if (item == 11) chooseSetting("Audio output buffer", new String[]{"5 ms","10 ms","20 ms","40 ms","60 ms","80 ms","100 ms"}, "audio_buffer_label");
+            else if (item == 12) chooseSetting("Controller mode", new String[]{"One controller", "Two controllers (local co-op)"}, "controller_mode");
+            else if (item == 13) toggleSetting("Show touch controls", "show_controls", true);
+            else if (item == 14) chooseSetting("Touch control opacity", new String[]{"35%","50%","65%","80%","85%","100%"}, "opacity_label");
+            else if (item == 15) toggleSetting("Show performance overlay", "show_stats", true);
             else new AlertDialog.Builder(this).setTitle("Experimental display").setMessage("90/120 FPS generation, HDR10/Dolby Vision, 2D-to-3D and native 4K output are not supported by the current Android streaming engine.").setPositiveButton("OK", null).show();
         }).setNegativeButton("CLOSE", null).show();
+    }
+
+    private static final String[] PROFILE_SETTING_KEYS = {
+            "stream_profile", "orientation", "resolution", "resolution_label", "fps", "fps_label",
+            "bitrate", "bitrate_label", "screen_mode", "pinch_zoom", "visual_filter", "performance",
+            "reconnect", "audio_enabled", "audio_buffer_ms", "audio_buffer_label", "controller_mode",
+            "two_controllers", "show_controls", "controls_opacity", "opacity_label", "show_stats"
+    };
+
+    private void showStreamProfileManager() {
+        android.content.SharedPreferences prefs = getSharedPreferences("nyxian", MODE_PRIVATE);
+        org.json.JSONObject profiles;
+        try { profiles = new org.json.JSONObject(prefs.getString("stream_profiles_v1", "{}")); }
+        catch (org.json.JSONException error) { profiles = new org.json.JSONObject(); }
+        java.util.ArrayList<String> names = new java.util.ArrayList<>();
+        java.util.Iterator<String> keys = profiles.keys();
+        while (keys.hasNext()) names.add(keys.next());
+        java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+        String[] actions = {"Load saved profile", "Save current settings as profile", "Delete saved profile"};
+        new AlertDialog.Builder(this).setTitle("Stream Profiles").setItems(actions, (dialog, which) -> {
+            if (which == 0) {
+                if (names.isEmpty()) { Toast.makeText(this, "No saved profiles yet.", Toast.LENGTH_SHORT).show(); return; }
+                new AlertDialog.Builder(this).setTitle("Load profile").setItems(names.toArray(new String[0]), (d, index) -> loadStreamProfile(names.get(index))).setNegativeButton("CANCEL", null).show();
+            } else if (which == 1) {
+                EditText name = new EditText(this);
+                name.setSingleLine(true);
+                name.setHint("Profile name");
+                new AlertDialog.Builder(this).setTitle("Save current settings").setView(name)
+                        .setPositiveButton("SAVE", (d, w) -> saveStreamProfile(name.getText().toString()))
+                        .setNegativeButton("CANCEL", null).show();
+            } else {
+                if (names.isEmpty()) { Toast.makeText(this, "No saved profiles to delete.", Toast.LENGTH_SHORT).show(); return; }
+                new AlertDialog.Builder(this).setTitle("Delete profile").setItems(names.toArray(new String[0]), (d, index) -> {
+                    String selected = names.get(index);
+                    try {
+                        org.json.JSONObject updated = new org.json.JSONObject(prefs.getString("stream_profiles_v1", "{}"));
+                        updated.remove(selected);
+                        prefs.edit().putString("stream_profiles_v1", updated.toString())
+                                .remove("active_stream_profile").apply();
+                        Toast.makeText(this, "Deleted " + selected, Toast.LENGTH_SHORT).show();
+                    } catch (org.json.JSONException error) {
+                        Toast.makeText(this, "Could not delete profile.", Toast.LENGTH_SHORT).show();
+                    }
+                }).setNegativeButton("CANCEL", null).show();
+            }
+        }).setNegativeButton("CLOSE", null).show();
+    }
+
+    private void saveStreamProfile(String rawName) {
+        String name = rawName == null ? "" : rawName.trim();
+        if (name.isEmpty()) { Toast.makeText(this, "Enter a profile name.", Toast.LENGTH_SHORT).show(); return; }
+        if (name.length() > 32) { Toast.makeText(this, "Profile names must be 32 characters or fewer.", Toast.LENGTH_SHORT).show(); return; }
+        android.content.SharedPreferences prefs = getSharedPreferences("nyxian", MODE_PRIVATE);
+        try {
+            org.json.JSONObject profiles = new org.json.JSONObject(prefs.getString("stream_profiles_v1", "{}"));
+            org.json.JSONObject snapshot = new org.json.JSONObject();
+            Map<String, ?> all = prefs.getAll();
+            for (String key : PROFILE_SETTING_KEYS) if (all.containsKey(key)) snapshot.put(key, all.get(key));
+            profiles.put(name, snapshot);
+            prefs.edit().putString("stream_profiles_v1", profiles.toString())
+                    .putString("active_stream_profile", name).apply();
+            Toast.makeText(this, "Saved profile: " + name, Toast.LENGTH_SHORT).show();
+        } catch (org.json.JSONException error) {
+            Toast.makeText(this, "Could not save profile.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void loadStreamProfile(String name) {
+        android.content.SharedPreferences prefs = getSharedPreferences("nyxian", MODE_PRIVATE);
+        try {
+            org.json.JSONObject profiles = new org.json.JSONObject(prefs.getString("stream_profiles_v1", "{}"));
+            org.json.JSONObject snapshot = profiles.optJSONObject(name);
+            if (snapshot == null) { Toast.makeText(this, "Profile not found.", Toast.LENGTH_SHORT).show(); return; }
+            android.content.SharedPreferences.Editor edit = prefs.edit();
+            for (String key : PROFILE_SETTING_KEYS) {
+                if (!snapshot.has(key) || snapshot.isNull(key)) continue;
+                Object value = snapshot.get(key);
+                if (value instanceof Boolean) edit.putBoolean(key, (Boolean) value);
+                else if ("controls_opacity".equals(key)) edit.putFloat(key, (float) snapshot.getDouble(key));
+                else if (value instanceof Number) edit.putInt(key, ((Number) value).intValue());
+                else if (value instanceof String) edit.putString(key, (String) value);
+            }
+            edit.putString("active_stream_profile", name).apply();
+            twoControllerMode = prefs.getBoolean("two_controllers", false);
+            playerDisplayMode = prefs.getString("screen_mode", "Native Aspect");
+            playerVisualFilter = prefs.getString("visual_filter", "Original");
+            if ("Portrait".equals(prefs.getString("orientation", "Auto")))
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            else if ("Landscape".equals(prefs.getString("orientation", "Auto")))
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+            else setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            if (playerControls != null) {
+                playerControls.setVisibility(prefs.getBoolean("show_controls", true) ? View.VISIBLE : View.GONE);
+                playerControls.setAlpha(prefs.getFloat("controls_opacity", 0.85f));
+            }
+            playerStatsVisible = prefs.getBoolean("show_stats", true);
+            if (playerStats != null) playerStats.setVisibility(playerStatsVisible ? View.VISIBLE : View.GONE);
+            if (playerMode) { applyPlayerDisplayMode(); applyPlayerVisualFilter(); }
+            Toast.makeText(this, "Loaded profile: " + name, Toast.LENGTH_SHORT).show();
+        } catch (org.json.JSONException error) {
+            Toast.makeText(this, "Could not load profile.", Toast.LENGTH_SHORT).show();
+        }
     }
     private void chooseSetting(String title, String[] choices, String key) {
         android.content.SharedPreferences p=getSharedPreferences("nyxian",MODE_PRIVATE);
