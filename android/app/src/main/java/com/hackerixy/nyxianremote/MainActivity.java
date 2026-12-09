@@ -110,6 +110,26 @@ public final class MainActivity extends Activity {
         Button stopStream = button("DISCONNECT");
         stopStream.setOnClickListener(v -> stopRemotePlay());
         video.addView(stopStream, top(8));
+        LinearLayout touchRowOne = new LinearLayout(this);
+        touchRowOne.setOrientation(LinearLayout.HORIZONTAL);
+        addTouchButton(touchRowOne, "←", 1 << 4);
+        addTouchButton(touchRowOne, "↑", 1 << 6);
+        addTouchButton(touchRowOne, "↓", 1 << 7);
+        addTouchButton(touchRowOne, "→", 1 << 5);
+        video.addView(touchRowOne, top(12));
+        LinearLayout touchRowTwo = new LinearLayout(this);
+        touchRowTwo.setOrientation(LinearLayout.HORIZONTAL);
+        addTouchButton(touchRowTwo, "□", 1 << 2);
+        addTouchButton(touchRowTwo, "△", 1 << 3);
+        addTouchButton(touchRowTwo, "×", 1 << 0);
+        addTouchButton(touchRowTwo, "○", 1 << 1);
+        video.addView(touchRowTwo, top(6));
+        LinearLayout touchRowThree = new LinearLayout(this);
+        touchRowThree.setOrientation(LinearLayout.HORIZONTAL);
+        addTouchButton(touchRowThree, "L1", 1 << 8);
+        addTouchButton(touchRowThree, "OPTIONS", 1 << 12);
+        addTouchButton(touchRowThree, "R1", 1 << 9);
+        video.addView(touchRowThree, top(6));
         streamSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder holder) {
                 nativeSetSurface(holder.getSurface());
@@ -307,6 +327,29 @@ public final class MainActivity extends Activity {
         getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("ip", ip).putString("name", name).apply();
         ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(ipInput.getWindowToken(), 0);
         refreshConsole(); status.setText("Console saved. Android Remote Play streaming is not enabled in this build yet.");
+    }
+
+
+    private void addTouchButton(LinearLayout row, String label, int bit) {
+        Button b = button(label);
+        b.setTextSize(11);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        p.setMargins(dp(3), 0, dp(3), 0);
+        b.setOnTouchListener((view, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                controllerButtons |= bit;
+                sendGamepadState();
+                return true;
+            }
+            if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                    || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                controllerButtons &= ~bit;
+                sendGamepadState();
+                return true;
+            }
+            return true;
+        });
+        row.addView(b, p);
     }
 
     private int gamepadButton(int keyCode) {
