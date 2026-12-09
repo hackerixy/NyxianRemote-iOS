@@ -1071,6 +1071,9 @@ public final class MainActivity extends Activity {
         controlLp.setMargins(dp(5), 0, dp(5), dp(8));
         playerStage.addView(controls, controlLp);
         playerControls = controls;
+        android.content.SharedPreferences playerPrefs=getSharedPreferences("nyxian",MODE_PRIVATE);
+        playerControls.setVisibility(playerPrefs.getBoolean("show_controls",true)?View.VISIBLE:View.GONE);
+        playerControls.setAlpha(playerPrefs.getFloat("controls_opacity",0.85f));
 
         Button ps = compactPlayerButton("●");
         ps.setTextSize(17);
@@ -1105,6 +1108,10 @@ public final class MainActivity extends Activity {
         setContentView(playerStage);
         playerStage.addOnLayoutChangeListener((v, layoutLeft, layoutTop, layoutRight, layoutBottom, oldLeft, oldTop, oldRight, oldBottom) -> applyPlayerDisplayMode());
         applyPlayerDisplayMode();
+        applyPlayerVisualFilter();
+        String savedOrientation=playerPrefs.getString("orientation","Auto");
+        setRequestedOrientation("Portrait".equals(savedOrientation)?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:
+                "Landscape".equals(savedOrientation)?ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         setPlayerHudVisible(true);
         scheduleHudHide();
     }
@@ -1172,6 +1179,11 @@ public final class MainActivity extends Activity {
     private void chooseSetting(String title, String[] choices, String key) {
         android.content.SharedPreferences p=getSharedPreferences("nyxian",MODE_PRIVATE);
         String current=p.getString(key, choices[0]);
+        if ("resolution_label".equals(key)) current=p.getInt("resolution",1080)+"p";
+        if ("fps_label".equals(key)) current=p.getInt("fps",60)+" FPS";
+        if ("bitrate_label".equals(key)) current=(p.getInt("bitrate",20000)/1000)+" Mbps";
+        if ("audio_buffer_label".equals(key)) current=p.getInt("audio_buffer_ms",20)+" ms";
+        if ("opacity_label".equals(key)) current=(int)(p.getFloat("controls_opacity",0.85f)*100)+"%";
         new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(choices, indexOf(choices,current), (d,w)->{
             p.edit().putString(key,choices[w]).apply();
             if ("resolution_label".equals(key)) p.edit().putInt("resolution",Integer.parseInt(choices[w].replace("p",""))).apply();
