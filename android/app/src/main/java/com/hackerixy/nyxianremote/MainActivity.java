@@ -45,7 +45,8 @@ public final class MainActivity extends Activity {
     private native void nativeReleaseSurface();
     private native String nativeStartRemotePlay(Surface surface);
     private native String nativeStopRemotePlay();
-    private native boolean nativeSendControllerState(int buttons, int leftX, int leftY, int rightX, int rightY, int l2, int r2);
+    private native boolean nativeSendControllerState(int seat, int buttons, int leftX, int leftY, int rightX, int rightY, int l2, int r2);
+    private native String nativeAddLocalPlayer(String accountId);
     private native String nativeStartWatchParty();
     private native String nativeInviteWatchPartyGuest();
     private native String nativeWatchPartyText();
@@ -492,7 +493,7 @@ public final class MainActivity extends Activity {
             if (event.getAction() == android.view.MotionEvent.ACTION_UP
                     || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
                 controllerButtons &= ~bit;
-                sendGamepadState();
+                sendTouchControllerState();
                 return true;
             }
             return true;
