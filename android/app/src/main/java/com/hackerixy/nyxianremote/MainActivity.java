@@ -39,10 +39,13 @@ public final class MainActivity extends Activity {
     private native int nativeQueueVideoFrame(byte[] frame, boolean render);
     private native void nativeStopDecoder();
     private native void nativeReleaseSurface();
+    private native String nativeStartRemotePlay(Surface surface);
+    private native String nativeStopRemotePlay();
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout root;
     private TextView status, consoleTitle, consoleDetails, qrDetails;
+    private SurfaceView streamSurface;
     private ImageView qrImage;
     private EditText ipInput, pairingPinInput;
     private String savedIp = "";
@@ -90,7 +93,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout video = card();
         video.addView(text("VIDEO OUTPUT  •  HARDWARE DECODER", 11, 0xFF9DA8C0, true));
-        SurfaceView streamSurface = new SurfaceView(this);
+        streamSurface = new SurfaceView(this);
         streamSurface.setBackgroundColor(Color.BLACK);
         LinearLayout.LayoutParams surfaceLp = new LinearLayout.LayoutParams(-1, dp(205));
         surfaceLp.topMargin = dp(12);
@@ -98,6 +101,12 @@ public final class MainActivity extends Activity {
         TextView videoHint = text("Waiting for a Remote Play session", 12, 0xFF9DA8C0, false);
         videoHint.setGravity(Gravity.CENTER);
         video.addView(videoHint, top(8));
+        Button startStream = button("START REMOTE PLAY");
+        startStream.setOnClickListener(v -> startRemotePlay());
+        video.addView(startStream, top(12));
+        Button stopStream = button("DISCONNECT");
+        stopStream.setOnClickListener(v -> stopRemotePlay());
+        video.addView(stopStream, top(8));
         streamSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder holder) {
                 nativeSetSurface(holder.getSurface());
@@ -193,6 +202,25 @@ public final class MainActivity extends Activity {
             });
         });
     }
+    private void startRemotePlay() {
+        if (streamSurface == null || !streamSurface.getHolder().getSurface().isValid()) {
+            status.setText("Video surface is not ready. Try again in a moment."); return;
+        }
+        status.setText("Starting PS5 Remote Play…");
+        Surface surface = streamSurface.getHolder().getSurface();
+        worker.execute(() -> {
+            String result = nativeStartRemotePlay(surface);
+            runOnUiThread(() -> status.setText(result));
+        });
+    }
+    private void stopRemotePlay() {
+        status.setText("Disconnecting…");
+        worker.execute(() -> {
+            String result = nativeStopRemotePlay();
+            runOnUiThread(() -> status.setText(result));
+        });
+    }
+
     private void pairConsole() {
         String host = ipInput.getText().toString().trim();
         String pin = pairingPinInput.getText().toString().trim();
@@ -277,5 +305,5 @@ public final class MainActivity extends Activity {
         ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(ipInput.getWindowToken(), 0);
         refreshConsole(); status.setText("Console saved. Android Remote Play streaming is not enabled in this build yet.");
     }
-    @Override protected void onDestroy() { nativeStopDecoder(); nativeReleaseSurface(); super.onDestroy(); worker.shutdownNow(); }
+    @Override protected void onDestroy() { nativeStopRemotePlay(); nativeStopDecoder(); nativeReleaseSurface(); super.onDestroy(); worker.shutdownNow(); }
 }
