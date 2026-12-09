@@ -4,6 +4,9 @@
 
 #include <jni.h>
 #include <libchiaking/detail/users/qr_sign_in.hpp>
+#include <libchiaking/detail/kakusan/device_store.hpp>
+#include <libchiaking/detail/kakusan/kakusan.hpp>
+#include <libchiaking/detail/kakusan/shared_session.hpp>
 #include <libchiaking/detail/consoles/host.hpp>
 #include <libchiaking/detail/consoles/pairing.hpp>
 #include <libchiaking/detail/consoles/known_consoles.hpp>
@@ -78,6 +81,45 @@ class MemoryDatacenterStore final : public libchiaking::play::DatacenterStore {
            std::vector<libchiaking::play::DatacenterMeasurement>> values_;
 };
 
+
+class MemoryDeviceStore final : public libchiaking::kakusan::DeviceStore {
+ public:
+  auto load_identity() -> libchiaking::Expected<
+      std::optional<libchiaking::kakusan::SavedIdentity>, Error> override {
+    std::lock_guard lock(mutex_);
+    if (!identity_) return std::optional<libchiaking::kakusan::SavedIdentity>{};
+    return std::optional<libchiaking::kakusan::SavedIdentity>{identity_->clone()};
+  }
+  auto save_identity(const libchiaking::kakusan::SavedIdentity& identity)
+      -> libchiaking::Expected<void, Error> override {
+    std::lock_guard lock(mutex_);
+    identity_.emplace(identity.clone());
+    return {};
+  }
+  auto load_devices() -> libchiaking::Expected<
+      std::vector<libchiaking::kakusan::SavedDevice>, Error> override {
+    std::lock_guard lock(mutex_);
+    return devices_;
+  }
+  auto save(const libchiaking::kakusan::SavedDevice& device)
+      -> libchiaking::Expected<void, Error> override {
+    std::lock_guard lock(mutex_);
+    std::erase_if(devices_, [&device](const auto& held) { return held.key == device.key; });
+    devices_.push_back(device);
+    return {};
+  }
+  auto remove(const libchiaking::kakusan::IdentityKey& key)
+      -> libchiaking::Expected<void, Error> override {
+    std::lock_guard lock(mutex_);
+    std::erase_if(devices_, [&key](const auto& held) { return held.key == key; });
+    return {};
+  }
+ private:
+  std::mutex mutex_;
+  std::optional<libchiaking::kakusan::SavedIdentity> identity_;
+  std::vector<libchiaking::kakusan::SavedDevice> devices_;
+};
+
 }  // namespace
 
 class AndroidRuntime::State {
@@ -105,13 +147,14 @@ class AndroidRuntime::State {
   libchiaking::testing::InMemoryConsoleStore consoles{threading};
   libchiaking::testing::InMemoryRecordStore records{threading};
   MemoryDatacenterStore datacenters;
+  MemoryDeviceStore devices;
 };
 
 AndroidRuntime::AndroidRuntime() : state_(std::make_unique<State>()) {
   auto opened = libchiaking::ChiakiNg::open(
       state_->platform,
       libchiaking::ChiakiNg::Stores{
-          state_->credentials, state_->consoles, state_->datacenters, nullptr,
+          state_->credentials, state_->consoles, state_->datacenters, &state_->devices,
           state_->records});
   if (!opened) {
     status_ = opened.error() == libchiaking::ChiakiNg::Missing::http
