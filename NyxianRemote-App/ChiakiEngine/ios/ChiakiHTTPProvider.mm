@@ -12,8 +12,6 @@
 using namespace libchiaking;
 using namespace libchiaking::platform;
 
-namespace {
-
 @interface ChiakiHTTPRedirectDelegate : NSObject <NSURLSessionTaskDelegate>
 @end
 
@@ -40,6 +38,10 @@ willPerformHTTPRedirection:(NSHTTPURLResponse *)response
 }
 
 @end
+
+namespace {
+
+
 
 struct HTTPResult {
     NSData *data = nil;
