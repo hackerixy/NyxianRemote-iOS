@@ -1220,7 +1220,8 @@ extern "C" const char *nyxian_start_local_stream(
     std::uint32_t bitrate_kbps,
     std::uint32_t audio_buffer_ms,
     std::uint8_t audio_enabled,
-    std::uint8_t reconnect
+    std::uint8_t reconnect,
+    std::uint8_t over_internet
 ) {
     std::lock_guard lock(streamMutex);
 
@@ -1271,9 +1272,11 @@ extern "C" const char *nyxian_start_local_stream(
     next->media = std::make_unique<IOSMediaSink>(audio_enabled != 0, audio_buffer_ms);
     next->events = std::make_unique<IOSSessionEvents>(*next);
 
-    auto started = runtime->engine->play().start_on_console(
-        user, console, preferences, *next->media, *next->events
-    );
+    auto started = over_internet
+        ? runtime->engine->play().start_over_internet(
+              user, console, preferences, *next->media, *next->events)
+        : runtime->engine->play().start_on_console(
+              user, console, preferences, *next->media, *next->events);
     if (!started) {
         streamResultBuffer =
             "{\"success\":false,\"message\":\"Chiaki-ng refused to start the local session (reason " +
@@ -1289,7 +1292,9 @@ extern "C" const char *nyxian_start_local_stream(
         next->status = "Connecting to " + console->name() + "…";
     }
     activeStream = std::move(next);
-    streamResultBuffer = "{\"success\":true,\"message\":\"Local Remote Play session started. Waiting for the PS5 stream…\"}";
+    streamResultBuffer = over_internet
+        ? "{\"success\":true,\"message\":\"Internet Remote Play session started. Waiting for the PS5 stream…\"}"
+        : "{\"success\":true,\"message\":\"Local Remote Play session started. Waiting for the PS5 stream…\"}";
     return streamResultBuffer.c_str();
 }
 
