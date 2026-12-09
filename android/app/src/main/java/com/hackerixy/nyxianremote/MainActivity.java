@@ -802,14 +802,14 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1);
         titleLp.leftMargin = dp(9);
         playerTopBar.addView(title, titleLp);
-        Button stats = compactPlayerButton("STATS");
+        Button stats = compactPlayerButton("INFO");
         stats.setOnClickListener(v -> {
             playerStatsVisible = !playerStatsVisible;
             if (playerStats != null) playerStats.setVisibility(playerStatsVisible ? View.VISIBLE : View.GONE);
             scheduleHudHide();
         });
         playerTopBar.addView(stats);
-        playerStats = text("REMOTE PLAY  •  " + selectedQualityLabel() + "  •  " + nativeSessionStatus(),
+        playerStats = text("SESSION INFO  •  " + selectedQualityLabel() + "  •  " + nativeSessionStatus(),
                 10, 0xFFE3E9F5, false);
         playerStats.setPadding(dp(10), dp(8), dp(10), dp(8));
         playerStats.setBackground(rounded(0x99070A12, 0x22FFFFFF, 10));
@@ -1210,7 +1210,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (current != null && !current.isEmpty()) { status.setText(current); if (playerStatus != null) playerStatus.setText(current);
-                    if (playerStats != null && playerStatsVisible) playerStats.setText("REMOTE PLAY  •  " + selectedQualityLabel() + "  •  " + current); }
+                    if (playerStats != null && playerStatsVisible) playerStats.setText("SESSION INFO  •  " + selectedQualityLabel() + "  •  " + current); }
                     if (!current.contains("disconnected") && !current.contains("ended"))
                         sessionHandler.postDelayed(this, 1000);
                 });
