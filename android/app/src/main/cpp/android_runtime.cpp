@@ -213,7 +213,9 @@ AndroidRuntime::AndroidRuntime() : state_(std::make_unique<State>()) {
       state_->platform,
       libchiaking::ChiakiNg::Stores{
           state_->credentials, state_->consoles, state_->datacenters, &state_->devices,
-          state_->records});
+          state_->records},
+      libchiaking::ChiakiNg::Settings{
+          .stun_servers = {"stun.l.google.com:19302", "stun.cloudflare.com:3478"}});
   if (!opened) {
     status_ = opened.error() == libchiaking::ChiakiNg::Missing::http
                   ? "Chiaki-ng startup failed: HTTP provider unavailable."
