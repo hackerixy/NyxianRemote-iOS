@@ -101,7 +101,10 @@ public final class MainActivity extends Activity {
         savedName = prefs.getString("name", "My PlayStation 5");
         buildUI();
         refreshConsole();
-        status.setText(nativeInitialize());
+        status.setText(nativeInitialize() + "\n" +
+                (SecureStore.selfTest(getApplicationContext())
+                    ? "Android Keystore encryption is available."
+                    : "WARNING: Android Keystore secure storage is unavailable."));
     }
 
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
