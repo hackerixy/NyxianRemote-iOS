@@ -49,6 +49,10 @@ class AndroidRuntime::AndroidSessionEvents final : public libchiaking::play::Ses
     std::lock_guard lock(mutex_);
     status_ = "Remote Play session ended. Check the PS5 and network, then reconnect.";
   }
+  auto status() const -> std::string {
+    std::lock_guard lock(mutex_);
+    return status_;
+  }
  private:
   std::mutex mutex_;
   std::string status_{"Remote Play ready."};
@@ -321,6 +325,11 @@ auto AndroidRuntime::start_remote_play(ANativeWindow* window, std::uint32_t heig
   }
   session_ = *started;
   return "Remote Play connection started. Waiting for the PS5 video stream…";
+}
+
+auto AndroidRuntime::session_status() const -> std::string {
+  if (!session_events_) return session_ ? "Remote Play session is active." : "Remote Play is disconnected.";
+  return session_events_->status();
 }
 
 auto AndroidRuntime::send_controller_state(
@@ -671,5 +680,12 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeGiveWatchPartyGuestSeat(
   const std::string value{chars};
   env->ReleaseStringUTFChars(account_id, chars);
   const auto result = nyxian::android::initialize_runtime().give_watch_party_guest_seat(value);
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeSessionStatus(
+    JNIEnv* env, jobject) {
+  const auto result = nyxian::android::initialize_runtime().session_status();
   return env->NewStringUTF(result.c_str());
 }
