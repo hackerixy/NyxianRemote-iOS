@@ -3,6 +3,10 @@ package com.hackerixy.nyxianremote;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.RenderEffect;
+import android.os.Build;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -12,7 +16,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.Surface;
 import android.view.SurfaceHolder;
-import android.view.SurfaceView;
+import android.view.TextureView;
+import android.graphics.SurfaceTexture;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.content.pm.ActivityInfo;
@@ -102,7 +107,9 @@ public final class MainActivity extends Activity {
     private final Runnable hidePlayerHud = () -> { if (playerMode) setPlayerHudVisible(false); };
     private ScaleGestureDetector playerScaleDetector;
     private TextView status, consoleTitle, consoleDetails, qrDetails, watchPartyDetails;
-    private SurfaceView streamSurface;
+    private TextureView streamSurface;
+    private Surface activeStreamSurface;
+    private String playerVisualFilter = "Original";
     private ImageView qrImage;
     private EditText ipInput, pairingPinInput, watchReplyInput, watchCodeInput, watchGuestAccountInput;
     private String savedIp = "";
@@ -441,8 +448,25 @@ public final class MainActivity extends Activity {
         video.addView(sectionHeading("REMOTE PLAY PLAYER"));
         TextView videoHint = text("Waiting for a Remote Play session", 12, 0xFF9DA8C0, false);
         videoHint.setGravity(Gravity.CENTER);
-        streamSurface = new SurfaceView(this);
+        streamSurface = new TextureView(this);
+        streamSurface.setOpaque(true);
         streamSurface.setBackgroundColor(Color.BLACK);
+        streamSurface.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
+                if (activeStreamSurface != null) activeStreamSurface.release();
+                activeStreamSurface = new Surface(texture);
+                nativeSetSurface(activeStreamSurface);
+            }
+            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {
+                if (activeStreamSurface != null) nativeSetSurface(activeStreamSurface);
+            }
+            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
+                nativeReleaseSurface();
+                if (activeStreamSurface != null) { activeStreamSurface.release(); activeStreamSurface = null; }
+                return true;
+            }
+            @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
+        });
         LinearLayout.LayoutParams surfaceLp = new LinearLayout.LayoutParams(-1, dp(205));
         surfaceLp.topMargin = dp(12);
         video.addView(streamSurface, surfaceLp);
@@ -802,6 +826,16 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1);
         titleLp.leftMargin = dp(9);
         playerTopBar.addView(title, titleLp);
+        Button controlsToggle = compactPlayerButton("CTRL");
+        controlsToggle.setOnClickListener(v -> {
+            if (playerControls != null) playerControls.setVisibility(
+                    playerControls.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            scheduleHudHide();
+        });
+        playerTopBar.addView(controlsToggle);
+        Button filter = compactPlayerButton("FX");
+        filter.setOnClickListener(v -> showPlayerFilters());
+        playerTopBar.addView(filter);
         Button stats = compactPlayerButton("INFO");
         stats.setOnClickListener(v -> {
             playerStatsVisible = !playerStatsVisible;
@@ -964,6 +998,70 @@ public final class MainActivity extends Activity {
             }
             scheduleHudHide();
         }).show();
+    }
+
+    private void showPlayerFilters() {
+        String[] filters = {"Original", "Vivid", "Monochrome", "Noir", "Sepia", "Warm", "Cool",
+                "Cinema", "Vintage", "Arcade", "Night", "Bright", "Soft", "High Contrast",
+                "Emerald", "Crimson"};
+        new AlertDialog.Builder(this).setTitle("Visual filter").setSingleChoiceItems(filters,
+                java.util.Arrays.asList(filters).indexOf(playerVisualFilter), (dialog, which) -> {
+                    playerVisualFilter = filters[which];
+                    applyPlayerVisualFilter();
+                    dialog.dismiss();
+                    scheduleHudHide();
+                }).setNegativeButton("CLOSE", null).show();
+    }
+
+    private void applyPlayerVisualFilter() {
+        if (streamSurface == null) return;
+        if (Build.VERSION.SDK_INT < 31) {
+            if (!"Original".equals(playerVisualFilter))
+                Toast.makeText(this, "Live visual filters require Android 12 or later.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if ("Original".equals(playerVisualFilter)) {
+            streamSurface.setRenderEffect(null);
+            return;
+        }
+        ColorMatrix matrix = new ColorMatrix();
+        switch (playerVisualFilter) {
+            case "Monochrome": matrix.setSaturation(0f); break;
+            case "Noir": matrix.setSaturation(0f); matrix.postConcat(contrastMatrix(1.55f, 0f)); break;
+            case "Vivid": matrix.setSaturation(1.55f); matrix.postConcat(contrastMatrix(1.12f, 5f)); break;
+            case "Sepia": matrix.setSaturation(0.55f); matrix.postConcat(tintMatrix(1f, .83f, .62f)); break;
+            case "Vintage": matrix.setSaturation(.55f); matrix.postConcat(tintMatrix(1f, .83f, .62f)); matrix.postConcat(contrastMatrix(.9f, 0f)); break;
+            case "Warm": matrix.setSaturation(1.12f); matrix.postConcat(tintMatrix(1f, .94f, .82f)); break;
+            case "Cool": matrix.setSaturation(1.08f); matrix.postConcat(tintMatrix(.84f, .92f, 1f)); break;
+            case "Cinema": matrix.setSaturation(.82f); matrix.postConcat(contrastMatrix(1.2f, -6f)); break;
+            case "Arcade": matrix.setSaturation(1.8f); matrix.postConcat(contrastMatrix(1.3f, 4f)); break;
+            case "Night": matrix.setSaturation(1f); matrix.postConcat(tintMatrix(.82f, .9f, 1f)); matrix.postConcat(contrastMatrix(1.12f, -20f)); break;
+            case "Bright": matrix.setSaturation(1.08f); matrix.postConcat(contrastMatrix(1.04f, 20f)); break;
+            case "Soft": matrix.setSaturation(.85f); matrix.postConcat(contrastMatrix(.88f, 6f)); break;
+            case "High Contrast": matrix.setSaturation(1.12f); matrix.postConcat(contrastMatrix(1.45f, 0f)); break;
+            case "Emerald": matrix.setSaturation(1.15f); matrix.postConcat(tintMatrix(.82f, 1f, .88f)); break;
+            case "Crimson": matrix.setSaturation(1.18f); matrix.postConcat(tintMatrix(1f, .82f, .84f)); break;
+        }
+        streamSurface.setRenderEffect(RenderEffect.createColorFilterEffect(new ColorMatrixColorFilter(matrix)));
+    }
+
+    private ColorMatrix contrastMatrix(float contrast, float brightness) {
+        float translate = 128f * (1f - contrast) + brightness;
+        return new ColorMatrix(new float[] {
+                contrast, 0, 0, 0, translate,
+                0, contrast, 0, 0, translate,
+                0, 0, contrast, 0, translate,
+                0, 0, 0, 1, 0
+        });
+    }
+
+    private ColorMatrix tintMatrix(float red, float green, float blue) {
+        return new ColorMatrix(new float[] {
+                red, 0, 0, 0, 0,
+                0, green, 0, 0, 0,
+                0, 0, blue, 0, 0,
+                0, 0, 0, 1, 0
+        });
     }
 
     private String selectedQualityLabel() {
@@ -1151,11 +1249,11 @@ public final class MainActivity extends Activity {
     }
 
     private void startRemotePlayOnReadySurface() {
-        if (!playerMode || streamSurface == null || !streamSurface.getHolder().getSurface().isValid()) {
+        if (!playerMode || streamSurface == null || activeStreamSurface == null || !activeStreamSurface.isValid()) {
             if (playerMode) playerStage.postDelayed(this::startRemotePlayOnReadySurface, 300);
             return;
         }
-        Surface surface = streamSurface.getHolder().getSurface();
+        Surface surface = activeStreamSurface;
         int selectedQuality = qualityPicker == null ? 0 : qualityPicker.getSelectedItemPosition();
         int height = selectedQuality == 1 ? 1080 : selectedQuality == 2 ? 540 : 720;
         int fps = selectedQuality == 2 ? 30 : 60;
