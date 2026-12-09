@@ -14,6 +14,33 @@ using namespace libchiaking::platform;
 
 namespace {
 
+@interface ChiakiHTTPRedirectDelegate : NSObject <NSURLSessionTaskDelegate>
+@end
+
+@implementation ChiakiHTTPRedirectDelegate
+
+- (void)URLSession:(NSURLSession *)session
+              task:(NSURLSessionTask *)task
+willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+        newRequest:(NSURLRequest *)request
+ completionHandler:(void (^)(NSURLRequest * _Nullable))completionHandler {
+    NSURL *url = response.URL;
+    NSString *host = url.host.lowercaseString;
+    NSString *path = url.path;
+    BOOL isPSNAuthorizeRedirect =
+        [host isEqualToString:@"ca.account.sony.com"] &&
+        ([path isEqualToString:@"/api/authz/v3/oauth/authorize"] ||
+         [path isEqualToString:@"/api/v1/oauth/authorize"]);
+
+    // Chiaki-ng must inspect the original 302 Location header to extract the
+    // one-time OAuth authorization code. Following it turns the redirect into
+    // a final 200 HTML page and incorrectly looks like an interactive-login
+    // challenge.
+    completionHandler(isPSNAuthorizeRedirect ? nil : request);
+}
+
+@end
+
 struct HTTPResult {
     NSData *data = nil;
     NSHTTPURLResponse *response = nil;
@@ -145,8 +172,14 @@ auto nyxian::ChiakiHTTPProvider::perform(
 
         __block HTTPResult result;
 
+        // Keep OAuth authorize redirects intact so the PSN auth layer can
+        // validate the redirect URI and extract its one-time authorization code.
+        ChiakiHTTPRedirectDelegate *redirectDelegate =
+            [[ChiakiHTTPRedirectDelegate alloc] init];
         NSURLSession *session =
-            [NSURLSession sessionWithConfiguration:configuration];
+            [NSURLSession sessionWithConfiguration:configuration
+                                          delegate:redirectDelegate
+                                     delegateQueue:nil];
 
         NSURLSessionDataTask *task =
             [session dataTaskWithRequest:nativeRequest
