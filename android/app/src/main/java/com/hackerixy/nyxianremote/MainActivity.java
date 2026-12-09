@@ -3,6 +3,9 @@ package com.hackerixy.nyxianremote;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.RenderEffect;
@@ -106,7 +109,7 @@ public final class MainActivity extends Activity {
     private final Handler hudHandler = new Handler(Looper.getMainLooper());
     private final Runnable hidePlayerHud = () -> { if (playerMode) setPlayerHudVisible(false); };
     private ScaleGestureDetector playerScaleDetector;
-    private TextView status, consoleTitle, consoleDetails, qrDetails, watchPartyDetails;
+    private TextView status, consoleTitle, consoleDetails, consoleBadge, qrDetails, watchPartyDetails;
     private TextureView streamSurface;
     private Surface activeStreamSurface;
     private String playerVisualFilter = "Original";
@@ -126,6 +129,7 @@ public final class MainActivity extends Activity {
         var prefs = getSharedPreferences("nyxian", MODE_PRIVATE);
         savedIp = prefs.getString("ip", "");
         savedName = prefs.getString("name", "My PlayStation 5");
+        connectionMode = prefs.getString("connection_mode", "local");
         buildUI();
         refreshConsole();
         status.setText(nativeInitialize() + "\n" +
@@ -166,10 +170,8 @@ public final class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setOrientation(LinearLayout.HORIZONTAL);
-        TextView logo = text("PS", 25, Color.WHITE, true);
-        logo.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
-        logo.setLetterSpacing(-0.08f);
-        header.addView(logo);
+        PlayStationMark logo = new PlayStationMark(this);
+        header.addView(logo, new LinearLayout.LayoutParams(dp(38), dp(38)));
         TextView brand = text("NYXIAN", 20, Color.WHITE, true);
         brand.setLetterSpacing(0.10f);
         LinearLayout.LayoutParams brandLp = new LinearLayout.LayoutParams(-2, -2);
@@ -189,10 +191,7 @@ public final class MainActivity extends Activity {
         addConsole.setWidth(dp(44));
         addConsole.setHeight(dp(44));
         addConsole.setBackground(rounded(0x1AFFFFFF, 0x22FFFFFF, 24));
-        addConsole.setOnClickListener(v -> {
-            if (ipInput != null) ipInput.requestFocus();
-            scroll.smoothScrollTo(0, ipInput == null ? 0 : ipInput.getTop());
-        });
+        addConsole.setOnClickListener(v -> showEditConsoleDialog());
         header.addView(addConsole);
         root.addView(header);
 
@@ -212,21 +211,21 @@ public final class MainActivity extends Activity {
         console.setBackground(rounded(0xFF1D315F, 0xFF344B7A, 22));
         LinearLayout consoleTop = new LinearLayout(this);
         consoleTop.setGravity(Gravity.CENTER_VERTICAL);
-        TextView consoleLabel = text("🎮  C O N S O L E", 11, 0xFFB8C5E2, true);
-        consoleLabel.setLetterSpacing(0.12f);
+        TextView consoleLabel = text("🎮  CONSOLE", 11, 0xFFB8C5E2, true);
+        consoleLabel.setLetterSpacing(0.18f);
         consoleTop.addView(consoleLabel);
         View consoleSpacer = new View(this);
         consoleTop.addView(consoleSpacer, new LinearLayout.LayoutParams(0, 1, 1));
-        TextView consoleBadge = text(savedIp.isEmpty() ? "NOT ADDED" : "SAVED", 10,
+        consoleBadge = text(savedIp.isEmpty() ? "NOT ADDED" : "SAVED", 10,
                 savedIp.isEmpty() ? 0xFFFFC46B : 0xFFFFD21F, true);
         consoleTop.addView(consoleBadge);
         console.addView(consoleTop);
 
-        TextView consoleGlyph = text("PS", 66, Color.WHITE, true);
-        consoleGlyph.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
-        consoleGlyph.setLetterSpacing(-0.08f);
-        consoleGlyph.setGravity(Gravity.CENTER);
-        console.addView(consoleGlyph, top(34));
+        PlayStationMark consoleGlyph = new PlayStationMark(this);
+        LinearLayout.LayoutParams markLp = new LinearLayout.LayoutParams(dp(86), dp(86));
+        markLp.gravity = Gravity.CENTER_HORIZONTAL;
+        markLp.topMargin = dp(28);
+        console.addView(consoleGlyph, markLp);
         consoleTitle = text(savedIp.isEmpty() ? "No console added" : savedName, 22, Color.WHITE, true);
         console.addView(consoleTitle, top(26));
         consoleDetails = text(savedIp.isEmpty()
@@ -269,10 +268,7 @@ public final class MainActivity extends Activity {
         Button connect = button("▶  Connect Locally");
         connect.setTextSize(16);
         connect.setMinHeight(dp(54));
-        connect.setOnClickListener(v -> {
-            connect.setText("Starting Remote Play…");
-            startRemotePlay();
-        });
+        connect.setOnClickListener(v -> startConnection());
         connection.addView(connect, top(16));
         Runnable updateModeStyle = () -> {
             localTile.setBackground(rounded(connectionMode.equals("local") ? 0xFF20232D : 0xFF22242D,
@@ -288,8 +284,8 @@ public final class MainActivity extends Activity {
                     ? "Connect to your paired PS5 over the internet."
                     : "Connect when your phone and PS5 are on the same Wi-Fi.");
         };
-        localTile.setOnClickListener(v -> { connectionMode = "local"; updateModeStyle.run(); });
-        remoteTile.setOnClickListener(v -> { connectionMode = "remote"; updateModeStyle.run(); });
+        localTile.setOnClickListener(v -> { connectionMode = "local"; getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("connection_mode", connectionMode).apply(); updateModeStyle.run(); });
+        remoteTile.setOnClickListener(v -> { connectionMode = "remote"; getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("connection_mode", connectionMode).apply(); updateModeStyle.run(); });
         updateModeStyle.run();
         root.addView(connection, top(20));
 
@@ -589,6 +585,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showPairingPinDialog() {
+        if (ipInput != null && !savedIp.isEmpty()) ipInput.setText(savedIp);
         EditText pin = new EditText(this);
         pin.setSingleLine(true);
         pin.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -755,6 +752,42 @@ public final class MainActivity extends Activity {
         }, 5000);
     }
 
+    private final class PlayStationMark extends View {
+        private final Paint markPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path markPath = new Path();
+        PlayStationMark(Context context) { super(context); markPaint.setColor(Color.WHITE); markPaint.setStyle(Paint.Style.FILL); }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            canvas.save();
+            canvas.scale(w / 100f, h / 100f);
+            // Compact custom PlayStation-inspired monogram: upright P and sweeping base.
+            markPath.reset();
+            markPath.moveTo(39, 7); markPath.cubicTo(39, 4, 42, 5, 46, 6);
+            markPath.cubicTo(65, 11, 76, 18, 76, 34);
+            markPath.cubicTo(76, 49, 64, 51, 51, 47);
+            markPath.lineTo(51, 42); markPath.cubicTo(61, 45, 66, 43, 66, 34);
+            markPath.cubicTo(66, 25, 59, 20, 48, 17);
+            markPath.lineTo(48, 83); markPath.lineTo(39, 88); markPath.close();
+            canvas.drawPath(markPath, markPaint);
+            markPath.reset();
+            markPath.moveTo(35, 60); markPath.lineTo(12, 70);
+            markPath.cubicTo(4, 74, 7, 79, 17, 80);
+            markPath.cubicTo(30, 82, 44, 77, 58, 71);
+            markPath.lineTo(80, 62); markPath.cubicTo(87, 60, 94, 62, 96, 66);
+            markPath.cubicTo(98, 71, 91, 75, 83, 78);
+            markPath.lineTo(52, 91); markPath.lineTo(52, 84);
+            markPath.lineTo(79, 73); markPath.cubicTo(84, 71, 85, 69, 81, 69);
+            markPath.cubicTo(78, 69, 73, 71, 67, 73);
+            markPath.cubicTo(47, 81, 28, 89, 12, 85);
+            markPath.cubicTo(-2, 82, 0, 73, 12, 68);
+            markPath.lineTo(35, 58); markPath.close();
+            canvas.drawPath(markPath, markPaint);
+            canvas.restore();
+        }
+    }
+
     private GradientDrawable rounded(int color, int strokeColor, int radius) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
@@ -805,8 +838,34 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = dp(margin); return p;
     }
     private void refreshConsole() {
-        if (savedIp.isEmpty()) { consoleTitle.setText("No console added"); consoleDetails.setText("Search your local network or enter your PS5 address."); }
-        else { consoleTitle.setText(savedName); consoleDetails.setText("Saved • " + savedIp); }
+        if (savedIp.isEmpty()) {
+            consoleTitle.setText("No console added");
+            consoleDetails.setText("Find your PS5 or add your console address.");
+            if (consoleBadge != null) { consoleBadge.setText("NOT ADDED"); consoleBadge.setTextColor(0xFFFFC46B); }
+        } else {
+            consoleTitle.setText(savedName);
+            consoleDetails.setText("IP address: " + savedIp);
+            if (consoleBadge != null) { consoleBadge.setText("SAVED"); consoleBadge.setTextColor(0xFFFFD21F); }
+        }
+    }
+
+    private void startConnection() {
+        if (savedIp.isEmpty() && "local".equals(connectionMode)) {
+            new AlertDialog.Builder(this).setTitle("Add your PS5")
+                    .setMessage("Add or discover your console before starting a local Remote Play session.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Add Console", (d, w) -> showEditConsoleDialog()).show();
+            return;
+        }
+        boolean paired = getSharedPreferences("nyxian", MODE_PRIVATE).getBoolean("paired", false);
+        if (!paired) {
+            new AlertDialog.Builder(this).setTitle("Pair PlayStation first")
+                    .setMessage("Pair this Android device with your PS5 before starting Remote Play.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Pair PlayStation", (d, w) -> showPairingOptionsDialog()).show();
+            return;
+        }
+        startRemotePlay();
     }
     private void discover() {
         status.setText("Searching your local network for PlayStation 5…");
@@ -1404,7 +1463,14 @@ public final class MainActivity extends Activity {
         status.setText("Registering this device with your PS5…");
         worker.execute(() -> {
             String result = nativePairAtHome(host, pin);
-            runOnUiThread(() -> status.setText(result));
+            runOnUiThread(() -> {
+                status.setText(result);
+                boolean success = result != null && (result.toLowerCase().contains("success")
+                        || result.toLowerCase().contains("paired")
+                        || result.toLowerCase().contains("registered"));
+                if (success) getSharedPreferences("nyxian", MODE_PRIVATE).edit().putBoolean("paired", true).apply();
+                refreshConsole();
+            });
         });
     }
 
@@ -1476,7 +1542,7 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Enter a valid IPv4 address.", Toast.LENGTH_SHORT).show(); return;
         }
         savedIp = ip; savedName = name;
-        getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("ip", ip).putString("name", name).apply();
+        getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("ip", ip).putString("name", name).putBoolean("paired", false).apply();
         ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(ipInput.getWindowToken(), 0);
         refreshConsole(); status.setText("Console saved. Sign in to PSN, pair this PS5, then start Remote Play.");
     }
