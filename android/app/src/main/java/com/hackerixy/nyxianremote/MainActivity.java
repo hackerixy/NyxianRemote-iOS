@@ -142,8 +142,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout features = card();
         features.addView(text("NYXIAN FEATURES", 11, 0xFF9DA8C0, true));
-        features.addView(text("•  Native PS5 network discovery\n•  Saved console profiles\n•  Chiaki-ng runtime with OpenSSL, HTTPS and WebSocket providers\n•  Native Chiaki-ng PSN QR sign-in
-•  Remote Play session and console pairing integration in progress", 14, Color.WHITE, false), top(12));
+        features.addView(text("•  Native PS5 network discovery\n•  Saved console profiles\n•  Chiaki-ng runtime with OpenSSL, HTTPS and WebSocket providers\n•  Native Chiaki-ng PSN QR sign-in\n•  Remote Play session and console pairing integration in progress", 14, Color.WHITE, false), top(12));
         root.addView(features, top(16));
 
         status = text("Ready to search your network.", 13, 0xFFB7C1D8, false);
@@ -201,9 +200,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 status.setText(result);
                 if (qrDetails != null && !isFinishing()) {
-                    qrDetails.setText(qrDetails.getText() + "
-
-" + result);
+                    qrDetails.setText(qrDetails.getText() + "\n\n" + result);
                 }
             });
         });
