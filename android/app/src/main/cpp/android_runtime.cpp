@@ -54,7 +54,7 @@ class AndroidRuntime::AndroidSessionEvents final : public libchiaking::play::Ses
     return status_;
   }
  private:
-  std::mutex mutex_;
+  mutable std::mutex mutex_;
   std::string status_{"Remote Play ready."};
 };
 
