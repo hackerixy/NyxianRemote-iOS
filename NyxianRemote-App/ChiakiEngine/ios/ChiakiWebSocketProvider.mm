@@ -1,6 +1,14 @@
 #import "ChiakiWebSocketProvider.h"
 #import <Foundation/Foundation.h>
 
+// Some SDK header variants omit the NSURLSession WebSocket factory declaration
+// even though the iOS runtime provides it (iOS 13+). Declare the public API
+// locally so Objective-C++ can compile against those SDK variants.
+@interface NSURLSession (NyxianWebSocketFactory)
+- (NSURLSessionWebSocketTask *)webSocketTaskWithRequest:(NSURLRequest *)request
+                                              protocols:(NSArray<NSString *> *)protocols;
+@end
+
 #include <atomic>
 #include <chrono>
 #include <cstddef>
