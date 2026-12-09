@@ -208,7 +208,7 @@ public final class MainActivity extends Activity {
         // console identity, then the two primary actions. Editing and pairing open
         // focused dialogs instead of exposing form fields permanently on the card.
         LinearLayout console = card();
-        console.setBackground(rounded(0xFF1D315F, 0xFF344B7A, 22));
+        console.setBackground(gradientCard());
         LinearLayout consoleTop = new LinearLayout(this);
         consoleTop.setGravity(Gravity.CENTER_VERTICAL);
         TextView consoleLabel = text("🎮  CONSOLE", 11, 0xFFB8C5E2, true);
@@ -398,12 +398,8 @@ public final class MainActivity extends Activity {
         quick.addView(sectionHeading("QUICK ACCESS"));
         LinearLayout quickRow = new LinearLayout(this);
         quickRow.setOrientation(LinearLayout.HORIZONTAL);
-        Button controllerQuick = button("🎮\nController\nOpen player controls");
-        Button settingsQuick = button("⚙\nSettings\nStream & performance");
-        controllerQuick.setTextSize(12);
-        settingsQuick.setTextSize(12);
-        controllerQuick.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        settingsQuick.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        LinearLayout controllerQuick = quickAccessTile("🎮", "Controller", "Open player controls");
+        LinearLayout settingsQuick = quickAccessTile("⚙", "Settings", "Stream & performance");
         LinearLayout.LayoutParams quickLp = new LinearLayout.LayoutParams(0, dp(112), 1);
         quickLp.rightMargin = dp(6);
         quickRow.addView(controllerQuick, quickLp);
@@ -411,6 +407,13 @@ public final class MainActivity extends Activity {
         quickLp2.leftMargin = dp(6);
         quickRow.addView(settingsQuick, quickLp2);
         quick.addView(quickRow, top(12));
+        controllerQuick.setOnClickListener(v -> {
+            if (playerMode) return;
+            startConnection();
+        });
+        settingsQuick.setOnClickListener(v -> {
+            scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, streamSettings.getTop() + root.getTop())));
+        });
         root.addView(quick, top(22));
 
         // Status + engine information follow the same order as iOS.
@@ -535,6 +538,31 @@ public final class MainActivity extends Activity {
 
         polishTree(root);
         // Keep the home screen clean; chat is opened from its dedicated feature entry.
+    }
+
+    private GradientDrawable gradientCard() {
+        GradientDrawable drawable = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF203A75, 0xFF172344, 0xFF151B32});
+        drawable.setCornerRadius(dp(22));
+        drawable.setStroke(dp(1), 0xFF344B7A);
+        return drawable;
+    }
+
+    private LinearLayout quickAccessTile(String icon, String title, String subtitle) {
+        LinearLayout tile = column();
+        tile.setPadding(dp(16), dp(15), dp(14), dp(14));
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setBackground(rounded(0x1AFFFFFF, 0x18FFFFFF, 17));
+        TextView symbol = text(icon, 22, ACCENT, true);
+        tile.addView(symbol);
+        TextView name = text(title, 16, Color.WHITE, true);
+        tile.addView(name, top(10));
+        TextView detail = text(subtitle, 11, 0xFF9DA8C0, false);
+        tile.addView(detail, top(4));
+        tile.setClickable(true);
+        tile.setFocusable(true);
+        return tile;
     }
 
     private LinearLayout connectionModeTile(String icon, String title, String subtitle) {
@@ -845,7 +873,11 @@ public final class MainActivity extends Activity {
         } else {
             consoleTitle.setText(savedName);
             consoleDetails.setText("IP address: " + savedIp);
-            if (consoleBadge != null) { consoleBadge.setText("SAVED"); consoleBadge.setTextColor(0xFFFFD21F); }
+            if (consoleBadge != null) {
+                boolean paired = getSharedPreferences("nyxian", MODE_PRIVATE).getBoolean("paired", false);
+                consoleBadge.setText(paired ? "PAIRED" : "SAVED");
+                consoleBadge.setTextColor(paired ? 0xFF5BE28B : 0xFFFFD21F);
+            }
         }
     }
 
