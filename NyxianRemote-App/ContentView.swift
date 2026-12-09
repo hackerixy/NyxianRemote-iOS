@@ -103,7 +103,7 @@ struct ContentView: View {
 
                         VStack(alignment: .leading, spacing: 10) {
                             sectionTitle("REMOTE PLAY ENGINE")
-                            Text("Local PS5 discovery and registration are available. Start a local session to test video, audio and touch controls. Internet Remote Play is not enabled yet.")
+                            Text("Local discovery and PSN-based internet pairing are supported. Pair your PS5 with your PlayStation Network account, then start Remote Play in local or internet mode.")
                                 .font(.system(size: 13))
                                 .foregroundStyle(.gray)
                                 .padding(16)
