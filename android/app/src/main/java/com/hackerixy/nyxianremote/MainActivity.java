@@ -3,6 +3,7 @@ package com.hackerixy.nyxianremote;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -15,17 +16,23 @@ import android.content.Context;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.UUID;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.WriterException;
+import com.google.zxing.qrcode.QRCodeWriter;
 
 public final class MainActivity extends Activity {
     static { System.loadLibrary("nyxian_discovery"); }
     private static native String nativeDiscover();
     static { System.loadLibrary("nyxian_decoder"); }
     private static native String nativeInitialize();
+    private native String nativeSignInWithQr(String correlationId);
     private native void nativeSetSurface(Surface surface);
     private native int nativeConfigureDecoder(String mime, int width, int height);
     private native int nativeQueueVideoFrame(byte[] frame, boolean render);
@@ -34,7 +41,8 @@ public final class MainActivity extends Activity {
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout root;
-    private TextView status, consoleTitle, consoleDetails;
+    private TextView status, consoleTitle, consoleDetails, qrDetails;
+    private ImageView qrImage;
     private EditText ipInput;
     private String savedIp = "";
     private String savedName = "My PlayStation 5";
@@ -125,9 +133,17 @@ public final class MainActivity extends Activity {
         manual.addView(save, top(10));
         root.addView(manual, top(16));
 
+        LinearLayout psn = card();
+        psn.addView(text("PLAYSTATION NETWORK", 11, 0xFF9DA8C0, true));
+        Button psnSignIn = button("SIGN IN WITH PSN QR");
+        psnSignIn.setOnClickListener(v -> startPsnQrSignIn());
+        psn.addView(psnSignIn, top(12));
+        root.addView(psn, top(16));
+
         LinearLayout features = card();
         features.addView(text("NYXIAN FEATURES", 11, 0xFF9DA8C0, true));
-        features.addView(text("•  Native PS5 network discovery\n•  Saved console profiles\n•  Chiaki-ng runtime with OpenSSL, HTTPS and WebSocket providers\n•  Remote Play session, PSN sign-in and pairing integration in progress", 14, Color.WHITE, false), top(12));
+        features.addView(text("•  Native PS5 network discovery\n•  Saved console profiles\n•  Chiaki-ng runtime with OpenSSL, HTTPS and WebSocket providers\n•  Native Chiaki-ng PSN QR sign-in
+•  Remote Play session and console pairing integration in progress", 14, Color.WHITE, false), top(12));
         root.addView(features, top(16));
 
         status = text("Ready to search your network.", 13, 0xFFB7C1D8, false);
@@ -167,6 +183,67 @@ public final class MainActivity extends Activity {
             });
         });
     }
+    private void startPsnQrSignIn() {
+        qrImage = new ImageView(this);
+        qrImage.setAdjustViewBounds(true);
+        qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        qrDetails = text("Requesting a sign-in code from PlayStation Network…", 14, Color.WHITE, false);
+        LinearLayout content = column();
+        content.setPadding(dp(18), dp(8), dp(18), dp(8));
+        content.addView(qrImage, new LinearLayout.LayoutParams(-1, dp(230)));
+        content.addView(qrDetails, top(10));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Sign in to PlayStation")
+                .setView(content).setNegativeButton("Cancel", (d, w) -> d.dismiss()).create();
+        dialog.show();
+        status.setText("Waiting for PlayStation Network sign-in code…");
+        worker.execute(() -> {
+            String result = nativeSignInWithQr(UUID.randomUUID().toString());
+            runOnUiThread(() -> {
+                status.setText(result);
+                if (qrDetails != null && !isFinishing()) {
+                    qrDetails.setText(qrDetails.getText() + "
+
+" + result);
+                }
+            });
+        });
+    }
+
+    public void onQrState(int step, String approvalUrl, String userCode) {
+        runOnUiThread(() -> {
+            if (isFinishing() || qrDetails == null) return;
+            if (step == 0) {
+                qrDetails.setText("Preparing secure PlayStation sign-in…");
+            } else if (step == 1) {
+                try {
+                    int size = dp(220);
+                    var matrix = new QRCodeWriter().encode(approvalUrl, BarcodeFormat.QR_CODE, size, size);
+                    Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                    for (int y = 0; y < size; y++) {
+                        for (int x = 0; x < size; x++) {
+                            bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+                        }
+                    }
+                    qrImage.setImageBitmap(bitmap);
+                    qrDetails.setText("Scan the QR code with your phone camera.\n\nApproval code: "
+                            + userCode + "\n\nWaiting for approval…");
+                    status.setText("Waiting for PSN approval.");
+                } catch (WriterException error) {
+                    qrDetails.setText("Open this approval address:\n" + approvalUrl
+                            + "\n\nCode: " + userCode);
+                }
+            } else if (step == 2) {
+                qrDetails.setText("Approved. Completing PlayStation sign-in…");
+                status.setText("PSN approved. Signing in…");
+            } else if (step == 3) {
+                qrDetails.setText("PlayStation account signed in.");
+                status.setText("PlayStation account signed in.");
+            } else if (step == 4) {
+                qrDetails.setText("PlayStation sign-in failed. Please try again.");
+            }
+        });
+    }
+
     private String field(String data, String key) {
         for (String line : data.split("\\n")) if (line.startsWith(key + "=")) return line.substring(key.length() + 1);
         return "";
