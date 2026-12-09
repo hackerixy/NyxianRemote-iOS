@@ -361,6 +361,21 @@ auto AndroidRuntime::verify_watch_party_guest(std::string_view code) -> std::str
   return "Verification submitted. Waiting for guest confirmation.";
 }
 
+auto AndroidRuntime::give_watch_party_guest_seat(std::string_view account_id) -> std::string {
+  if (!watch_session_ || !watch_observer_) return "No Watch Party is active.";
+  auto guest = watch_observer_->latest_guest();
+  if (!guest) return "Accept a guest reply before assigning a seat.";
+  auto account = libchiaking::AccountId::parse(account_id);
+  if (!account || account->value() == 0)
+    return "Enter the guest's valid numeric PSN Account ID.";
+  libchiaking::kakusan::GuestSeating seating;
+  seating.as = *account;
+  seating.preferred = libchiaking::controllers::SeatNumber::second();
+  auto seated = watch_session_->give_seat(*guest, seating);
+  if (!seated) return "Could not assign Player 2: " + std::string(seated.error().name());
+  return "Player 2 seat requested. Waiting for the PS5 to accept the guest.";
+}
+
 auto AndroidRuntime::watch_party_text() const -> std::string {
   return watch_observer_ ? watch_observer_->text() : "No Watch Party is active.";
 }
@@ -515,5 +530,16 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeVerifyWatchPartyGuest(
   const std::string value{chars};
   env->ReleaseStringUTFChars(code, chars);
   const auto result = nyxian::android::initialize_runtime().verify_watch_party_guest(value);
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeGiveWatchPartyGuestSeat(
+    JNIEnv* env, jobject, jstring account_id) {
+  const char* chars = env->GetStringUTFChars(account_id, nullptr);
+  if (!chars) return env->NewStringUTF("Could not read PSN account ID.");
+  const std::string value{chars};
+  env->ReleaseStringUTFChars(account_id, chars);
+  const auto result = nyxian::android::initialize_runtime().give_watch_party_guest_seat(value);
   return env->NewStringUTF(result.c_str());
 }
