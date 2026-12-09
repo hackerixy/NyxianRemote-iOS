@@ -274,7 +274,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout features = card();
         features.addView(text("NYXIAN FEATURES", 11, 0xFF9DA8C0, true));
-        features.addView(text("•  Native PS5 network discovery\n•  Saved console profiles\n•  Chiaki-ng runtime with OpenSSL, HTTPS and WebSocket providers\n•  Native Chiaki-ng PSN QR sign-in\n•  Remote Play session and console pairing integration in progress", 14, Color.WHITE, false), top(12));
+        features.addView(text("•  Native PS5 network discovery\n•  Saved console profiles\n•  Chiaki-ng runtime with OpenSSL, HTTPS and WebSocket providers\n•  Native Chiaki-ng PSN QR sign-in\n•  PSN-authenticated Remote Play and console pairing", 14, Color.WHITE, false), top(12));
         root.addView(features, top(16));
 
         status = text("Ready to search your network.", 13, 0xFFB7C1D8, false);
@@ -415,7 +415,7 @@ public final class MainActivity extends Activity {
         savedIp = ip; savedName = name;
         getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("ip", ip).putString("name", name).apply();
         ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(ipInput.getWindowToken(), 0);
-        refreshConsole(); status.setText("Console saved. Android Remote Play streaming is not enabled in this build yet.");
+        refreshConsole(); status.setText("Console saved. Sign in to PSN, pair this PS5, then start Remote Play.");
     }
 
 
