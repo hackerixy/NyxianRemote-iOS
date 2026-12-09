@@ -1472,10 +1472,10 @@ public final class MainActivity extends Activity {
             return;
         }
         Surface surface = activeStreamSurface;
-        int selectedQuality = qualityPicker == null ? 0 : qualityPicker.getSelectedItemPosition();
-        int height = selectedQuality == 1 ? 1080 : selectedQuality == 2 ? 540 : 720;
-        int fps = selectedQuality == 2 ? 30 : 60;
-        int bitrateKbps = selectedQuality == 1 ? 20000 : selectedQuality == 2 ? 5000 : 10000;
+        android.content.SharedPreferences prefs=getSharedPreferences("nyxian",MODE_PRIVATE);
+        int height=prefs.getInt("resolution",1080), fps=prefs.getInt("fps",60), bitrateKbps=prefs.getInt("bitrate",20000);
+        playerDisplayMode=prefs.getString("screen_mode","Native Aspect"); playerVisualFilter=prefs.getString("visual_filter","Original");
+        playerStatsVisible=prefs.getBoolean("show_stats",true); twoControllerMode=prefs.getBoolean("two_controllers",false);
         worker.execute(() -> {
             String result = nativeStartRemotePlay(surface, height, fps, bitrateKbps);
             runOnUiThread(() -> {
