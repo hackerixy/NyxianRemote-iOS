@@ -442,12 +442,9 @@ public final class MainActivity extends Activity {
         engine.addView(engineInfo, top(10));
         root.addView(engine, top(20));
 
-        // Player output and controls are below the iOS-equivalent home sections.
-        LinearLayout video = card();
-        videoContainer = video;
-        video.addView(sectionHeading("REMOTE PLAY PLAYER"));
-        TextView videoHint = text("Waiting for a Remote Play session", 12, 0xFF9DA8C0, false);
-        videoHint.setGravity(Gravity.CENTER);
+        // The video surface is created here but only attached in the full-screen
+        // player. This mirrors iOS RemotePlayView and avoids an embedded player
+        // and duplicate controller row at the bottom of the Android home screen.
         streamSurface = new TextureView(this);
         streamSurface.setOpaque(true);
         streamSurface.setBackgroundColor(Color.BLACK);
@@ -467,44 +464,18 @@ public final class MainActivity extends Activity {
             }
             @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
         });
-        LinearLayout.LayoutParams surfaceLp = new LinearLayout.LayoutParams(-1, dp(205));
-        surfaceLp.topMargin = dp(12);
-        video.addView(streamSurface, surfaceLp);
-        video.addView(videoHint, top(8));
+
+        LinearLayout streamSettings = card();
+        streamSettings.addView(sectionHeading("STREAM & PERFORMANCE"));
         qualityPicker = new Spinner(this);
         ArrayAdapter<String> qualityAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
                 new String[]{"Balanced • 720p 60 FPS", "High • 1080p 60 FPS", "Data saver • 540p 30 FPS"});
         qualityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         qualityPicker.setAdapter(qualityAdapter);
-        video.addView(sectionHeading("STREAM QUALITY"), top(14));
-        video.addView(qualityPicker, top(8));
-        Button startStream = button("Start Remote Play");
-        startStream.setOnClickListener(v -> startRemotePlay());
-        video.addView(startStream, top(12));
-        Button stopStream = button("Disconnect");
-        stopStream.setOnClickListener(v -> stopRemotePlay());
-        video.addView(stopStream, top(8));
-        LinearLayout touchOne = new LinearLayout(this);
-        touchOne.setOrientation(LinearLayout.HORIZONTAL);
-        addTouchButton(touchOne, "←", 1 << 4);
-        addTouchButton(touchOne, "↑", 1 << 6);
-        addTouchButton(touchOne, "↓", 1 << 7);
-        addTouchButton(touchOne, "→", 1 << 5);
-        video.addView(touchOne, top(12));
-        LinearLayout touchTwo = new LinearLayout(this);
-        touchTwo.setOrientation(LinearLayout.HORIZONTAL);
-        addTouchButton(touchTwo, "□", 1 << 2);
-        addTouchButton(touchTwo, "△", 1 << 3);
-        addTouchButton(touchTwo, "×", 1 << 0);
-        addTouchButton(touchTwo, "○", 1 << 1);
-        video.addView(touchTwo, top(6));
-        LinearLayout touchThree = new LinearLayout(this);
-        touchThree.setOrientation(LinearLayout.HORIZONTAL);
-        addTouchButton(touchThree, "L1", 1 << 8);
-        addTouchButton(touchThree, "OPTIONS", 1 << 12);
-        addTouchButton(touchThree, "R1", 1 << 9);
-        video.addView(touchThree, top(6));
-        root.addView(video, top(22));
+        streamSettings.addView(sectionHeading("STREAM QUALITY"), top(12));
+        streamSettings.addView(qualityPicker, top(8));
+        streamSettings.addView(text("Press Connect to open Remote Play directly in the immersive full-screen player.", 12, 0xFF9DA8C0, false), top(10));
+        root.addView(streamSettings, top(22));
 
         // Controller settings are retained, reachable from the iOS-style quick-access card.
         LinearLayout controllerMode = card();
@@ -557,7 +528,7 @@ public final class MainActivity extends Activity {
             scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, controllerMode.getTop() + root.getTop())));
         });
         settingsQuick.setOnClickListener(v -> {
-            scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, video.getTop() + root.getTop())));
+            scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, streamSettings.getTop() + root.getTop())));
         });
 
         TextView footer = text("NYXIAN REMOTE  •  VERSION 1.0", 10, 0xFF65708A, true);
@@ -1275,9 +1246,8 @@ public final class MainActivity extends Activity {
         if (streamSurface.getParent() instanceof ViewGroup) {
             ((ViewGroup) streamSurface.getParent()).removeView(streamSurface);
         }
-        LinearLayout.LayoutParams surfaceLp = new LinearLayout.LayoutParams(-1, dp(205));
-        surfaceLp.topMargin = dp(12);
-        videoContainer.addView(streamSurface, 2, surfaceLp);
+        // Keep the TextureView detached on the home screen. It is reattached
+        // only when the next Remote Play session enters full-screen mode.
         setContentView(homeView);
         playerStage = null;
         playerStatus = null;
