@@ -13,6 +13,9 @@ import android.view.View;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.content.pm.ActivityInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
 import android.widget.Button;
@@ -86,7 +89,15 @@ public final class MainActivity extends Activity {
     private View homeView;
     private FrameLayout playerStage;
     private TextView playerStatus;
+    private LinearLayout playerTopBar;
+    private View playerControls;
     private boolean playerMode = false;
+    private boolean playerHudVisible = true;
+    private int touchL2, touchR2;
+    private float playerZoom = 1f;
+    private final Handler hudHandler = new Handler(Looper.getMainLooper());
+    private final Runnable hidePlayerHud = () -> { if (playerMode) setPlayerHudVisible(false); };
+    private ScaleGestureDetector playerScaleDetector;
     private TextView status, consoleTitle, consoleDetails, qrDetails, watchPartyDetails;
     private SurfaceView streamSurface;
     private ImageView qrImage;
@@ -748,6 +759,7 @@ public final class MainActivity extends Activity {
     // after Start: full-screen video, compact top HUD and floating touch controls.
     private void startRemotePlay() {
         if (playerMode) return;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         showImmersivePlayer();
         playerStatus.setText("Starting PS5 Remote Play…");
         playerStage.postDelayed(this::startRemotePlayOnReadySurface, 450);
@@ -756,54 +768,60 @@ public final class MainActivity extends Activity {
     private void showImmersivePlayer() {
         if (playerMode) return;
         playerMode = true;
+        playerZoom = 1f;
+        touchL2 = touchR2 = 0;
         getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         playerStage = new FrameLayout(this);
         playerStage.setBackgroundColor(Color.BLACK);
-        if (streamSurface.getParent() instanceof ViewGroup) {
+        if (streamSurface.getParent() instanceof ViewGroup)
             ((ViewGroup) streamSurface.getParent()).removeView(streamSurface);
-        }
         playerStage.addView(streamSurface, new FrameLayout.LayoutParams(-1, -1));
-        playerStatus = text("Connecting to PlayStation…", 12, Color.WHITE, false);
+
+        playerStatus = text("Connecting to PlayStation…", 11, 0xFFD7DCE8, false);
         playerStatus.setMaxLines(1);
         TextView consoleLabel = text(savedName, 14, Color.WHITE, true);
-        TextView back = text("‹", 32, Color.WHITE, true);
-        back.setGravity(Gravity.CENTER);
-        back.setBackground(rounded(0x88000000, 0x44FFFFFF, 22));
+        Button back = button("‹");
+        back.setTextSize(24);
+        back.setMinWidth(dp(42));
+        back.setBackground(rounded(0x990A0D14, 0x44FFFFFF, 22));
         back.setOnClickListener(v -> stopRemotePlay());
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(10), dp(6), dp(10), dp(6));
-        topBar.setBackground(rounded(0x88000000, 0x22FFFFFF, 14));
-        topBar.addView(back, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        LinearLayout titleStack = column();
-        titleStack.addView(consoleLabel);
-        titleStack.addView(playerStatus, top(3));
+        playerTopBar = new LinearLayout(this);
+        playerTopBar.setGravity(Gravity.CENTER_VERTICAL);
+        playerTopBar.setPadding(dp(9), dp(6), dp(9), dp(6));
+        playerTopBar.setBackground(rounded(0xAA090C16, 0x33FFFFFF, 15));
+        playerTopBar.addView(back, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout title = column();
+        title.addView(consoleLabel);
+        title.addView(playerStatus, top(3));
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1);
-        titleLp.leftMargin = dp(10);
-        topBar.addView(titleStack, titleLp);
-        Button disconnect = button("×");
+        titleLp.leftMargin = dp(9);
+        playerTopBar.addView(title, titleLp);
+        Button stats = compactPlayerButton("STATS");
+        stats.setOnClickListener(v -> Toast.makeText(this,
+                "Live stream statistics are not exposed by the Android decoder yet.", Toast.LENGTH_LONG).show());
+        playerTopBar.addView(stats);
+        Button settings = compactPlayerButton("⚙");
+        settings.setOnClickListener(v -> showPlayerSettings());
+        playerTopBar.addView(settings);
+        Button disconnect = compactPlayerButton("×");
         disconnect.setTextSize(20);
-        disconnect.setMinWidth(dp(42));
         disconnect.setOnClickListener(v -> stopRemotePlay());
-        topBar.addView(disconnect, new LinearLayout.LayoutParams(dp(44), dp(42)));
+        playerTopBar.addView(disconnect);
         FrameLayout.LayoutParams topLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
-        topLp.setMargins(dp(10), dp(12), dp(10), 0);
-        playerStage.addView(topBar, topLp);
+        topLp.setMargins(dp(9), dp(10), dp(9), 0);
+        playerStage.addView(playerTopBar, topLp);
 
         LinearLayout controls = new LinearLayout(this);
-        controls.setGravity(Gravity.BOTTOM | Gravity.CENTER_VERTICAL);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setOrientation(LinearLayout.HORIZONTAL);
-        controls.setPadding(dp(10), dp(8), dp(10), dp(14));
-        controls.setBackground(rounded(0x66000000, 0x22FFFFFF, 20));
+        controls.setPadding(dp(8), dp(7), dp(8), dp(8));
+        controls.setBackground(rounded(0x66070A12, 0x22FFFFFF, 18));
         LinearLayout left = column();
         left.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        left.addView(overlayButton("L1", 1 << 8), top(3));
+        left.addView(createAnalogStick("L", true));
         LinearLayout dpadTop = new LinearLayout(this);
         addOverlayTouch(dpadTop, "▲", 1 << 6);
         left.addView(dpadTop);
@@ -812,10 +830,14 @@ public final class MainActivity extends Activity {
         addOverlayTouch(dpadBottom, "▼", 1 << 7);
         addOverlayTouch(dpadBottom, "▶", 1 << 5);
         left.addView(dpadBottom);
-        left.addView(overlayButton("L2", 1 << 10), top(3));
+        LinearLayout leftShoulders = new LinearLayout(this);
+        addTriggerTouch(leftShoulders, "L2", true);
+        addOverlayTouch(leftShoulders, "L1", 1 << 8);
+        left.addView(leftShoulders, top(3));
 
         LinearLayout right = column();
         right.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        right.addView(createAnalogStick("R", false));
         LinearLayout faceTop = new LinearLayout(this);
         addOverlayTouch(faceTop, "△", 1 << 3);
         addOverlayTouch(faceTop, "□", 1 << 2);
@@ -824,10 +846,10 @@ public final class MainActivity extends Activity {
         addOverlayTouch(faceBottom, "×", 1 << 0);
         addOverlayTouch(faceBottom, "○", 1 << 1);
         right.addView(faceBottom);
-        LinearLayout shoulders = new LinearLayout(this);
-        addOverlayTouch(shoulders, "R2", 1 << 11);
-        addOverlayTouch(shoulders, "R1", 1 << 9);
-        right.addView(shoulders, top(3));
+        LinearLayout rightShoulders = new LinearLayout(this);
+        addTriggerTouch(rightShoulders, "R2", false);
+        addOverlayTouch(rightShoulders, "R1", 1 << 9);
+        right.addView(rightShoulders, top(3));
         LinearLayout options = new LinearLayout(this);
         addOverlayTouch(options, "OPT", 1 << 12);
         addOverlayTouch(options, "PAD", 1 << 14);
@@ -835,12 +857,146 @@ public final class MainActivity extends Activity {
 
         controls.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
         View gap = new View(this);
-        controls.addView(gap, new LinearLayout.LayoutParams(dp(24), 1));
+        controls.addView(gap, new LinearLayout.LayoutParams(dp(16), 1));
         controls.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
         FrameLayout.LayoutParams controlLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        controlLp.setMargins(dp(10), 0, dp(10), dp(12));
+        controlLp.setMargins(dp(8), 0, dp(8), dp(8));
         playerStage.addView(controls, controlLp);
+        playerControls = controls;
+
+        Button ps = compactPlayerButton("PS");
+        ps.setTextSize(14);
+        ps.setBackground(rounded(0xAA111827, 0x66FFFFFF, 28));
+        ps.setTag("nyxian_ps_button");
+        FrameLayout.LayoutParams psLp = new FrameLayout.LayoutParams(dp(54), dp(48), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        psLp.topMargin = dp(65);
+        playerStage.addView(ps, psLp);
+        ps.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) { controllerButtons |= 1 << 15; sendTouchControllerState(); return true; }
+            if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                controllerButtons &= ~(1 << 15); sendTouchControllerState(); return true;
+            }
+            return true;
+        });
+
+        playerScaleDetector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScale(ScaleGestureDetector detector) {
+                playerZoom = Math.max(1f, Math.min(3f, playerZoom * detector.getScaleFactor()));
+                streamSurface.setScaleX(playerZoom);
+                streamSurface.setScaleY(playerZoom);
+                return true;
+            }
+        });
+        playerStage.setOnTouchListener((v, event) -> {
+            playerScaleDetector.onTouchEvent(event);
+            if (event.getPointerCount() == 1 && event.getAction() == MotionEvent.ACTION_UP) {
+                setPlayerHudVisible(!playerHudVisible);
+            }
+            return true;
+        });
         setContentView(playerStage);
+        setPlayerHudVisible(true);
+        scheduleHudHide();
+    }
+
+    private Button compactPlayerButton(String label) {
+        Button b = button(label);
+        b.setTextSize(10);
+        b.setMinWidth(dp(38));
+        b.setMinimumWidth(dp(38));
+        b.setPadding(dp(5), dp(4), dp(5), dp(4));
+        b.setBackground(rounded(0x990A0D14, 0x44FFFFFF, 20));
+        return b;
+    }
+
+    private void setPlayerHudVisible(boolean visible) {
+        playerHudVisible = visible;
+        if (playerTopBar != null) playerTopBar.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (playerMode) {
+            View ps = playerStage.findViewWithTag("nyxian_ps_button");
+            if (ps != null) ps.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void scheduleHudHide() {
+        hudHandler.removeCallbacks(hidePlayerHud);
+        hudHandler.postDelayed(hidePlayerHud, 5000);
+    }
+
+    private void showPlayerSettings() {
+        String[] choices = {"Show / hide touch controls", "Auto rotate", "Portrait", "Landscape",
+                "Reset zoom", "Disconnect"};
+        new AlertDialog.Builder(this).setTitle("Player settings").setItems(choices, (dialog, which) -> {
+            switch (which) {
+                case 0:
+                    if (playerControls != null) playerControls.setVisibility(
+                            playerControls.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                    break;
+                case 1: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); break;
+                case 2: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); break;
+                case 3: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); break;
+                case 4:
+                    playerZoom = 1f; streamSurface.setScaleX(1f); streamSurface.setScaleY(1f); break;
+                case 5: stopRemotePlay(); break;
+            }
+            scheduleHudHide();
+        }).show();
+    }
+
+    private View createAnalogStick(String label, boolean left) {
+        final int size = dp(70);
+        FrameLayout pad = new FrameLayout(this);
+        pad.setBackground(rounded(0x66000000, 0x66FFFFFF, 40));
+        View knob = new View(this);
+        knob.setBackground(rounded(0xCCFFFFFF, 0x66FFFFFF, 30));
+        FrameLayout.LayoutParams knobLp = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER);
+        pad.addView(knob, knobLp);
+        TextView title = text(label, 10, 0xCCFFFFFF, true);
+        title.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams titleLp = new FrameLayout.LayoutParams(-1, dp(16), Gravity.BOTTOM);
+        titleLp.bottomMargin = dp(4);
+        pad.addView(title, titleLp);
+        pad.setOnTouchListener((v, event) -> {
+            float cx = size / 2f, cy = size / 2f, radius = dp(18);
+            if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) knob.getLayoutParams();
+                p.gravity = Gravity.CENTER; p.leftMargin = 0; p.topMargin = 0; knob.setLayoutParams(p);
+                if (left) { leftX = 0; leftY = 0; } else { rightX = 0; rightY = 0; }
+                sendTouchControllerState(); return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_DOWN || event.getAction() == MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - cx, dy = event.getY() - cy;
+                float distance = (float)Math.sqrt(dx * dx + dy * dy);
+                float factor = distance > radius ? radius / distance : 1f;
+                dx *= factor; dy *= factor;
+                FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) knob.getLayoutParams();
+                p.gravity = Gravity.CENTER;
+                p.leftMargin = (int)dx; p.topMargin = (int)dy; knob.setLayoutParams(p);
+                int x = (int)(Math.max(-1f, Math.min(1f, dx / radius)) * 32767);
+                int y = (int)(Math.max(-1f, Math.min(1f, -dy / radius)) * 32767);
+                if (left) { leftX = x; leftY = y; } else { rightX = x; rightY = y; }
+                sendTouchControllerState(); return true;
+            }
+            return true;
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        lp.bottomMargin = dp(4);
+        pad.setLayoutParams(lp);
+        return pad;
+    }
+
+    private void addTriggerTouch(LinearLayout row, String label, boolean left) {
+        Button b = overlayButton(label, 0);
+        b.setTextSize(10);
+        b.setOnTouchListener((view, event) -> {
+            int value = event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL ? 0 : 255;
+            if (left) touchL2 = value; else touchR2 = value;
+            sendTouchControllerState();
+            return true;
+        });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(38), 1);
+        p.setMargins(dp(3), dp(3), dp(3), dp(3));
+        row.addView(b, p);
     }
 
     private Button overlayButton(String label, int bit) {
@@ -891,6 +1047,9 @@ public final class MainActivity extends Activity {
 
     private void leaveImmersivePlayer() {
         if (!playerMode) return;
+        hudHandler.removeCallbacks(hidePlayerHud);
+        controllerButtons = 0; leftX = leftY = rightX = rightY = 0; touchL2 = touchR2 = 0;
+        nativeSendControllerState(0, 0, 0, 0, 0, 0, 0, 0);
         playerMode = false;
         sessionHandler.removeCallbacks(sessionStatusPoll);
         getWindow().getDecorView().setSystemUiVisibility(0);
@@ -1078,7 +1237,7 @@ public final class MainActivity extends Activity {
     }
 
     private void sendTouchControllerState() {
-        nativeSendControllerState(0, controllerButtons, leftX, leftY, rightX, rightY, 0, 0);
+        nativeSendControllerState(0, controllerButtons, leftX, leftY, rightX, rightY, touchL2, touchR2);
     }
 
     @Override public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
