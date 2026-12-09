@@ -18,6 +18,8 @@
 
 namespace nyxian::android {
 
+class AndroidMediaSink;
+
 class AndroidRuntime {
  public:
   AndroidRuntime();
@@ -44,7 +46,7 @@ class AndroidRuntime {
   std::optional<libchiaking::users::DeviceId> device_id_;
   std::shared_ptr<libchiaking::users::PsUser> signed_in_user_;
   std::shared_ptr<libchiaking::consoles::Console> paired_console_;
-  std::unique_ptr<class AndroidMediaSink> media_sink_;
+  std::unique_ptr<AndroidMediaSink> media_sink_;
   class AndroidSessionEvents;
   std::unique_ptr<AndroidSessionEvents> session_events_;
   std::shared_ptr<libchiaking::play::Session> session_;
