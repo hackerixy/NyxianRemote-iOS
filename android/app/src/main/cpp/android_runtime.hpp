@@ -35,6 +35,7 @@ class AndroidRuntime {
   auto pair_at_home(std::string_view host, std::string_view pin) -> std::string;
   auto start_remote_play(ANativeWindow* window, std::uint32_t height, std::uint32_t fps, std::uint32_t bitrate_kbps) -> std::string;
   auto stop_remote_play() -> std::string;
+  auto session_status() const -> std::string;
   auto send_controller_state(std::size_t seat, const libchiaking::controllers::ControllerState& state) -> bool;
   auto add_local_player(std::string_view account_id) -> std::string;
   auto start_watch_party() -> std::string;
