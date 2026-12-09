@@ -6,7 +6,7 @@
     {
       "name": "curl",
       "default-features": false,
-      "features": ["openssl"]
+      "features": ["openssl", "websockets"]
     }
   ]
 }
