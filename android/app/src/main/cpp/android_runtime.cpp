@@ -27,6 +27,7 @@
 #include <map>
 #include <mutex>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -50,6 +51,54 @@ class AndroidRuntime::AndroidSessionEvents final : public libchiaking::play::Ses
  private:
   std::mutex mutex_;
   std::string status_{"Remote Play ready."};
+};
+
+class AndroidRuntime::AndroidWatchPartyObserver final
+    : public libchiaking::kakusan::SharedSessionObserver {
+ public:
+  void on_event(libchiaking::kakusan::SharedSessionEvent event) override {
+    std::lock_guard lock(mutex_);
+    std::visit([this](auto&& item) {
+      using T = std::decay_t<decltype(item)>;
+      if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::InvitationReady>) {
+        invite_text_ = std::string(item.invitation.text());
+        status_ = "Watch Party invitation ready. Share the invite text with your guest.";
+      } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::CodeToReadOut>) {
+        verification_code_ = std::string(item.code.digits());
+        status_ = "Read this verification code to your guest: " + verification_code_;
+      } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::StreamShared>) {
+        stream_ready_ = true;
+        status_ = "Watch Party is live. You can invite a guest.";
+      } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::PlayerSeated>) {
+        status_ = "Guest controller connected.";
+      } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::SharingFailed>) {
+        status_ = "Watch Party unavailable: " + std::string(item.refusal.name());
+      } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::SharingEnded>) {
+        stream_ready_ = false;
+        status_ = "Watch Party ended.";
+      }
+    }, std::move(event));
+  }
+  auto stream_ready() const -> bool {
+    std::lock_guard lock(mutex_);
+    return stream_ready_;
+  }
+  auto text() const -> std::string {
+    std::lock_guard lock(mutex_);
+    if (!invite_text_.empty()) return invite_text_;
+    if (!verification_code_.empty()) return "Verification code: " + verification_code_;
+    return status_;
+  }
+  auto status() const -> std::string {
+    std::lock_guard lock(mutex_);
+    return status_;
+  }
+ private:
+  mutable std::mutex mutex_;
+  bool stream_ready_{};
+  std::string invite_text_;
+  std::string verification_code_;
+  std::string status_{"Watch Party is starting…"};
 };
 
 namespace {
@@ -251,6 +300,49 @@ auto AndroidRuntime::stop_remote_play() -> std::string {
   media_sink_.reset();
   session_events_.reset();
   return "Remote Play disconnected.";
+}
+
+auto AndroidRuntime::start_watch_party() -> std::string {
+  if (!engine_ || !session_) return "Start Remote Play before starting a Watch Party.";
+  if (session_->state() != libchiaking::play::SessionState::playing)
+    return "Wait until Remote Play is connected before sharing.";
+  if (watch_session_) return "A Watch Party is already active.";
+  auto kakusan = engine_->kakusan();
+  if (!kakusan) return "Watch Party could not initialise: " +
+      std::string(libchiaking::kakusan::Kakusan::name(kakusan.error()));
+  auto rules = libchiaking::kakusan::SharingRules::create(2, 1);
+  if (!rules) return "Could not configure two-player Watch Party seats.";
+  watch_observer_ = std::make_unique<AndroidWatchPartyObserver>();
+  auto shared = kakusan->share(session_->share(), *rules, *watch_observer_);
+  if (!shared) {
+    watch_observer_.reset();
+    return "Watch Party could not start: " + std::string(shared.error().name());
+  }
+  watch_session_ = std::move(*shared);
+  return "Watch Party started. Preparing a secure peer-to-peer stream…";
+}
+
+auto AndroidRuntime::invite_watch_party_guest() -> std::string {
+  if (!watch_session_ || !watch_observer_)
+    return "Start a Watch Party first.";
+  if (!watch_observer_->stream_ready())
+    return "Wait until the Watch Party stream is ready, then create the invite.";
+  auto invited = watch_session_->invite_player();
+  if (!invited) return "Could not create invite: " + std::string(invited.error().name());
+  return "Invite requested. Tap COPY INVITE in a moment.";
+}
+
+auto AndroidRuntime::watch_party_text() const -> std::string {
+  return watch_observer_ ? watch_observer_->text() : "No Watch Party is active.";
+}
+
+auto AndroidRuntime::stop_watch_party() -> std::string {
+  if (watch_session_) {
+    watch_session_->stop_sharing();
+    watch_session_.reset();
+  }
+  watch_observer_.reset();
+  return "Watch Party stopped.";
 }
 
 AndroidRuntime::~AndroidRuntime() = default;
