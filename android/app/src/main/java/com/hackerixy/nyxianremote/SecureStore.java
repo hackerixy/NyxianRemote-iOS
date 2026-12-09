@@ -96,6 +96,26 @@ final class SecureStore {
         }
     }
 
+    /** Verifies that this installation can create, encrypt, decrypt and delete
+     * a Keystore-backed record without leaving test material behind. */
+    static boolean selfTest(Context context) {
+        final String testName = "__keystore_self_test_v1";
+        final byte[] challenge = new byte[] {
+                0x4e, 0x59, 0x58, 0x49, 0x41, 0x4e, 0x01, 0x7f
+        };
+        try {
+            if (!put(context, testName, challenge)) return false;
+            byte[] recovered = get(context, testName);
+            boolean valid = recovered != null
+                    && java.security.MessageDigest.isEqual(challenge, recovered);
+            if (recovered != null) java.util.Arrays.fill(recovered, (byte) 0);
+            return valid;
+        } finally {
+            delete(context, testName);
+            java.util.Arrays.fill(challenge, (byte) 0);
+        }
+    }
+
     static boolean delete(Context context, String name) {
         if (context == null || name == null || name.isEmpty()) return false;
         synchronized (LOCK) {
