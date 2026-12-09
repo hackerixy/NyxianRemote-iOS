@@ -1,14 +1,6 @@
 #import "ChiakiWebSocketProvider.h"
 #import <Foundation/Foundation.h>
 
-// Some SDK header variants omit the NSURLSession WebSocket factory declaration
-// even though the iOS runtime provides it (iOS 13+). Declare the public API
-// locally so Objective-C++ can compile against those SDK variants.
-@interface NSURLSession (NyxianWebSocketFactory)
-- (NSURLSessionWebSocketTask *)webSocketTaskWithRequest:(NSURLRequest *)request
-                                              protocols:(NSArray<NSString *> *)protocols;
-@end
-
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -255,11 +247,13 @@ auto nyxian::ChiakiWebSocketProvider::connect(
             [nativeRequest addValue:value forHTTPHeaderField:name];
         }
 
-        NSArray<NSString *> *protocols = @[];
         if (!request.subprotocol.empty()) {
             NSString *protocol = wsString(request.subprotocol);
             if (!protocol) return unexpected(WebSocketError::protocol_error);
-            protocols = @[protocol];
+            // NSURLSession exposes protocols on the URL factory, not the
+            // URLRequest factory. Keep the request (headers/timeouts) and
+            // negotiate the optional subprotocol through the standard header.
+            [nativeRequest setValue:protocol forHTTPHeaderField:@"Sec-WebSocket-Protocol"];
         }
 
         NSURLSessionConfiguration *configuration =
@@ -272,7 +266,7 @@ auto nyxian::ChiakiWebSocketProvider::connect(
                                                               delegate:delegate
                                                          delegateQueue:nil];
         NSURLSessionWebSocketTask *task =
-            [session webSocketTaskWithRequest:nativeRequest protocols:protocols];
+            [session webSocketTaskWithRequest:nativeRequest];
         [task resume];
 
         const auto deadline = request.connect_timeout.count() > 0
