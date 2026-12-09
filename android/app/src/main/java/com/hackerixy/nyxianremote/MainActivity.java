@@ -82,7 +82,11 @@ public final class MainActivity extends Activity {
     private String lastChatLine = "";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private LinearLayout root;
+    private LinearLayout root, videoContainer;
+    private View homeView;
+    private FrameLayout playerStage;
+    private TextView playerStatus;
+    private boolean playerMode = false;
     private TextView status, consoleTitle, consoleDetails, qrDetails, watchPartyDetails;
     private SurfaceView streamSurface;
     private ImageView qrImage;
@@ -135,6 +139,7 @@ public final class MainActivity extends Activity {
         root.setPadding(dp(22), dp(22), dp(22), dp(34));
         scroll.addView(root);
         setContentView(scroll);
+        homeView = scroll;
 
         // Header — mirrors the iOS NYXIAN / REMOTE brand row.
         LinearLayout header = new LinearLayout(this);
@@ -418,6 +423,7 @@ public final class MainActivity extends Activity {
 
         // Player output and controls are below the iOS-equivalent home sections.
         LinearLayout video = card();
+        videoContainer = video;
         video.addView(sectionHeading("REMOTE PLAY PLAYER"));
         TextView videoHint = text("Waiting for a Remote Play session", 12, 0xFF9DA8C0, false);
         videoHint.setGravity(Gravity.CENTER);
@@ -738,11 +744,135 @@ public final class MainActivity extends Activity {
             });
         });
     }
+    // Android now enters the same immersive play experience as iOS immediately
+    // after Start: full-screen video, compact top HUD and floating touch controls.
     private void startRemotePlay() {
-        if (streamSurface == null || !streamSurface.getHolder().getSurface().isValid()) {
-            status.setText("Video surface is not ready. Try again in a moment."); return;
+        if (playerMode) return;
+        showImmersivePlayer();
+        playerStatus.setText("Starting PS5 Remote Play…");
+        playerStage.postDelayed(this::startRemotePlayOnReadySurface, 450);
+    }
+
+    private void showImmersivePlayer() {
+        if (playerMode) return;
+        playerMode = true;
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        playerStage = new FrameLayout(this);
+        playerStage.setBackgroundColor(Color.BLACK);
+        if (streamSurface.getParent() instanceof ViewGroup) {
+            ((ViewGroup) streamSurface.getParent()).removeView(streamSurface);
         }
-        status.setText("Starting PS5 Remote Play…");
+        playerStage.addView(streamSurface, new FrameLayout.LayoutParams(-1, -1));
+        playerStatus = text("Connecting to PlayStation…", 12, Color.WHITE, false);
+        playerStatus.setMaxLines(1);
+        TextView consoleLabel = text(savedName, 14, Color.WHITE, true);
+        TextView back = text("‹", 32, Color.WHITE, true);
+        back.setGravity(Gravity.CENTER);
+        back.setBackground(rounded(0x88000000, 0x44FFFFFF, 22));
+        back.setOnClickListener(v -> stopRemotePlay());
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(10), dp(6), dp(10), dp(6));
+        topBar.setBackground(rounded(0x88000000, 0x22FFFFFF, 14));
+        topBar.addView(back, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout titleStack = column();
+        titleStack.addView(consoleLabel);
+        titleStack.addView(playerStatus, top(3));
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1);
+        titleLp.leftMargin = dp(10);
+        topBar.addView(titleStack, titleLp);
+        Button disconnect = button("×");
+        disconnect.setTextSize(20);
+        disconnect.setMinWidth(dp(42));
+        disconnect.setOnClickListener(v -> stopRemotePlay());
+        topBar.addView(disconnect, new LinearLayout.LayoutParams(dp(44), dp(42)));
+        FrameLayout.LayoutParams topLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        topLp.setMargins(dp(10), dp(12), dp(10), 0);
+        playerStage.addView(topBar, topLp);
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.BOTTOM | Gravity.CENTER_VERTICAL);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        controls.setPadding(dp(10), dp(8), dp(10), dp(14));
+        controls.setBackground(rounded(0x66000000, 0x22FFFFFF, 20));
+        LinearLayout left = column();
+        left.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        left.addView(overlayButton("L1", 1 << 8), top(3));
+        LinearLayout dpadTop = new LinearLayout(this);
+        addOverlayTouch(dpadTop, "▲", 1 << 6);
+        left.addView(dpadTop);
+        LinearLayout dpadBottom = new LinearLayout(this);
+        addOverlayTouch(dpadBottom, "◀", 1 << 4);
+        addOverlayTouch(dpadBottom, "▼", 1 << 7);
+        addOverlayTouch(dpadBottom, "▶", 1 << 5);
+        left.addView(dpadBottom);
+        left.addView(overlayButton("L2", 1 << 10), top(3));
+
+        LinearLayout right = column();
+        right.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        LinearLayout faceTop = new LinearLayout(this);
+        addOverlayTouch(faceTop, "△", 1 << 3);
+        addOverlayTouch(faceTop, "□", 1 << 2);
+        right.addView(faceTop);
+        LinearLayout faceBottom = new LinearLayout(this);
+        addOverlayTouch(faceBottom, "×", 1 << 0);
+        addOverlayTouch(faceBottom, "○", 1 << 1);
+        right.addView(faceBottom);
+        LinearLayout shoulders = new LinearLayout(this);
+        addOverlayTouch(shoulders, "R2", 1 << 11);
+        addOverlayTouch(shoulders, "R1", 1 << 9);
+        right.addView(shoulders, top(3));
+        LinearLayout options = new LinearLayout(this);
+        addOverlayTouch(options, "OPT", 1 << 12);
+        addOverlayTouch(options, "PAD", 1 << 14);
+        right.addView(options, top(3));
+
+        controls.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
+        View gap = new View(this);
+        controls.addView(gap, new LinearLayout.LayoutParams(dp(24), 1));
+        controls.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
+        FrameLayout.LayoutParams controlLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        controlLp.setMargins(dp(10), 0, dp(10), dp(12));
+        playerStage.addView(controls, controlLp);
+        setContentView(playerStage);
+    }
+
+    private Button overlayButton(String label, int bit) {
+        Button b = button(label);
+        b.setTextSize(11);
+        b.setMinHeight(dp(36));
+        b.setBackground(rounded(0x990A0D14, 0x55FFFFFF, 18));
+        b.setOnTouchListener((view, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                controllerButtons |= bit; sendTouchControllerState(); return true;
+            }
+            if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                    || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                controllerButtons &= ~bit; sendTouchControllerState(); return true;
+            }
+            return true;
+        });
+        return b;
+    }
+
+    private void addOverlayTouch(LinearLayout row, String label, int bit) {
+        Button b = overlayButton(label, bit);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(42), 1);
+        p.setMargins(dp(3), dp(3), dp(3), dp(3));
+        row.addView(b, p);
+    }
+
+    private void startRemotePlayOnReadySurface() {
+        if (!playerMode || streamSurface == null || !streamSurface.getHolder().getSurface().isValid()) {
+            if (playerMode) playerStage.postDelayed(this::startRemotePlayOnReadySurface, 300);
+            return;
+        }
         Surface surface = streamSurface.getHolder().getSurface();
         int selectedQuality = qualityPicker == null ? 0 : qualityPicker.getSelectedItemPosition();
         int height = selectedQuality == 1 ? 1080 : selectedQuality == 2 ? 540 : 720;
@@ -751,19 +881,38 @@ public final class MainActivity extends Activity {
         worker.execute(() -> {
             String result = nativeStartRemotePlay(surface, height, fps, bitrateKbps);
             runOnUiThread(() -> {
-                status.setText(result);
+                if (playerStatus != null) playerStatus.setText(result);
+                if (status != null) status.setText(result);
                 sessionHandler.removeCallbacks(sessionStatusPoll);
                 sessionHandler.post(sessionStatusPoll);
             });
         });
     }
+
+    private void leaveImmersivePlayer() {
+        if (!playerMode) return;
+        playerMode = false;
+        sessionHandler.removeCallbacks(sessionStatusPoll);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        if (streamSurface.getParent() instanceof ViewGroup) {
+            ((ViewGroup) streamSurface.getParent()).removeView(streamSurface);
+        }
+        LinearLayout.LayoutParams surfaceLp = new LinearLayout.LayoutParams(-1, dp(205));
+        surfaceLp.topMargin = dp(12);
+        videoContainer.addView(streamSurface, 2, surfaceLp);
+        setContentView(homeView);
+        playerStage = null;
+        playerStatus = null;
+    }
+
     private void stopRemotePlay() {
-        status.setText("Disconnecting…");
+        if (status != null) status.setText("Disconnecting…");
+        if (playerStatus != null) playerStatus.setText("Disconnecting…");
         worker.execute(() -> {
             String result = nativeStopRemotePlay();
             runOnUiThread(() -> {
-                status.setText(result);
-                sessionHandler.removeCallbacks(sessionStatusPoll);
+                if (status != null) status.setText(result);
+                leaveImmersivePlayer();
             });
         });
     }
@@ -775,7 +924,7 @@ public final class MainActivity extends Activity {
                 String current = nativeSessionStatus();
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    if (current != null && !current.isEmpty()) status.setText(current);
+                    if (current != null && !current.isEmpty()) { status.setText(current); if (playerStatus != null) playerStatus.setText(current); }
                     if (!current.contains("disconnected") && !current.contains("ended"))
                         sessionHandler.postDelayed(this, 1000);
                 });
@@ -970,5 +1119,5 @@ public final class MainActivity extends Activity {
         return super.onGenericMotionEvent(event);
     }
 
-    @Override protected void onDestroy() { chatHandler.removeCallbacks(chatPoll); nativeStopRemotePlay(); nativeStopDecoder(); nativeReleaseSurface(); super.onDestroy(); worker.shutdownNow(); }
+    @Override protected void onDestroy() { chatHandler.removeCallbacks(chatPoll); sessionHandler.removeCallbacks(sessionStatusPoll); nativeStopRemotePlay(); nativeStopDecoder(); nativeReleaseSurface(); super.onDestroy(); worker.shutdownNow(); }
 }
