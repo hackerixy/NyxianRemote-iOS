@@ -168,12 +168,20 @@ auto QrSignIn::sent(const net::http::Endpoint& endpoint,
                   SignInError{SignInErrorKind::cancelled, 0,
                               "stop was requested before the request"});
   auto reply = client_.send(std::move(request));
-  if (!reply)
-    return report(endpoint, reply.error().is_cancelled()
-                                ? SignInError{SignInErrorKind::cancelled, 0,
-                                              "the request was cancelled"}
-                                : SignInError{SignInErrorKind::transport, 0,
-                                              "the request did not complete"});
+  if (!reply) {
+    const auto& failure = reply.error();
+    if (failure.is_cancelled())
+      return report(endpoint,
+                    SignInError{SignInErrorKind::cancelled, 0,
+                                "the request was cancelled"});
+    // Preserve the platform provider's safe, credential-free error category.
+    // Failure::name() reports values such as timed_out, disconnected,
+    // tls_trust_failed or backend_failure; it never includes request data.
+    return report(endpoint,
+                  SignInError{SignInErrorKind::transport, 0,
+                              std::format("the request did not complete ({}, {} attempt(s))",
+                                          failure.name(), failure.attempts())});
+  }
   return std::move(reply.value());
 }
 
