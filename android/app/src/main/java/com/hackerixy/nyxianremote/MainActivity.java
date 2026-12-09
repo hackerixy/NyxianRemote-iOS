@@ -93,7 +93,7 @@ public final class MainActivity extends Activity {
     private String lastChatLine = "";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private LinearLayout root, videoContainer;
+    private LinearLayout root, videoContainer, streamSettingsCard;
     private View homeView;
     private FrameLayout playerStage;
     private TextView playerStatus;
@@ -412,7 +412,7 @@ public final class MainActivity extends Activity {
             startConnection();
         });
         settingsQuick.setOnClickListener(v -> {
-            scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, streamSettings.getTop() + root.getTop())));
+            scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, streamSettingsCard == null ? 0 : streamSettingsCard.getTop() + root.getTop())));
         });
         root.addView(quick, top(22));
 
@@ -465,7 +465,8 @@ public final class MainActivity extends Activity {
             @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
         });
 
-        LinearLayout streamSettings = card();
+        streamSettingsCard = card();
+        LinearLayout streamSettings = streamSettingsCard;
         streamSettings.addView(sectionHeading("STREAM & PERFORMANCE"));
         qualityPicker = new Spinner(this);
         ArrayAdapter<String> qualityAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
