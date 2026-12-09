@@ -3,6 +3,7 @@
 #include <libchiaking/chiaki_ng.hpp>
 #include <libchiaking/detail/users/device_id.hpp>
 #include <libchiaking/detail/users/ps_user.hpp>
+#include <string>
 
 #include <functional>
 #include <memory>
@@ -24,6 +25,7 @@ class AndroidRuntime {
   auto status() const -> const std::string& { return status_; }
   auto sign_in_with_qr(std::string_view correlation_id,
       std::function<void(int, std::string, std::string)> observer) -> std::string;
+  auto pair_at_home(std::string_view host, std::string_view pin) -> std::string;
   auto engine() -> libchiaking::ChiakiNg* {
     return engine_ ? &*engine_ : nullptr;
   }
@@ -32,7 +34,8 @@ class AndroidRuntime {
   class State;
   std::unique_ptr<State> state_;
   std::optional<libchiaking::ChiakiNg> engine_;
-  std::optional<libchiaking::users::DeviceId> device_id_;\n  std::shared_ptr<libchiaking::users::PsUser> signed_in_user_;
+  std::optional<libchiaking::users::DeviceId> device_id_;
+  std::shared_ptr<libchiaking::users::PsUser> signed_in_user_;
   std::string status_;
 };
 
