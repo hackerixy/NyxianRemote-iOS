@@ -472,9 +472,22 @@ auto AndroidRuntime::read_psn_chat() -> std::string {
   auto thread = engine_->messages().thread(*signed_in_user_, chat_group_id_, chat_thread_id_, {}, libchiaking::platform::StopToken{});
   if (!thread) return "PSN chat refresh failed. Check your connection.";
   if (thread->messages.empty()) return "No messages yet.";
-  const auto& latest = thread->messages.back();
-  if (latest.kind != libchiaking::messages::ChatMessage::Kind::text) return "Latest PSN message is a non-text item.";
-  return (latest.from_user ? "You: " : (latest.sender.empty() ? "Guest: " : latest.sender + ": ")) + latest.text;
+  // Keep a useful recent transcript in the overlay instead of replacing it
+  // with only the newest message on every poll.
+  constexpr std::size_t visible_messages = 20;
+  const auto first = thread->messages.size() > visible_messages
+      ? thread->messages.size() - visible_messages : 0;
+  std::string transcript;
+  for (std::size_t i = first; i < thread->messages.size(); ++i) {
+    const auto& message = thread->messages[i];
+    if (message.kind != libchiaking::messages::ChatMessage::Kind::text ||
+        message.text.empty()) continue;
+    if (!transcript.empty()) transcript += "\\n";
+    transcript += message.from_user ? "You: "
+        : (message.sender.empty() ? "Guest: " : message.sender + ": ");
+    transcript += message.text;
+  }
+  return transcript.empty() ? "No text messages yet." : transcript;
 }
 
 auto AndroidRuntime::stop_watch_party() -> std::string {
