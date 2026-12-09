@@ -32,7 +32,8 @@ public final class MainActivity extends Activity {
     private static native String nativeDiscover();
     static { System.loadLibrary("nyxian_decoder"); }
     private static native String nativeInitialize();
-    private native String nativeSignInWithQr(String correlationId);\n    private native String nativePairAtHome(String host, String pin);
+    private native String nativeSignInWithQr(String correlationId);
+    private native String nativePairAtHome(String host, String pin);
     private native void nativeSetSurface(Surface surface);
     private native int nativeConfigureDecoder(String mime, int width, int height);
     private native int nativeQueueVideoFrame(byte[] frame, boolean render);
@@ -138,6 +139,16 @@ public final class MainActivity extends Activity {
         Button psnSignIn = button("SIGN IN WITH PSN QR");
         psnSignIn.setOnClickListener(v -> startPsnQrSignIn());
         psn.addView(psnSignIn, top(12));
+        pairingPinInput = new EditText(this);
+        pairingPinInput.setSingleLine(true);
+        pairingPinInput.setHint("8-digit code shown on your PS5");
+        pairingPinInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        pairingPinInput.setTextColor(Color.WHITE);
+        pairingPinInput.setHintTextColor(0xFF778099);
+        psn.addView(pairingPinInput, top(10));
+        Button pair = button("PAIR THIS PS5");
+        pair.setOnClickListener(v -> pairConsole());
+        psn.addView(pair, top(10));
         root.addView(psn, top(16));
 
         LinearLayout features = card();
@@ -182,7 +193,19 @@ public final class MainActivity extends Activity {
             });
         });
     }
-    private void pairConsole() {\n        String host = ipInput.getText().toString().trim();\n        String pin = pairingPinInput.getText().toString().trim();\n        if (host.isEmpty()) { Toast.makeText(this, "Enter or discover your PS5 IP first.", Toast.LENGTH_LONG).show(); return; }\n        if (!pin.matches("[0-9]{8}")) { Toast.makeText(this, "Enter the 8-digit PS5 pairing code.", Toast.LENGTH_LONG).show(); return; }\n        status.setText("Registering this device with your PS5…");\n        worker.execute(() -> {\n            String result = nativePairAtHome(host, pin);\n            runOnUiThread(() -> status.setText(result));\n        });\n    }\n\n    private void startPsnQrSignIn() {
+    private void pairConsole() {
+        String host = ipInput.getText().toString().trim();
+        String pin = pairingPinInput.getText().toString().trim();
+        if (host.isEmpty()) { Toast.makeText(this, "Enter or discover your PS5 IP first.", Toast.LENGTH_LONG).show(); return; }
+        if (!pin.matches("[0-9]{8}")) { Toast.makeText(this, "Enter the 8-digit PS5 pairing code.", Toast.LENGTH_LONG).show(); return; }
+        status.setText("Registering this device with your PS5…");
+        worker.execute(() -> {
+            String result = nativePairAtHome(host, pin);
+            runOnUiThread(() -> status.setText(result));
+        });
+    }
+
+    private void startPsnQrSignIn() {
         qrImage = new ImageView(this);
         qrImage.setAdjustViewBounds(true);
         qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
