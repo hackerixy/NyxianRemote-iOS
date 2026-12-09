@@ -164,7 +164,7 @@ public final class MainActivity extends Activity {
         makeInvite.setOnClickListener(v -> worker.execute(() -> {
             String result = nativeInviteWatchPartyGuest();
             String invite = nativeWatchPartyText();
-            runOnUiThread(() -> watchPartyDetails.setText(result + "\\n\\n" + invite));
+            runOnUiThread(() -> watchPartyDetails.setText(result + "\n\n" + invite));
         }));
         watch.addView(makeInvite, top(8));
         Button copyInvite = button("COPY INVITE / CODE");
