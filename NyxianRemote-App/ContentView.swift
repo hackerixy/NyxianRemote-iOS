@@ -143,6 +143,7 @@ struct ContentView: View {
                     savedIP = pairedIP
                     pairedHardwareID = hardwareID
                     pairedAccountID = accountID
+                    if pairedIP.isEmpty { connectionMode = "remote" }
                     isPaired = true
                     connectionStatus = "Paired with \(pairedName)"
                     discovered = true
@@ -158,7 +159,8 @@ struct ContentView: View {
                     consoleName: consoleName,
                     consoleIP: savedIP,
                     accountID: pairedAccountID,
-                    hardwareID: pairedHardwareID
+                    hardwareID: pairedHardwareID,
+                    connectionMode: connectionMode
                 )
             }
             .fullScreenCover(isPresented: $showWatchParty) {
@@ -213,9 +215,9 @@ struct ContentView: View {
 
                 Spacer()
 
-                Text(savedIP.isEmpty ? "NOT ADDED" : (isPaired ? "PAIRED" : "SAVED"))
+                Text(isPaired ? "PAIRED" : (savedIP.isEmpty ? "NOT ADDED" : "SAVED"))
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(savedIP.isEmpty ? .orange : (isPaired ? .green : .yellow))
+                    .foregroundStyle(isPaired ? .green : (savedIP.isEmpty ? .orange : .yellow))
             }
 
             Image(systemName: "playstation.logo")
@@ -229,9 +231,9 @@ struct ContentView: View {
                 .foregroundStyle(.white)
 
             Text(
-                savedIP.isEmpty
-                ? "Find your PS5 or add it manually."
-                : "IP address: \(savedIP)"
+                isPaired && savedIP.isEmpty
+                ? "Paired through PlayStation Network"
+                : (savedIP.isEmpty ? "Find your PS5 or add it manually." : "IP address: \(savedIP)")
             )
             .font(.system(size: 13))
             .foregroundStyle(.white.opacity(0.65))
@@ -251,10 +253,9 @@ struct ContentView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 13))
             }
 
-            if !savedIP.isEmpty {
-                Button {
-                    showPairing = true
-                } label: {
+            Button {
+                showPairing = true
+            } label: {
                     Label("Pair PlayStation", systemImage: "link")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.white)
@@ -262,7 +263,6 @@ struct ContentView: View {
                         .padding()
                         .background(Color.green.opacity(0.8))
                         .clipShape(RoundedRectangle(cornerRadius: 13))
-                }
             }
         }
         .padding(20)
@@ -293,7 +293,7 @@ struct ContentView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 13))
             }
             Text(connectionMode == "remote"
-                 ? "Remote connection is not available in this build."
+                 ? (isPaired ? "Connect to your paired PS5 through PlayStation Network from anywhere." : "Sign in with PlayStation Network to pair your PS5 for internet play.")
                  : (isPaired ? "PS5 registration is saved on this iPhone." : "Pair your PS5 before starting Remote Play."))
                 .font(.system(size: 12))
                 .foregroundStyle(.gray)
@@ -321,19 +321,14 @@ struct ContentView: View {
     }
 
     private func startConnection() {
-        if connectionMode == "remote" {
-            notice = "Internet Remote Play is not available yet. Choose Local Connection while testing on the same Wi-Fi."
-            showNotice = true
-            return
-        }
-        guard !savedIP.isEmpty else {
-            notice = "Add or discover your PS5 first."
-            showNotice = true
-            showAddConsole = true
-            return
-        }
         guard isPaired, !pairedAccountID.isEmpty, !pairedHardwareID.isEmpty else {
             showPairing = true
+            return
+        }
+        if connectionMode == "local" && savedIP.isEmpty {
+            notice = "Add or discover your PS5 on the same Wi-Fi network first."
+            showNotice = true
+            showAddConsole = true
             return
         }
         showPlayer = true
