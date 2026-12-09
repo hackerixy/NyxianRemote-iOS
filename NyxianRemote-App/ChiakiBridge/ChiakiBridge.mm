@@ -157,6 +157,33 @@ void wipeString(std::string& value) {
     value.clear();
 }
 
+std::string unansweredReasonText(users::Unanswered::Reason reason) {
+    switch (reason) {
+        case users::Unanswered::Reason::signed_out: return "PSN account is signed out";
+        case users::Unanswered::Reason::sign_in_expired: return "PSN sign-in expired; sign in again";
+        case users::Unanswered::Reason::store_access_lapsed: return "PSN app access token expired or was refused";
+        case users::Unanswered::Reason::remote_play_access_missing: return "PSN Remote Play access token could not be obtained";
+        case users::Unanswered::Reason::cancelled: return "PSN request was cancelled";
+        case users::Unanswered::Reason::rate_limited: return "PSN rate-limited the request";
+        case users::Unanswered::Reason::unavailable: return "PSN service did not answer successfully";
+        case users::Unanswered::Reason::rejected: return "PSN rejected the request";
+        case users::Unanswered::Reason::malformed: return "PSN returned an unreadable response";
+        case users::Unanswered::Reason::old_service_refused: return "PlayStation legacy service refused the request";
+    }
+    return "Unknown PSN account error";
+}
+
+std::string internetPairingStageText(InternetPairingStage stage) {
+    switch (stage) {
+        case InternetPairingStage::starting: return "starting";
+        case InternetPairingStage::opening_session: return "opening PSN session";
+        case InternetPairingStage::waking_console: return "waking console through PSN";
+        case InternetPairingStage::connecting: return "connecting to console";
+        case InternetPairingStage::pairing: return "exchanging pairing keys";
+    }
+    return "unknown stage";
+}
+
 std::string pairingReasonText(PairingFailure::Reason reason) {
     switch (reason) {
         case PairingFailure::Reason::address_not_for_generation:
@@ -1597,7 +1624,13 @@ extern "C" const char *nyxian_pair_ps5_via_psn(void) {
     );
 
     if (!signedIn) {
-        setPsnPairState("failed", "PSN sign-in failed. Try again or use manual local pairing.");
+        const auto& error = signedIn.error();
+        std::string reason = "PlayStation QR approval was received, but the PSN sign-in exchange did not finish";
+        if (!error.step().empty()) reason += " at " + std::string(error.step());
+        reason += ": " + std::string(error.cause()) + " [" + std::string(error.name());
+        if (error.http_status() != 0) reason += ", HTTP " + std::to_string(error.http_status());
+        reason += "].";
+        setPsnPairState("failed", reason);
         return nyxian_psn_pair_status();
     }
 
@@ -1609,7 +1642,12 @@ extern "C" const char *nyxian_pair_ps5_via_psn(void) {
         *user, Generation::ps5, platform::StopToken{}
     );
     if (!accountConsoles) {
-        setPsnPairState("failed", "Could not retrieve PS5 consoles from this PSN account.");
+        const auto& failure = accountConsoles.error();
+        std::string reason = "PSN sign-in succeeded, but PS5 account lookup failed: " +
+            unansweredReasonText(failure.reason);
+        if (failure.http_status != 0) reason += " (HTTP " + std::to_string(failure.http_status) + ")";
+        reason += ".";
+        setPsnPairState("failed", reason);
         return nyxian_psn_pair_status();
     }
 
@@ -1627,14 +1665,18 @@ extern "C" const char *nyxian_pair_ps5_via_psn(void) {
         *user, *selected, nullptr, platform::StopToken{}
     );
     if (!paired) {
-        std::string reason = "Remote Play internet pairing failed (Chiaki error " +
-            std::to_string(static_cast<unsigned>(paired.error().reason)) + ").";
-        if (paired.error().reason == PairingFailure::Reason::internet_pairing_missing)
-            reason = "This build does not include the PSN internet-pairing transport.";
-        else if (paired.error().reason == PairingFailure::Reason::session_playing)
-            reason = "Stop the current Remote Play session on the PS5 and try again.";
-        else if (paired.error().reason == PairingFailure::Reason::remote_play_disabled)
-            reason = "Remote Play is disabled for this PS5 in its settings.";
+        const auto& failure = paired.error();
+        std::string reason = "PSN sign-in and console discovery succeeded, but internet pairing failed: " +
+            pairingReasonText(failure.reason);
+        if (failure.internet_stage) reason += " Stage: " + internetPairingStageText(*failure.internet_stage) + ".";
+        if (failure.http_status) reason += " HTTP " + std::to_string(*failure.http_status) + ".";
+        if (failure.ps_reason) reason += " PlayStation reason " + std::to_string(*failure.ps_reason) + ".";
+        if (failure.unanswered) {
+            reason += " PSN detail: " + unansweredReasonText(failure.unanswered->reason);
+            if (failure.unanswered->http_status != 0)
+                reason += " (HTTP " + std::to_string(failure.unanswered->http_status) + ")";
+            reason += ".";
+        }
         setPsnPairState("failed", reason);
         return nyxian_psn_pair_status();
     }
