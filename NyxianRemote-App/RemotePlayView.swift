@@ -8,6 +8,7 @@ struct RemotePlayView: View {
     let consoleIP: String
     let accountID: String
     let hardwareID: String
+    let connectionMode: String
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage("nyxian.stream.height") private var resolution = 1080
@@ -28,7 +29,7 @@ struct RemotePlayView: View {
     @AppStorage("nyxian.stream.customWidth") private var customWidth = 1920
     @AppStorage("nyxian.stream.customHeight") private var customHeight = 1080
 
-    @State private var status = "Starting local Remote Play…"
+    @State private var status = "Starting Remote Play…"
     @State private var frame: UIImage?
     @State private var heldButtons: UInt32 = 0
     @State private var l2: UInt8 = 0
@@ -548,7 +549,7 @@ struct RemotePlayView: View {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = accountID.withCString { account in
                 hardwareID.withCString { hardware in
-                    nyxian_start_local_stream(account, hardware, UInt32(resolution), UInt32(fps), UInt32(bitrate), buffer, audioEnabled ? 1 : 0, reconnect ? 1 : 0)
+                    nyxian_start_local_stream(account, hardware, UInt32(resolution), UInt32(fps), UInt32(bitrate), buffer, audioEnabled ? 1 : 0, reconnect ? 1 : 0, connectionMode == "remote" ? 1 : 0)
                 }
             }
             let message = String(cString: result)
