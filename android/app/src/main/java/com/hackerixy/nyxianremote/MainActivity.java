@@ -43,7 +43,7 @@ public final class MainActivity extends Activity {
     private native int nativeQueueVideoFrame(byte[] frame, boolean render);
     private native void nativeStopDecoder();
     private native void nativeReleaseSurface();
-    private native String nativeStartRemotePlay(Surface surface);
+    private native String nativeStartRemotePlay(Surface surface, int height, int fps, int bitrateKbps);
     private native String nativeStopRemotePlay();
     private native boolean nativeSendControllerState(int seat, int buttons, int leftX, int leftY, int rightX, int rightY, int l2, int r2);
     private native String nativeAddLocalPlayer(String accountId);
@@ -61,6 +61,7 @@ public final class MainActivity extends Activity {
     private final Map<Integer, Integer> gamepadButtons = new HashMap<>();
     private final Map<Integer, int[]> gamepadAxes = new HashMap<>();
     private EditText playerTwoAccountInput;
+    private Spinner qualityPicker;
     private int nextGamepadSeat = 0;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -122,6 +123,14 @@ public final class MainActivity extends Activity {
         TextView videoHint = text("Waiting for a Remote Play session", 12, 0xFF9DA8C0, false);
         videoHint.setGravity(Gravity.CENTER);
         video.addView(videoHint, top(8));
+        qualityPicker = new Spinner(this);
+        ArrayAdapter<String> qualityAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item,
+                new String[]{"Balanced • 720p 60 FPS", "High • 1080p 60 FPS", "Data saver • 540p 30 FPS"});
+        qualityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        qualityPicker.setAdapter(qualityAdapter);
+        video.addView(text("STREAM QUALITY", 11, 0xFF9DA8C0, true), top(12));
+        video.addView(qualityPicker, top(6));
         Button startStream = button("START REMOTE PLAY");
         startStream.setOnClickListener(v -> startRemotePlay());
         video.addView(startStream, top(12));
@@ -380,8 +389,12 @@ public final class MainActivity extends Activity {
         }
         status.setText("Starting PS5 Remote Play…");
         Surface surface = streamSurface.getHolder().getSurface();
+        int selectedQuality = qualityPicker == null ? 0 : qualityPicker.getSelectedItemPosition();
+        int height = selectedQuality == 1 ? 1080 : selectedQuality == 2 ? 540 : 720;
+        int fps = selectedQuality == 2 ? 30 : 60;
+        int bitrateKbps = selectedQuality == 1 ? 20000 : selectedQuality == 2 ? 5000 : 10000;
         worker.execute(() -> {
-            String result = nativeStartRemotePlay(surface);
+            String result = nativeStartRemotePlay(surface, height, fps, bitrateKbps);
             runOnUiThread(() -> status.setText(result));
         });
     }

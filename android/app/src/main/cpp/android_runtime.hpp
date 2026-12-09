@@ -33,7 +33,7 @@ class AndroidRuntime {
   auto sign_in_with_qr(std::string_view correlation_id,
       std::function<void(int, std::string, std::string)> observer) -> std::string;
   auto pair_at_home(std::string_view host, std::string_view pin) -> std::string;
-  auto start_remote_play(ANativeWindow* window) -> std::string;
+  auto start_remote_play(ANativeWindow* window, std::uint32_t height, std::uint32_t fps, std::uint32_t bitrate_kbps) -> std::string;
   auto stop_remote_play() -> std::string;
   auto send_controller_state(std::size_t seat, const libchiaking::controllers::ControllerState& state) -> bool;
   auto add_local_player(std::string_view account_id) -> std::string;

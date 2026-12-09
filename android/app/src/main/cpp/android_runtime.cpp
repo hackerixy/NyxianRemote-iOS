@@ -10,6 +10,7 @@
 #include <libchiaking/detail/consoles/host.hpp>
 #include <libchiaking/detail/consoles/pairing.hpp>
 #include <libchiaking/detail/consoles/known_consoles.hpp>
+#include <libchiaking/detail/play/preferences.hpp>
 #include <libchiaking/platform/runtime/stop_token.hpp>
 
 #include <libchiaking/platform/crypto/openssl/provider.hpp>
@@ -290,7 +291,7 @@ auto AndroidRuntime::pair_at_home(std::string_view host_text, std::string_view p
   return "PS5 successfully paired. Pairing keys remain in runtime memory.";
 }
 
-auto AndroidRuntime::start_remote_play(ANativeWindow* window) -> std::string {
+auto AndroidRuntime::start_remote_play(ANativeWindow* window, std::uint32_t height, std::uint32_t fps, std::uint32_t bitrate_kbps) -> std::string {
   if (!engine_) return "Chiaki-ng runtime is unavailable.";
   if (!signed_in_user_) return "Sign in to PlayStation Network first.";
   if (!paired_console_) return "Pair this PS5 before starting Remote Play.";
@@ -300,8 +301,18 @@ auto AndroidRuntime::start_remote_play(ANativeWindow* window) -> std::string {
   session_.reset();
   session_events_ = std::make_unique<AndroidSessionEvents>();
   media_sink_ = std::make_unique<AndroidMediaSink>(window);
+  auto picture = libchiaking::play::PictureRequest::create(
+      height, fps, bitrate_kbps, libchiaking::media::VideoCodec::h264);
+  if (!picture) {
+    media_sink_.reset();
+    session_events_.reset();
+    return "Invalid stream quality selection.";
+  }
+  libchiaking::play::Preferences preferences;
+  preferences.picture = *picture;
+  preferences.reconnect_after_drop = true;
   auto started = engine_->play().start_on_console(
-      signed_in_user_, paired_console_, libchiaking::play::Preferences{},
+      signed_in_user_, paired_console_, preferences,
       *media_sink_, *session_events_);
   if (!started) {
     media_sink_.reset();
@@ -492,10 +503,12 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeSignInWithQr(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_hackerixy_nyxianremote_MainActivity_nativeStartRemotePlay(
-    JNIEnv* env, jobject, jobject surface) {
+    JNIEnv* env, jobject, jobject surface, jint height, jint fps, jint bitrate_kbps) {
   ANativeWindow* window = ANativeWindow_fromSurface(env, surface);
   if (!window) return env->NewStringUTF("Could not access the video surface.");
-  const auto result = nyxian::android::initialize_runtime().start_remote_play(window);
+  const auto result = nyxian::android::initialize_runtime().start_remote_play(
+      window, static_cast<std::uint32_t>(height), static_cast<std::uint32_t>(fps),
+      static_cast<std::uint32_t>(bitrate_kbps));
   ANativeWindow_release(window);
   return env->NewStringUTF(result.c_str());
 }
