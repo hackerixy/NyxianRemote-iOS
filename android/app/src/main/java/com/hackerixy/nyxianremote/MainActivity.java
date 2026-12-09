@@ -91,6 +91,9 @@ public final class MainActivity extends Activity {
     private TextView playerStatus;
     private LinearLayout playerTopBar;
     private View playerControls;
+    private TextView playerStats;
+    private boolean playerStatsVisible = true;
+    private String playerDisplayMode = "Native Aspect";
     private boolean playerMode = false;
     private boolean playerHudVisible = true;
     private int touchL2, touchR2;
@@ -800,9 +803,22 @@ public final class MainActivity extends Activity {
         titleLp.leftMargin = dp(9);
         playerTopBar.addView(title, titleLp);
         Button stats = compactPlayerButton("STATS");
-        stats.setOnClickListener(v -> Toast.makeText(this,
-                "Live stream statistics are not exposed by the Android decoder yet.", Toast.LENGTH_LONG).show());
+        stats.setOnClickListener(v -> {
+            playerStatsVisible = !playerStatsVisible;
+            if (playerStats != null) playerStats.setVisibility(playerStatsVisible ? View.VISIBLE : View.GONE);
+            scheduleHudHide();
+        });
         playerTopBar.addView(stats);
+        playerStats = text("REMOTE PLAY  •  " + selectedQualityLabel() + "  •  " + nativeSessionStatus(),
+                10, 0xFFE3E9F5, false);
+        playerStats.setPadding(dp(10), dp(8), dp(10), dp(8));
+        playerStats.setBackground(rounded(0x99070A12, 0x22FFFFFF, 10));
+        FrameLayout.LayoutParams statsLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        statsLp.setMargins(dp(10), dp(66), dp(10), 0);
+        playerStage.addView(playerStats, statsLp);
+        Button party = compactPlayerButton("PARTY");
+        party.setOnClickListener(v -> showPlayerWatchParty());
+        playerTopBar.addView(party);
         Button settings = compactPlayerButton("⚙");
         settings.setOnClickListener(v -> showPlayerSettings());
         playerTopBar.addView(settings);
@@ -895,6 +911,8 @@ public final class MainActivity extends Activity {
             return true;
         });
         setContentView(playerStage);
+        playerStage.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> applyPlayerDisplayMode());
+        applyPlayerDisplayMode();
         setPlayerHudVisible(true);
         scheduleHudHide();
     }
@@ -911,10 +929,12 @@ public final class MainActivity extends Activity {
 
     private void setPlayerHudVisible(boolean visible) {
         playerHudVisible = visible;
+        if (visible) scheduleHudHide();
         if (playerTopBar != null) playerTopBar.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (playerMode) {
             View ps = playerStage.findViewWithTag("nyxian_ps_button");
             if (ps != null) ps.setVisibility(visible ? View.VISIBLE : View.GONE);
+            if (playerStats != null) playerStats.setVisibility(visible && playerStatsVisible ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -924,23 +944,129 @@ public final class MainActivity extends Activity {
     }
 
     private void showPlayerSettings() {
-        String[] choices = {"Show / hide touch controls", "Auto rotate", "Portrait", "Landscape",
-                "Reset zoom", "Disconnect"};
+        String[] choices = {"Show / hide touch controls", "Fit / Native aspect", "Fill screen", "Stretch", "Auto rotate", "Portrait", "Landscape", "Reset zoom", "Watch Party", "Disconnect"};
         new AlertDialog.Builder(this).setTitle("Player settings").setItems(choices, (dialog, which) -> {
             switch (which) {
                 case 0:
                     if (playerControls != null) playerControls.setVisibility(
                             playerControls.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
                     break;
-                case 1: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); break;
-                case 2: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); break;
-                case 3: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); break;
-                case 4:
+                case 1: playerDisplayMode = "Native Aspect"; applyPlayerDisplayMode(); break;
+                case 2: playerDisplayMode = "Fill"; applyPlayerDisplayMode(); break;
+                case 3: playerDisplayMode = "Stretch"; applyPlayerDisplayMode(); break;
+                case 4: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); break;
+                case 5: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); break;
+                case 6: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); break;
+                case 7:
                     playerZoom = 1f; streamSurface.setScaleX(1f); streamSurface.setScaleY(1f); break;
-                case 5: stopRemotePlay(); break;
+                case 8: showPlayerWatchParty(); break;
+                case 9: stopRemotePlay(); break;
             }
             scheduleHudHide();
         }).show();
+    }
+
+    private String selectedQualityLabel() {
+        if (qualityPicker == null || qualityPicker.getSelectedItem() == null) return "Quality: default";
+        return qualityPicker.getSelectedItem().toString();
+    }
+
+    private void applyPlayerDisplayMode() {
+        if (!playerMode || playerStage == null || streamSurface == null) return;
+        int width = playerStage.getWidth(), height = playerStage.getHeight();
+        if (width <= 0 || height <= 0) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) streamSurface.getLayoutParams();
+        lp.gravity = Gravity.CENTER;
+        streamSurface.setScaleX(1f);
+        streamSurface.setScaleY(1f);
+        if ("Stretch".equals(playerDisplayMode)) {
+            lp.width = width; lp.height = height;
+        } else {
+            float videoRatio = 16f / 9f;
+            float viewRatio = (float) width / height;
+            if ("Fill".equals(playerDisplayMode)) {
+                lp.width = width; lp.height = height;
+                if (viewRatio > videoRatio) streamSurface.setScaleY(viewRatio / videoRatio);
+                else streamSurface.setScaleX(videoRatio / viewRatio);
+            } else if (viewRatio > videoRatio) {
+                lp.width = (int)(height * videoRatio); lp.height = height;
+            } else {
+                lp.width = width; lp.height = (int)(width / videoRatio);
+            }
+        }
+        streamSurface.setLayoutParams(lp);
+    }
+
+    private void showPlayerWatchParty() {
+        LinearLayout panel = column();
+        panel.setPadding(dp(12), dp(8), dp(12), dp(4));
+        TextView info = text("Create a secure Watch Party invite, exchange the guest reply and verification code, then assign a Player 2 seat if needed.", 13, Color.WHITE, false);
+        panel.addView(info);
+        EditText reply = new EditText(this);
+        reply.setHint("Paste guest reply text");
+        reply.setMinLines(2);
+        reply.setGravity(Gravity.TOP);
+        panel.addView(reply, top(8));
+        EditText code = new EditText(this);
+        code.setHint("4-digit verification code");
+        code.setSingleLine(true);
+        code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        panel.addView(code, top(8));
+        EditText guest = new EditText(this);
+        guest.setHint("Guest PSN Account ID (for Player 2)");
+        guest.setSingleLine(true);
+        guest.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        panel.addView(guest, top(8));
+        Runnable runStart = () -> worker.execute(() -> {
+            String result = nativeStartWatchParty();
+            runOnUiThread(() -> info.setText(result));
+        });
+        Button start = button("START WATCH PARTY");
+        start.setOnClickListener(v -> runStart.run());
+        panel.addView(start, top(8));
+        Button invite = button("CREATE GUEST INVITE");
+        invite.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeInviteWatchPartyGuest();
+            String text = nativeWatchPartyText();
+            runOnUiThread(() -> info.setText(result + "\\n\\n" + text));
+        }));
+        panel.addView(invite, top(6));
+        Button copy = button("COPY INVITE / CODE");
+        copy.setOnClickListener(v -> worker.execute(() -> {
+            String text = nativeWatchPartyText();
+            runOnUiThread(() -> {
+                android.content.ClipboardManager cb = (android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+                cb.setPrimaryClip(android.content.ClipData.newPlainText("Nyxian Watch Party", text));
+                Toast.makeText(this, "Watch Party invite copied.", Toast.LENGTH_SHORT).show();
+            });
+        }));
+        panel.addView(copy, top(6));
+        Button accept = button("ACCEPT GUEST REPLY");
+        accept.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeAcceptWatchPartyReply(reply.getText().toString().trim());
+            runOnUiThread(() -> info.setText(result));
+        }));
+        panel.addView(accept, top(6));
+        Button verify = button("VERIFY GUEST");
+        verify.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeVerifyWatchPartyGuest(code.getText().toString().trim());
+            runOnUiThread(() -> info.setText(result));
+        }));
+        panel.addView(verify, top(6));
+        Button seat = button("ASSIGN PLAYER 2 SEAT");
+        seat.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeGiveWatchPartyGuestSeat(guest.getText().toString().trim());
+            runOnUiThread(() -> info.setText(result));
+        }));
+        panel.addView(seat, top(6));
+        Button stop = button("STOP WATCH PARTY");
+        stop.setOnClickListener(v -> worker.execute(() -> {
+            String result = nativeStopWatchParty();
+            runOnUiThread(() -> info.setText(result));
+        }));
+        panel.addView(stop, top(6));
+        new AlertDialog.Builder(this).setTitle("NYXIAN WATCH PARTY").setView(panel)
+                .setNegativeButton("CLOSE", null).show();
     }
 
     private View createAnalogStick(String label, boolean left) {
@@ -1083,7 +1209,8 @@ public final class MainActivity extends Activity {
                 String current = nativeSessionStatus();
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    if (current != null && !current.isEmpty()) { status.setText(current); if (playerStatus != null) playerStatus.setText(current); }
+                    if (current != null && !current.isEmpty()) { status.setText(current); if (playerStatus != null) playerStatus.setText(current);
+                    if (playerStats != null && playerStatsVisible) playerStats.setText("REMOTE PLAY  •  " + selectedQualityLabel() + "  •  " + current); }
                     if (!current.contains("disconnected") && !current.contains("ended"))
                         sessionHandler.postDelayed(this, 1000);
                 });
