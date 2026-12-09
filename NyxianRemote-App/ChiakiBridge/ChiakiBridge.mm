@@ -29,6 +29,7 @@
 #include "../ChiakiEngine/ios/ChiakiDatacenterStore.hpp"
 #include "../ChiakiEngine/ios/ChiakiConsoleStore.hpp"
 #include "../ChiakiEngine/ios/ChiakiHTTPProvider.h"
+#include "../ChiakiEngine/ios/ChiakiWebSocketProvider.h"
 
 #include "../ChiakiEngine/include/libchiaking/chiaki_ng.hpp"
 #include "../ChiakiEngine/include/libchiaking/platform/default_factory.hpp"
@@ -64,6 +65,7 @@ struct Runtime {
     openssl::OpenSslCryptoProvider crypto;
 
     nyxian::ChiakiHTTPProvider http;
+    nyxian::ChiakiWebSocketProvider websocket;
     PlatformProviders providers;
     DefaultPlatformFactory platform;
 
@@ -74,7 +76,7 @@ struct Runtime {
     : records(storagePath()),
       credentials(records),
       datacenters(records),
-      providers{.crypto=&crypto, .http=&http},
+      providers{.crypto=&crypto, .http=&http, .websocket=&websocket},
       platform(providers) {
 
         auto opened = ChiakiNg::open(
@@ -100,7 +102,7 @@ struct Runtime {
         auto usersLoaded = engine->users().welcome_back();
         auto consolesLoaded = engine->consoles().remember_saved();
 
-        status = "Chiaki-ng ready. Secure HTTP and OpenSSL providers initialized.";
+        status = "Chiaki-ng ready. Secure HTTP, WebSocket and OpenSSL providers initialized.";
 
         if (!usersLoaded)
             status += " Saved users could not be loaded.";
