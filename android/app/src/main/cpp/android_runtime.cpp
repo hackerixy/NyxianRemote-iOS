@@ -63,7 +63,11 @@ class AndroidRuntime::AndroidWatchPartyObserver final
       if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::InvitationReady>) {
         invite_text_ = std::string(item.invitation.text());
         status_ = "Watch Party invitation ready. Share the invite text with your guest.";
+      } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::PlayerIdentified>) {
+        latest_guest_ = item.guest;
+        status_ = "Guest identified. Confirm the four-digit code with them.";
       } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::CodeToReadOut>) {
+        latest_guest_ = item.guest;
         verification_code_ = std::string(item.code.digits());
         status_ = "Read this verification code to your guest: " + verification_code_;
       } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::StreamShared>) {
@@ -93,8 +97,13 @@ class AndroidRuntime::AndroidWatchPartyObserver final
     std::lock_guard lock(mutex_);
     return status_;
   }
+  auto latest_guest() const -> std::optional<libchiaking::kakusan::GuestId> {
+    std::lock_guard lock(mutex_);
+    return latest_guest_;
+  }
  private:
   mutable std::mutex mutex_;
+  std::optional<libchiaking::kakusan::GuestId> latest_guest_;
   bool stream_ready_{};
   std::string invite_text_;
   std::string verification_code_;
@@ -330,6 +339,24 @@ auto AndroidRuntime::invite_watch_party_guest() -> std::string {
   auto invited = watch_session_->invite_player();
   if (!invited) return "Could not create invite: " + std::string(invited.error().name());
   return "Invite requested. Tap COPY INVITE in a moment.";
+}
+
+auto AndroidRuntime::accept_watch_party_reply(std::string_view reply) -> std::string {
+  if (!watch_session_) return "Start a Watch Party and create an invite first.";
+  auto accepted = watch_session_->accept_reply(reply);
+  if (!accepted) return "Guest reply rejected: " + std::string(accepted.error().name());
+  return "Guest reply accepted. Confirm the four-digit verification codes with each other.";
+}
+
+auto AndroidRuntime::verify_watch_party_guest(std::string_view code) -> std::string {
+  if (!watch_session_ || !watch_observer_) return "No Watch Party is active.";
+  auto guest = watch_observer_->latest_guest();
+  if (!guest) return "No guest is ready for verification yet. Paste their reply first.";
+  auto parsed = libchiaking::kakusan::VerificationCode::parse(code);
+  if (!parsed) return "Enter the four-digit code shown by the guest.";
+  auto verified = watch_session_->verify(*guest, *parsed);
+  if (!verified) return "Verification request failed: " + std::string(verified.error().name());
+  return "Verification submitted. Waiting for guest confirmation.";
 }
 
 auto AndroidRuntime::watch_party_text() const -> std::string {
