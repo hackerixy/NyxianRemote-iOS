@@ -940,7 +940,7 @@ public final class MainActivity extends Activity {
             return true;
         });
         setContentView(playerStage);
-        playerStage.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> applyPlayerDisplayMode());
+        playerStage.addOnLayoutChangeListener((v, layoutLeft, layoutTop, layoutRight, layoutBottom, oldLeft, oldTop, oldRight, oldBottom) -> applyPlayerDisplayMode());
         applyPlayerDisplayMode();
         setPlayerHudVisible(true);
         scheduleHudHide();
