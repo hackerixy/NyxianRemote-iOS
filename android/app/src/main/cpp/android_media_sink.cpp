@@ -272,7 +272,9 @@ auto AndroidMediaSink::write_audio(
   auto write = audio_write_.load(std::memory_order_relaxed);
   const std::size_t free_samples =
       kAudioRingSamples - static_cast<std::size_t>(write - read);
-  if (frames > free_samples / 2) return false;
+  // A congested audio ring must not fail the entire Remote Play session.
+  // Drop this decoded audio packet and let the next packet resume playback.
+  if (frames > free_samples / 2) return true;
 
   const auto sample = [&pcm, channels](std::size_t frame, std::size_t channel) {
     return static_cast<float>(pcm[frame * channels + channel]);
