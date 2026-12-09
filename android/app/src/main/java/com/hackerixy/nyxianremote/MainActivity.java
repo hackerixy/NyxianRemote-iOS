@@ -411,9 +411,7 @@ public final class MainActivity extends Activity {
             if (playerMode) return;
             startConnection();
         });
-        settingsQuick.setOnClickListener(v -> {
-            scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, streamSettingsCard == null ? 0 : streamSettingsCard.getTop() + root.getTop())));
-        });
+        settingsQuick.setOnClickListener(v -> showStreamingSettingsDialog());
         root.addView(quick, top(22));
 
         // Status + engine information follow the same order as iOS.
@@ -1147,6 +1145,41 @@ public final class MainActivity extends Activity {
         hudHandler.removeCallbacks(hidePlayerHud);
         hudHandler.postDelayed(hidePlayerHud, 5000);
     }
+
+    private void showStreamingSettingsDialog() {
+        android.content.SharedPreferences p = getSharedPreferences("nyxian", MODE_PRIVATE);
+        String[] sections = {"Stream preset", "Device display", "Video & frame rate", "Display", "Network & latency", "Decoding & audio", "Controllers", "In-stream HUD", "Experimental display"};
+        new AlertDialog.Builder(this).setTitle("Streaming Settings").setItems(sections, (d, which) -> {
+            if (which == 0) chooseSetting("Stream preset", new String[]{"Low Latency", "Balanced", "Smooth"}, "stream_profile");
+            else if (which == 1) chooseSetting("Orientation", new String[]{"Auto", "Portrait", "Landscape"}, "orientation");
+            else if (which == 2) chooseSetting("Resolution", new String[]{"360p", "540p", "720p", "1080p"}, "resolution_label");
+            else if (which == 3) chooseSetting("Screen scaling", new String[]{"Native Aspect", "Fill", "Stretch"}, "screen_mode");
+            else if (which == 4) chooseSetting("Network profile", new String[]{"Low Latency", "Balanced", "Smooth"}, "performance");
+            else if (which == 5) toggleSetting("Stream audio", "audio_enabled", true);
+            else if (which == 6) chooseSetting("Controller mode", new String[]{"One controller", "Two controllers (local co-op)"}, "controller_mode");
+            else if (which == 7) toggleSetting("Show performance overlay", "show_stats", true);
+            else new AlertDialog.Builder(this).setTitle("Experimental display").setMessage("90/120 FPS generation, HDR10/Dolby Vision, 2D-to-3D and native 4K output are not supported by the current Android streaming engine.").setPositiveButton("OK", null).show();
+        }).setNegativeButton("CLOSE", null).show();
+    }
+    private void chooseSetting(String title, String[] choices, String key) {
+        android.content.SharedPreferences p=getSharedPreferences("nyxian",MODE_PRIVATE);
+        String current=p.getString(key, choices[0]);
+        new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(choices, indexOf(choices,current), (d,w)->{
+            p.edit().putString(key,choices[w]).apply();
+            if ("resolution_label".equals(key)) p.edit().putInt("resolution",Integer.parseInt(choices[w].replace("p",""))).apply();
+            if ("controller_mode".equals(key)) { twoControllerMode=w==1; p.edit().putBoolean("two_controllers",twoControllerMode).apply(); }
+            if ("screen_mode".equals(key)) playerDisplayMode=choices[w];
+            if ("performance".equals(key)) { int buffer="Low Latency".equals(choices[w])?5:"Smooth".equals(choices[w])?40:20; p.edit().putInt("audio_buffer_ms",buffer).apply(); }
+            if (playerMode) { applyPlayerDisplayMode(); applyPlayerVisualFilter(); }
+            d.dismiss();
+        }).setNegativeButton("CLOSE",null).show();
+    }
+    private void toggleSetting(String title,String key,boolean defaultValue) {
+        android.content.SharedPreferences p=getSharedPreferences("nyxian",MODE_PRIVATE);
+        boolean enabled=p.getBoolean(key,defaultValue);
+        new AlertDialog.Builder(this).setTitle(title).setMessage("Currently " + (enabled?"On":"Off") + ". Toggle this setting?").setPositiveButton("TOGGLE",(d,w)->{p.edit().putBoolean(key,!enabled).apply();if("show_stats".equals(key)){playerStatsVisible=!enabled;if(playerStats!=null)playerStats.setVisibility(playerStatsVisible?View.VISIBLE:View.GONE);} }).setNegativeButton("CANCEL",null).show();
+    }
+    private int indexOf(String[] values,String value){for(int i=0;i<values.length;i++)if(values[i].equals(value))return i;return 0;}
 
     private void showPlayerSettings() {
         String[] choices = {"Show / hide touch controls", "Fit / Native aspect", "Fill screen", "Stretch", "Auto rotate", "Portrait", "Landscape", "Reset zoom", "Watch Party", "Disconnect"};
