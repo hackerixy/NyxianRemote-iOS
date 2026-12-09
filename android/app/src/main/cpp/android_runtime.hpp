@@ -40,6 +40,7 @@ class AndroidRuntime {
   auto invite_watch_party_guest() -> std::string;
   auto accept_watch_party_reply(std::string_view reply) -> std::string;
   auto verify_watch_party_guest(std::string_view code) -> std::string;
+  auto give_watch_party_guest_seat(std::string_view account_id) -> std::string;
   auto watch_party_text() const -> std::string;
   auto stop_watch_party() -> std::string;
   auto engine() -> libchiaking::ChiakiNg* {
