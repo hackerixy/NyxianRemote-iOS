@@ -304,12 +304,29 @@ auto AndroidRuntime::start_remote_play(ANativeWindow* window) -> std::string {
 }
 
 auto AndroidRuntime::send_controller_state(
-    const libchiaking::controllers::ControllerState& state) -> bool {
+    std::size_t seat, const libchiaking::controllers::ControllerState& state) -> bool {
   if (!session_ || session_->state() != libchiaking::play::SessionState::playing)
     return false;
-  auto sent = session_->controllers().send(
-      libchiaking::controllers::SeatNumber::first(), state);
+  const auto number = libchiaking::controllers::SeatNumber::create(seat);
+  if (!number) return false;
+  auto sent = session_->controllers().send(*number, state);
   return static_cast<bool>(sent);
+}
+
+auto AndroidRuntime::add_local_player(std::string_view account_id) -> std::string {
+  if (!session_ || session_->state() != libchiaking::play::SessionState::playing)
+    return "Start Remote Play and wait for the stream before adding Player 2.";
+  auto account = libchiaking::AccountId::parse(account_id);
+  if (!account || account->value() == 0)
+    return "Enter Player 2's valid numeric PSN Account ID.";
+  const auto seat = libchiaking::controllers::SeatNumber::create(1);
+  if (!seat) return "Player 2 seat is unavailable.";
+  auto added = session_->seats().add_player(
+      *seat, libchiaking::controllers::ControllerKind::dualsense, *account);
+  if (!added)
+    return "Could not add Player 2 (input refusal " +
+        std::to_string(static_cast<unsigned>(added.error())) + ").";
+  return "Player 2 join requested. Connect the second controller. The PS5 may ask for that account's console passcode.";
 }
 
 auto AndroidRuntime::stop_remote_play() -> std::string {
@@ -478,7 +495,7 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeStopRemotePlay(
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_hackerixy_nyxianremote_MainActivity_nativeSendControllerState(
-    JNIEnv*, jobject, jint buttons, jint left_x, jint left_y,
+    JNIEnv*, jobject, jint seat_index, jint buttons, jint left_x, jint left_y,
     jint right_x, jint right_y, jint l2, jint r2) {
   libchiaking::controllers::ControllerState state;
   state.buttons = static_cast<std::uint32_t>(buttons);
@@ -488,8 +505,19 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeSendControllerState(
   state.right_y = static_cast<std::int16_t>(right_y);
   state.l2 = static_cast<std::uint8_t>(l2);
   state.r2 = static_cast<std::uint8_t>(r2);
-  return nyxian::android::initialize_runtime().send_controller_state(state)
-      ? JNI_TRUE : JNI_FALSE;
+  return nyxian::android::initialize_runtime().send_controller_state(
+      static_cast<std::size_t>(seat_index), state) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeAddLocalPlayer(
+    JNIEnv* env, jobject, jstring account_id) {
+  const char* chars = env->GetStringUTFChars(account_id, nullptr);
+  if (!chars) return env->NewStringUTF("Could not read Player 2 account ID.");
+  const std::string account{chars};
+  env->ReleaseStringUTFChars(account_id, chars);
+  const auto result = nyxian::android::initialize_runtime().add_local_player(account);
+  return env->NewStringUTF(result.c_str());
 }
 
 extern "C" JNIEXPORT jstring JNICALL
