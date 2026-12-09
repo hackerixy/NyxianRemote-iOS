@@ -481,7 +481,9 @@ public final class MainActivity extends Activity {
                             && !line.equals("No messages yet.")) {
                         lastChatLine = line;
                         if (chatHistory != null) chatHistory.setText(line);
-                        if (!line.startsWith("You:")) showTemporaryChatBubble(line);
+                        int lastBreak = line.lastIndexOf('\\n');
+                        String newest = lastBreak >= 0 ? line.substring(lastBreak + 1) : line;
+                        if (!newest.startsWith("You:")) showTemporaryChatBubble(newest);
                     }
                     chatHandler.removeCallbacks(this);
                     chatHandler.postDelayed(this, 2500);
