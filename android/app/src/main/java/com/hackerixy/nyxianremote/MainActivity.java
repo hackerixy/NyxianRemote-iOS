@@ -381,7 +381,7 @@ public final class MainActivity extends Activity {
                 FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) view.getLayoutParams();
                 if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                     downX = event.getRawX(); downY = event.getRawY();
-                    startLeft = params.leftMargin; startTop = params.topMargin;
+                    startLeft = view.getLeft(); startTop = view.getTop();
                     dragged = false; return true;
                 }
                 if (event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
@@ -459,6 +459,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (chatHistory != null) chatHistory.setText(result);
                     if (chatMessageInput != null) chatMessageInput.setText("");
+                    chatHandler.removeCallbacks(chatPoll);
                     chatHandler.post(chatPoll);
                 });
             });
