@@ -482,7 +482,7 @@ auto AndroidRuntime::read_psn_chat() -> std::string {
     const auto& message = thread->messages[i];
     if (message.kind != libchiaking::messages::ChatMessage::Kind::text ||
         message.text.empty()) continue;
-    if (!transcript.empty()) transcript += "\\n";
+    if (!transcript.empty()) transcript += "\n";
     transcript += message.from_user ? "You: "
         : (message.sender.empty() ? "Guest: " : message.sender + ": ");
     transcript += message.text;
