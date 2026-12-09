@@ -6,6 +6,7 @@
 #include <android/native_window.h>
 #include <libchiaking/detail/consoles/console.hpp>
 #include <libchiaking/detail/play/session.hpp>
+#include <libchiaking/detail/controllers/controller_state.hpp>
 #include <string>
 
 #include <functional>
@@ -31,6 +32,7 @@ class AndroidRuntime {
   auto pair_at_home(std::string_view host, std::string_view pin) -> std::string;
   auto start_remote_play(ANativeWindow* window) -> std::string;
   auto stop_remote_play() -> std::string;
+  auto send_controller_state(const libchiaking::controllers::ControllerState& state) -> bool;
   auto engine() -> libchiaking::ChiakiNg* {
     return engine_ ? &*engine_ : nullptr;
   }
