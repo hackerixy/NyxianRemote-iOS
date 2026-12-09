@@ -3,6 +3,9 @@
 #include <libchiaking/chiaki_ng.hpp>
 #include <libchiaking/detail/users/device_id.hpp>
 #include <libchiaking/detail/users/ps_user.hpp>
+#include <android/native_window.h>
+#include <libchiaking/detail/consoles/console.hpp>
+#include <libchiaking/detail/play/session.hpp>
 #include <string>
 
 #include <functional>
@@ -26,6 +29,8 @@ class AndroidRuntime {
   auto sign_in_with_qr(std::string_view correlation_id,
       std::function<void(int, std::string, std::string)> observer) -> std::string;
   auto pair_at_home(std::string_view host, std::string_view pin) -> std::string;
+  auto start_remote_play(ANativeWindow* window) -> std::string;
+  auto stop_remote_play() -> std::string;
   auto engine() -> libchiaking::ChiakiNg* {
     return engine_ ? &*engine_ : nullptr;
   }
@@ -36,6 +41,11 @@ class AndroidRuntime {
   std::optional<libchiaking::ChiakiNg> engine_;
   std::optional<libchiaking::users::DeviceId> device_id_;
   std::shared_ptr<libchiaking::users::PsUser> signed_in_user_;
+  std::shared_ptr<libchiaking::consoles::Console> paired_console_;
+  std::unique_ptr<class AndroidMediaSink> media_sink_;
+  class AndroidSessionEvents;
+  std::unique_ptr<AndroidSessionEvents> session_events_;
+  std::shared_ptr<libchiaking::play::Session> session_;
   std::string status_;
 };
 
