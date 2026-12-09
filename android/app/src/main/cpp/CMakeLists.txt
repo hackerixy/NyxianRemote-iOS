@@ -38,6 +38,6 @@ add_library(nyxian_decoder SHARED
 target_compile_features(nyxian_decoder PRIVATE cxx_std_23)
 target_link_libraries(nyxian_decoder PRIVATE
     mediandk aaudio android log
-    libchiaking libchiaking_media_opus
+    libchiaking_chiaki_ng libchiaking libchiaking_media_opus
     libchiaking_crypto_openssl libchiaking_curl
     libchiaking_default_platform)
