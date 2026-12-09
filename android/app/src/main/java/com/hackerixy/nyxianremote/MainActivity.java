@@ -48,6 +48,7 @@ public final class MainActivity extends Activity {
     private native String nativeStopWatchParty();
     private native String nativeAcceptWatchPartyReply(String reply);
     private native String nativeVerifyWatchPartyGuest(String code);
+    private native String nativeGiveWatchPartyGuestSeat(String accountId);
     private int controllerButtons = 0;
     private int leftX, leftY, rightX, rightY;
 
@@ -56,7 +57,7 @@ public final class MainActivity extends Activity {
     private TextView status, consoleTitle, consoleDetails, qrDetails, watchPartyDetails;
     private SurfaceView streamSurface;
     private ImageView qrImage;
-    private EditText ipInput, pairingPinInput, watchReplyInput, watchCodeInput;
+    private EditText ipInput, pairingPinInput, watchReplyInput, watchCodeInput, watchGuestAccountInput;
     private String savedIp = "";
     private String savedName = "My PlayStation 5";
     private static final int BG = Color.rgb(9, 12, 22);
@@ -207,6 +208,22 @@ public final class MainActivity extends Activity {
             });
         });
         watch.addView(verifyGuest, top(8));
+        watchGuestAccountInput = new EditText(this);
+        watchGuestAccountInput.setHint("Guest's PSN Account ID (required for PS5 Player 2)");
+        watchGuestAccountInput.setSingleLine(true);
+        watchGuestAccountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        watchGuestAccountInput.setTextColor(Color.WHITE);
+        watchGuestAccountInput.setHintTextColor(0xFF778099);
+        watch.addView(watchGuestAccountInput, top(8));
+        Button assignSeat = button("ASSIGN PLAYER 2 SEAT");
+        assignSeat.setOnClickListener(v -> {
+            String accountId = watchGuestAccountInput.getText().toString().trim();
+            worker.execute(() -> {
+                String result = nativeGiveWatchPartyGuestSeat(accountId);
+                runOnUiThread(() -> watchPartyDetails.setText(result));
+            });
+        });
+        watch.addView(assignSeat, top(8));
         Button stopWatch = button("STOP WATCH PARTY");
         stopWatch.setOnClickListener(v -> worker.execute(() -> {
             String result = nativeStopWatchParty();
