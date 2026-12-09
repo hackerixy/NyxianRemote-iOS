@@ -471,11 +471,6 @@ public final class MainActivity extends Activity {
         surfaceLp.topMargin = dp(12);
         video.addView(streamSurface, surfaceLp);
         video.addView(videoHint, top(8));
-        streamSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
-            @Override public void surfaceCreated(SurfaceHolder holder) { nativeSetSurface(holder.getSurface()); }
-            @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) { nativeSetSurface(holder.getSurface()); }
-            @Override public void surfaceDestroyed(SurfaceHolder holder) { nativeReleaseSurface(); }
-        });
         qualityPicker = new Spinner(this);
         ArrayAdapter<String> qualityAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
                 new String[]{"Balanced • 720p 60 FPS", "High • 1080p 60 FPS", "Data saver • 540p 30 FPS"});
