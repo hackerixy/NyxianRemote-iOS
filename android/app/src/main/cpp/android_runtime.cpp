@@ -1,6 +1,7 @@
 #include "android_runtime.hpp"
 
 #include <jni.h>
+#include <libchiaking/detail/users/qr_sign_in.hpp>
 
 #include <libchiaking/platform/crypto/openssl/provider.hpp>
 #include <libchiaking/platform/default_factory.hpp>
@@ -100,6 +101,26 @@ AndroidRuntime::AndroidRuntime() : state_(std::make_unique<State>()) {
   if (!consoles) status_ += " Console storage is unavailable.";
 }
 
+auto AndroidRuntime::sign_in_with_qr(
+    std::string_view correlation_id,
+    std::function<void(int, std::string, std::string)> observer) -> std::string {
+  if (!engine_) return "Chiaki-ng runtime is unavailable.";
+  if (!device_id_) {
+    auto generated = libchiaking::users::DeviceId::generate(state_->random);
+    if (!generated) return "Secure PSN device ID generation failed.";
+    device_id_.emplace(std::move(*generated));
+  }
+  auto result = engine_->users().sign_in_with_qr(
+      *device_id_, correlation_id, {},
+      [observer = std::move(observer)](const libchiaking::users::QrSignInState& qr) {
+        if (observer) observer(static_cast<int>(qr.step()),
+            std::string(qr.approval_url()), std::string(qr.user_code()));
+      },
+      libchiaking::users::QrSignInOptions{}.device_name("Nyxian Remote"));
+  if (!result) return "PSN sign-in failed. Please try again.";
+  return "PSN account signed in successfully.";
+}
+
 AndroidRuntime::~AndroidRuntime() = default;
 
 auto initialize_runtime() -> AndroidRuntime& {
@@ -114,4 +135,30 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeInitialize(
     JNIEnv* env, jclass) {
   const auto& status = nyxian::android::initialize_runtime().status();
   return env->NewStringUTF(status.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeSignInWithQr(
+    JNIEnv* env, jobject activity, jstring correlation_id) {
+  const char* chars = env->GetStringUTFChars(correlation_id, nullptr);
+  if (!chars) return env->NewStringUTF("Could not read sign-in request.");
+  const std::string correlation{chars};
+  env->ReleaseStringUTFChars(correlation_id, chars);
+  jclass activity_class = env->GetObjectClass(activity);
+  jmethodID callback = env->GetMethodID(activity_class, "onQrState",
+      "(ILjava/lang/String;Ljava/lang/String;)V");
+  if (!callback) {
+    env->DeleteLocalRef(activity_class);
+    return env->NewStringUTF("QR sign-in UI callback is unavailable.");
+  }
+  const auto result = nyxian::android::initialize_runtime().sign_in_with_qr(
+      correlation, [env, activity, callback](int step, std::string url, std::string code) {
+        jstring jurl = env->NewStringUTF(url.c_str());
+        jstring jcode = env->NewStringUTF(code.c_str());
+        env->CallVoidMethod(activity, callback, static_cast<jint>(step), jurl, jcode);
+        env->DeleteLocalRef(jurl);
+        env->DeleteLocalRef(jcode);
+      });
+  env->DeleteLocalRef(activity_class);
+  return env->NewStringUTF(result.c_str());
 }
