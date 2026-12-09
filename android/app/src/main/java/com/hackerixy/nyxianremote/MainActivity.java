@@ -166,7 +166,9 @@ public final class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setOrientation(LinearLayout.HORIZONTAL);
-        TextView logo = text("◉", 27, Color.WHITE, true);
+        TextView logo = text("PS", 25, Color.WHITE, true);
+        logo.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
+        logo.setLetterSpacing(-0.08f);
         header.addView(logo);
         TextView brand = text("NYXIAN", 20, Color.WHITE, true);
         brand.setLetterSpacing(0.10f);
@@ -203,94 +205,93 @@ public final class MainActivity extends Activity {
         hero.addView(headline, top(8));
         root.addView(hero, top(27));
 
-        // Console card — first major card, matching the iOS home screen.
+        // Console card — match the iOS hierarchy: status, large PlayStation mark,
+        // console identity, then the two primary actions. Editing and pairing open
+        // focused dialogs instead of exposing form fields permanently on the card.
         LinearLayout console = card();
-        console.setBackground(rounded(0xFF17284F, 0xFF344B7A, 22));
+        console.setBackground(rounded(0xFF1D315F, 0xFF344B7A, 22));
         LinearLayout consoleTop = new LinearLayout(this);
         consoleTop.setGravity(Gravity.CENTER_VERTICAL);
-        TextView consoleLabel = text("◈  CONSOLE", 11, 0xFFB8C5E2, true);
-        consoleLabel.setLetterSpacing(0.16f);
+        TextView consoleLabel = text("🎮  C O N S O L E", 11, 0xFFB8C5E2, true);
+        consoleLabel.setLetterSpacing(0.12f);
         consoleTop.addView(consoleLabel);
         View consoleSpacer = new View(this);
         consoleTop.addView(consoleSpacer, new LinearLayout.LayoutParams(0, 1, 1));
         TextView consoleBadge = text(savedIp.isEmpty() ? "NOT ADDED" : "SAVED", 10,
-                savedIp.isEmpty() ? 0xFFFFC46B : 0xFF75E6A0, true);
+                savedIp.isEmpty() ? 0xFFFFC46B : 0xFFFFD21F, true);
         consoleTop.addView(consoleBadge);
         console.addView(consoleTop);
 
-        TextView consoleGlyph = text("◉", 65, Color.WHITE, true);
+        TextView consoleGlyph = text("PS", 66, Color.WHITE, true);
+        consoleGlyph.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
+        consoleGlyph.setLetterSpacing(-0.08f);
         consoleGlyph.setGravity(Gravity.CENTER);
-        console.addView(consoleGlyph, top(14));
+        console.addView(consoleGlyph, top(34));
         consoleTitle = text(savedIp.isEmpty() ? "No console added" : savedName, 22, Color.WHITE, true);
-        console.addView(consoleTitle, top(10));
+        console.addView(consoleTitle, top(26));
         consoleDetails = text(savedIp.isEmpty()
-                ? "Find your PS5 or add it manually."
+                ? "Find your PS5 or add your console address."
                 : "IP address: " + savedIp, 13, 0xFFCAD3E6, false);
-        console.addView(consoleDetails, top(6));
+        console.addView(consoleDetails, top(10));
 
-        ipInput = new EditText(this);
-        ipInput.setSingleLine(true);
-        ipInput.setHint("PS5 IP address (e.g. 192.168.0.115)");
-        ipInput.setText(savedIp);
-        ipInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
-        console.addView(ipInput, top(16));
-        Button saveConsole = button(savedIp.isEmpty() ? "＋  Add Manually" : "Edit Console");
-        saveConsole.setOnClickListener(v -> saveConsole(ipInput.getText().toString().trim(), "My PlayStation 5"));
-        console.addView(saveConsole, top(12));
-        Button psnSignIn = button("Sign in with PlayStation Network");
-        psnSignIn.setBackground(rounded(0xFF2866D9, 0xFF5D8EF0, 13));
-        psnSignIn.setOnClickListener(v -> startPsnQrSignIn());
-        console.addView(psnSignIn, top(9));
-        pairingPinInput = new EditText(this);
-        pairingPinInput.setSingleLine(true);
-        pairingPinInput.setHint("8-digit code shown on your PS5");
-        pairingPinInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        console.addView(pairingPinInput, top(10));
-        Button pairConsoleButton = button("Pair PlayStation");
-        pairConsoleButton.setBackground(rounded(0xCC238B62, 0xFF55B78C, 13));
-        pairConsoleButton.setOnClickListener(v -> pairConsole());
-        console.addView(pairConsoleButton, top(9));
-        root.addView(console, top(22));
+        Button editConsole = button(savedIp.isEmpty() ? "⊕  Add Console" : "⊕  Edit Console");
+        editConsole.setTextSize(15);
+        editConsole.setMinHeight(dp(56));
+        editConsole.setBackground(rounded(0xFF078CF4, 0xFF078CF4, 15));
+        editConsole.setOnClickListener(v -> showEditConsoleDialog());
+        console.addView(editConsole, top(20));
 
-        // Connection mode cards, matching iOS side-by-side selection.
+        Button pairConsoleButton = button("↗  Pair PlayStation");
+        pairConsoleButton.setTextSize(15);
+        pairConsoleButton.setMinHeight(dp(56));
+        pairConsoleButton.setBackground(rounded(0xFF25A957, 0xFF25A957, 15));
+        pairConsoleButton.setOnClickListener(v -> showPairingOptionsDialog());
+        console.addView(pairConsoleButton, top(14));
+        root.addView(console, top(28));
+
+        // iOS-style connection selector: two large, independently selectable tiles.
         LinearLayout connection = card();
         connection.addView(sectionHeading("CONNECTION"));
         LinearLayout modeRow = new LinearLayout(this);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
-        Button localMode = button("◉\nLocal Connection\nSame Wi-Fi network");
-        Button remoteMode = button("◎\nRemote Connection\nOver the internet");
-        localMode.setTextSize(12);
-        remoteMode.setTextSize(12);
-        localMode.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        remoteMode.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(0, dp(100), 1);
-        modeLp.rightMargin = dp(6);
-        modeRow.addView(localMode, modeLp);
-        LinearLayout.LayoutParams remoteLp2 = new LinearLayout.LayoutParams(0, dp(100), 1);
-        remoteLp2.leftMargin = dp(6);
-        modeRow.addView(remoteMode, remoteLp2);
-        connection.addView(modeRow, top(14));
+        LinearLayout localTile = connectionModeTile("⌁", "Local Connection", "Same Wi-Fi network");
+        LinearLayout remoteTile = connectionModeTile("◎", "Remote Connection", "Over the internet");
+        LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(0, dp(116), 1);
+        modeLp.rightMargin = dp(7);
+        modeRow.addView(localTile, modeLp);
+        LinearLayout.LayoutParams remoteLp2 = new LinearLayout.LayoutParams(0, dp(116), 1);
+        remoteLp2.leftMargin = dp(7);
+        modeRow.addView(remoteTile, remoteLp2);
+        connection.addView(modeRow, top(16));
+
         TextView modeHint = text("Choose how your phone connects to your paired PS5.", 12, 0xFF9DA8C0, false);
-        connection.addView(modeHint, top(10));
-        Runnable updateModeStyle = () -> {
-            localMode.setBackground(rounded(connectionMode.equals("local") ? 0x593B78F6 : 0xFF171D2D,
-                    connectionMode.equals("local") ? ACCENT : 0xFF303A52, 14));
-            remoteMode.setBackground(rounded(connectionMode.equals("remote") ? 0x593B78F6 : 0xFF171D2D,
-                    connectionMode.equals("remote") ? ACCENT : 0xFF303A52, 14));
-            modeHint.setText(connectionMode.equals("remote")
-                    ? "Remote connection selected. PSN pairing is required for internet play."
-                    : "Local connection selected. Your phone and PS5 should be on the same Wi-Fi.");
-        };
-        localMode.setOnClickListener(v -> { connectionMode = "local"; updateModeStyle.run(); });
-        remoteMode.setOnClickListener(v -> { connectionMode = "remote"; updateModeStyle.run(); });
-        updateModeStyle.run();
-        Button connect = button("▶  " + (connectionMode.equals("remote") ? "Connect Remotely" : "Connect Locally"));
+        connection.addView(modeHint, top(12));
+        Button connect = button("▶  Connect Locally");
+        connect.setTextSize(16);
+        connect.setMinHeight(dp(54));
         connect.setOnClickListener(v -> {
             connect.setText("Starting Remote Play…");
             startRemotePlay();
         });
-        connection.addView(connect, top(14));
-        root.addView(connection, top(16));
+        connection.addView(connect, top(16));
+        Runnable updateModeStyle = () -> {
+            localTile.setBackground(rounded(connectionMode.equals("local") ? 0xFF20232D : 0xFF22242D,
+                    connectionMode.equals("local") ? 0xFF34363F : 0xFF34363F, 16));
+            remoteTile.setBackground(rounded(connectionMode.equals("remote") ? 0xFF124875 : 0xFF22242D,
+                    connectionMode.equals("remote") ? ACCENT : 0xFF34363F, 16));
+            if (connectionMode.equals("local")) {
+                localTile.setBackground(rounded(0xFF22242D, ACCENT, 16));
+                remoteTile.setBackground(rounded(0xFF22242D, 0xFF34363F, 16));
+            }
+            connect.setText(connectionMode.equals("remote") ? "▶  Connect Remotely" : "▶  Connect Locally");
+            modeHint.setText(connectionMode.equals("remote")
+                    ? "Connect to your paired PS5 over the internet."
+                    : "Connect when your phone and PS5 are on the same Wi-Fi.");
+        };
+        localTile.setOnClickListener(v -> { connectionMode = "local"; updateModeStyle.run(); });
+        remoteTile.setOnClickListener(v -> { connectionMode = "remote"; updateModeStyle.run(); });
+        updateModeStyle.run();
+        root.addView(connection, top(20));
 
         // Discovery card.
         LinearLayout discovery = card();
@@ -537,7 +538,81 @@ public final class MainActivity extends Activity {
         root.addView(footer, top(28));
 
         polishTree(root);
-        installFloatingChatButton();
+        // Keep the home screen clean; chat is opened from its dedicated feature entry.
+    }
+
+    private LinearLayout connectionModeTile(String icon, String title, String subtitle) {
+        LinearLayout tile = column();
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setPadding(dp(14), dp(12), dp(10), dp(12));
+        TextView glyph = text(icon, 25, Color.WHITE, true);
+        tile.addView(glyph);
+        TextView heading = text(title, 14, Color.WHITE, true);
+        heading.setMaxLines(2);
+        tile.addView(heading, top(10));
+        TextView detail = text(subtitle, 12, 0xFFB0B6C4, false);
+        tile.addView(detail, top(7));
+        tile.setBackground(rounded(0xFF22242D, 0xFF34363F, 16));
+        tile.setClickable(true);
+        tile.setFocusable(true);
+        return tile;
+    }
+
+    private void showEditConsoleDialog() {
+        EditText address = new EditText(this);
+        address.setSingleLine(true);
+        address.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        address.setHint("PS5 IP address (e.g. 192.168.0.115)");
+        address.setText(savedIp);
+        address.setSelectAllOnFocus(true);
+        LinearLayout wrap = column();
+        wrap.setPadding(dp(20), dp(8), dp(20), 0);
+        wrap.addView(address);
+        new AlertDialog.Builder(this)
+                .setTitle(savedIp.isEmpty() ? "Add PlayStation" : "Edit Console")
+                .setView(wrap)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save Console", (dialog, which) ->
+                        saveConsole(address.getText().toString().trim(),
+                                savedName == null || savedName.isEmpty() ? "My PlayStation 5" : savedName))
+                .show();
+    }
+
+    private void showPairingOptionsDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("Pair PlayStation")
+                .setMessage("Choose how you want to pair your PS5.")
+                .setPositiveButton("Sign in with PSN QR", (dialog, which) -> startPsnQrSignIn())
+                .setNegativeButton("Enter 8-digit code", (dialog, which) -> showPairingPinDialog())
+                .setNeutralButton("Cancel", null)
+                .show();
+    }
+
+    private void showPairingPinDialog() {
+        EditText pin = new EditText(this);
+        pin.setSingleLine(true);
+        pin.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        pin.setHint("8-digit code shown on your PS5");
+        LinearLayout wrap = column();
+        wrap.setPadding(dp(20), dp(8), dp(20), 0);
+        wrap.addView(pin);
+        new AlertDialog.Builder(this)
+                .setTitle("Pair with PS5")
+                .setView(wrap)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Pair", (dialog, which) -> {
+                    String value = pin.getText().toString().trim();
+                    if (value.length() != 8) {
+                        Toast.makeText(this, "Enter the 8-digit code shown on your PS5.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (pairingPinInput == null) {
+                        pairingPinInput = new EditText(this);
+                    }
+                    pairingPinInput.setText(value);
+                    pairConsole();
+                })
+                .show();
     }
 
     private TextView sectionHeading(String title) {
