@@ -38,6 +38,8 @@ class AndroidRuntime {
   auto send_controller_state(const libchiaking::controllers::ControllerState& state) -> bool;
   auto start_watch_party() -> std::string;
   auto invite_watch_party_guest() -> std::string;
+  auto accept_watch_party_reply(std::string_view reply) -> std::string;
+  auto verify_watch_party_guest(std::string_view code) -> std::string;
   auto watch_party_text() const -> std::string;
   auto stop_watch_party() -> std::string;
   auto engine() -> libchiaking::ChiakiNg* {
