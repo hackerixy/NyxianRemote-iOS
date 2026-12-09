@@ -370,7 +370,7 @@ auto AndroidRuntime::give_watch_party_guest_seat(std::string_view account_id) ->
     return "Enter the guest's valid numeric PSN Account ID.";
   libchiaking::kakusan::GuestSeating seating;
   seating.as = *account;
-  seating.preferred = libchiaking::controllers::SeatNumber::second();
+  seating.preferred = libchiaking::controllers::SeatNumber::create(1);
   auto seated = watch_session_->give_seat(*guest, seating);
   if (!seated) return "Could not assign Player 2: " + std::string(seated.error().name());
   return "Player 2 seat requested. Waiting for the PS5 to accept the guest.";
