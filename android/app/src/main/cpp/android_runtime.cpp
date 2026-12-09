@@ -72,6 +72,9 @@ class AndroidRuntime::AndroidWatchPartyObserver final
         status_ = "Read this verification code to your guest: " + verification_code_;
       } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::StreamShared>) {
         stream_ready_ = true;
+        ended_ = false;
+        invite_text_.clear();
+        verification_code_.clear();
         status_ = "Watch Party is live. You can invite a guest.";
       } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::PlayerChanged>) {
         if (item.player.progress == libchiaking::kakusan::Progress::waiting_for_seat)
@@ -88,7 +91,8 @@ class AndroidRuntime::AndroidWatchPartyObserver final
         status_ = "Watch Party unavailable: " + std::string(item.refusal.name());
       } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::SharingEnded>) {
         stream_ready_ = false;
-        status_ = "Watch Party ended.";
+        ended_ = true;
+        status_ = "Watch Party ended. Start a new session to reconnect.";
       }
     }, std::move(event));
   }
@@ -106,6 +110,10 @@ class AndroidRuntime::AndroidWatchPartyObserver final
     std::lock_guard lock(mutex_);
     return status_;
   }
+  auto ended() const -> bool {
+    std::lock_guard lock(mutex_);
+    return ended_;
+  }
   auto latest_guest() const -> std::optional<libchiaking::kakusan::GuestId> {
     std::lock_guard lock(mutex_);
     return latest_guest_;
@@ -114,6 +122,7 @@ class AndroidRuntime::AndroidWatchPartyObserver final
   mutable std::mutex mutex_;
   std::optional<libchiaking::kakusan::GuestId> latest_guest_;
   bool stream_ready_{};
+  bool ended_{};
   std::string invite_text_;
   std::string verification_code_;
   std::string status_{"Watch Party is starting…"};
@@ -330,6 +339,7 @@ auto AndroidRuntime::add_local_player(std::string_view account_id) -> std::strin
 }
 
 auto AndroidRuntime::stop_remote_play() -> std::string {
+  stop_watch_party();
   if (session_) {
     session_->leave(libchiaking::play::Leave::disconnect);
     session_.reset();
@@ -343,6 +353,10 @@ auto AndroidRuntime::start_watch_party() -> std::string {
   if (!engine_ || !session_) return "Start Remote Play before starting a Watch Party.";
   if (session_->state() != libchiaking::play::SessionState::playing)
     return "Wait until Remote Play is connected before sharing.";
+  if (watch_session_ && watch_observer_ && watch_observer_->ended()) {
+    watch_session_.reset();
+    watch_observer_.reset();
+  }
   if (watch_session_) return "A Watch Party is already active.";
   auto kakusan = engine_->kakusan();
   if (!kakusan) return "Watch Party could not initialise: " +
