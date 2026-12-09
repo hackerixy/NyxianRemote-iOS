@@ -1,6 +1,7 @@
 #pragma once
 
 #include <libchiaking/chiaki_ng.hpp>
+#include <libchiaking/detail/users/device_id.hpp>
 
 #include <memory>
 #include <optional>
@@ -18,6 +19,8 @@ class AndroidRuntime {
   auto operator=(const AndroidRuntime&) -> AndroidRuntime& = delete;
 
   auto status() const -> const std::string& { return status_; }
+  auto sign_in_with_qr(std::string_view correlation_id,
+      std::function<void(int, std::string, std::string)> observer) -> std::string;
   auto engine() -> libchiaking::ChiakiNg* {
     return engine_ ? &*engine_ : nullptr;
   }
@@ -26,6 +29,7 @@ class AndroidRuntime {
   class State;
   std::unique_ptr<State> state_;
   std::optional<libchiaking::ChiakiNg> engine_;
+  std::optional<libchiaking::users::DeviceId> device_id_;
   std::string status_;
 };
 
