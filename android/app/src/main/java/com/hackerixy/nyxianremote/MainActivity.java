@@ -48,6 +48,7 @@ public final class MainActivity extends Activity {
     private native void nativeReleaseSurface();
     private native String nativeStartRemotePlay(Surface surface, int height, int fps, int bitrateKbps);
     private native String nativeStopRemotePlay();
+    private native String nativeSessionStatus();
     private native boolean nativeSendControllerState(int seat, int buttons, int leftX, int leftY, int rightX, int rightY, int l2, int r2);
     private native String nativeAddLocalPlayer(String accountId);
     private native String nativeStartWatchParty();
@@ -70,6 +71,7 @@ public final class MainActivity extends Activity {
     private Spinner qualityPicker;
     private int nextGamepadSeat = 0;
     private final Handler chatHandler = new Handler(Looper.getMainLooper());
+    private final Handler sessionHandler = new Handler(Looper.getMainLooper());
     private Button floatingChatButton;
     private EditText chatPeerInput;
     private EditText chatMessageInput;
@@ -541,16 +543,38 @@ public final class MainActivity extends Activity {
         int bitrateKbps = selectedQuality == 1 ? 20000 : selectedQuality == 2 ? 5000 : 10000;
         worker.execute(() -> {
             String result = nativeStartRemotePlay(surface, height, fps, bitrateKbps);
-            runOnUiThread(() -> status.setText(result));
+            runOnUiThread(() -> {
+                status.setText(result);
+                sessionHandler.removeCallbacks(sessionStatusPoll);
+                sessionHandler.post(sessionStatusPoll);
+            });
         });
     }
     private void stopRemotePlay() {
         status.setText("Disconnecting…");
         worker.execute(() -> {
             String result = nativeStopRemotePlay();
-            runOnUiThread(() -> status.setText(result));
+            runOnUiThread(() -> {
+                status.setText(result);
+                sessionHandler.removeCallbacks(sessionStatusPoll);
+            });
         });
     }
+
+    private final Runnable sessionStatusPoll = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || isDestroyed()) return;
+            worker.execute(() -> {
+                String current = nativeSessionStatus();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (current != null && !current.isEmpty()) status.setText(current);
+                    if (!current.contains("disconnected") && !current.contains("ended"))
+                        sessionHandler.postDelayed(this, 1000);
+                });
+            });
+        }
+    };
 
     private void pairConsole() {
         String host = ipInput.getText().toString().trim();
