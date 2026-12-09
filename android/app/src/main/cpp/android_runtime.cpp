@@ -191,6 +191,15 @@ auto AndroidRuntime::start_remote_play(ANativeWindow* window) -> std::string {
   return "Remote Play connection started. Waiting for the PS5 video stream…";
 }
 
+auto AndroidRuntime::send_controller_state(
+    const libchiaking::controllers::ControllerState& state) -> bool {
+  if (!session_ || session_->state() != libchiaking::play::SessionState::playing)
+    return false;
+  auto sent = session_->controllers().send(
+      libchiaking::controllers::SeatNumber::first(), state);
+  return static_cast<bool>(sent);
+}
+
 auto AndroidRuntime::stop_remote_play() -> std::string {
   if (session_) {
     session_->leave(libchiaking::play::Leave::disconnect);
@@ -277,4 +286,20 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeStopRemotePlay(
     JNIEnv* env, jobject) {
   const auto result = nyxian::android::initialize_runtime().stop_remote_play();
   return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeSendControllerState(
+    JNIEnv*, jobject, jint buttons, jint left_x, jint left_y,
+    jint right_x, jint right_y, jint l2, jint r2) {
+  libchiaking::controllers::ControllerState state;
+  state.buttons = static_cast<std::uint32_t>(buttons);
+  state.left_x = static_cast<std::int16_t>(left_x);
+  state.left_y = static_cast<std::int16_t>(left_y);
+  state.right_x = static_cast<std::int16_t>(right_x);
+  state.right_y = static_cast<std::int16_t>(right_y);
+  state.l2 = static_cast<std::uint8_t>(l2);
+  state.r2 = static_cast<std::uint8_t>(r2);
+  return nyxian::android::initialize_runtime().send_controller_state(state)
+      ? JNI_TRUE : JNI_FALSE;
 }
