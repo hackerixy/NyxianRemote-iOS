@@ -1090,6 +1090,7 @@ public final class MainActivity extends Activity {
 
         playerScaleDetector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(ScaleGestureDetector detector) {
+                if (!getSharedPreferences("nyxian",MODE_PRIVATE).getBoolean("pinch_zoom",true)) return false;
                 playerZoom = Math.max(1f, Math.min(3f, playerZoom * detector.getScaleFactor()));
                 streamSurface.setScaleX(playerZoom);
                 streamSurface.setScaleY(playerZoom);
@@ -1192,6 +1193,8 @@ public final class MainActivity extends Activity {
             if ("controller_mode".equals(key)) { twoControllerMode=w==1; p.edit().putBoolean("two_controllers",twoControllerMode).apply(); }
             if ("screen_mode".equals(key)) playerDisplayMode=choices[w];
             if ("visual_filter".equals(key)) { playerVisualFilter=choices[w]; applyPlayerVisualFilter(); }
+            if ("orientation".equals(key)) setRequestedOrientation("Portrait".equals(choices[w])?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:"Landscape".equals(choices[w])?ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            if ("opacity_label".equals(key) && playerControls!=null) playerControls.setAlpha(Integer.parseInt(choices[w].replace("%",""))/100f);
             if ("performance".equals(key)) { int buffer="Low Latency".equals(choices[w])?5:"Smooth".equals(choices[w])?40:20; p.edit().putInt("audio_buffer_ms",buffer).apply(); }
             if (playerMode) { applyPlayerDisplayMode(); applyPlayerVisualFilter(); }
             d.dismiss();
@@ -1200,7 +1203,7 @@ public final class MainActivity extends Activity {
     private void toggleSetting(String title,String key,boolean defaultValue) {
         android.content.SharedPreferences p=getSharedPreferences("nyxian",MODE_PRIVATE);
         boolean enabled=p.getBoolean(key,defaultValue);
-        new AlertDialog.Builder(this).setTitle(title).setMessage("Currently " + (enabled?"On":"Off") + ". Toggle this setting?").setPositiveButton("TOGGLE",(d,w)->{p.edit().putBoolean(key,!enabled).apply();if("show_stats".equals(key)){playerStatsVisible=!enabled;if(playerStats!=null)playerStats.setVisibility(playerStatsVisible?View.VISIBLE:View.GONE);} }).setNegativeButton("CANCEL",null).show();
+        new AlertDialog.Builder(this).setTitle(title).setMessage("Currently " + (enabled?"On":"Off") + ". Toggle this setting?").setPositiveButton("TOGGLE",(d,w)->{ p.edit().putBoolean(key,!enabled).apply(); if("show_stats".equals(key)){playerStatsVisible=!enabled;if(playerStats!=null)playerStats.setVisibility(playerStatsVisible?View.VISIBLE:View.GONE);} if("show_controls".equals(key)&&playerControls!=null)playerControls.setVisibility(!enabled?View.VISIBLE:View.GONE); }).setNegativeButton("CANCEL",null).show();
     }
     private int indexOf(String[] values,String value){for(int i=0;i<values.length;i++)if(values[i].equals(value))return i;return 0;}
 
