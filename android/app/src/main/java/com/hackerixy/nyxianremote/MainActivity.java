@@ -41,6 +41,9 @@ public final class MainActivity extends Activity {
     private native void nativeReleaseSurface();
     private native String nativeStartRemotePlay(Surface surface);
     private native String nativeStopRemotePlay();
+    private native boolean nativeSendControllerState(int buttons, int leftX, int leftY, int rightX, int rightY, int l2, int r2);
+    private int controllerButtons = 0;
+    private int leftX, leftY, rightX, rightY;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout root;
@@ -305,5 +308,65 @@ public final class MainActivity extends Activity {
         ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(ipInput.getWindowToken(), 0);
         refreshConsole(); status.setText("Console saved. Android Remote Play streaming is not enabled in this build yet.");
     }
+
+    private int gamepadButton(int keyCode) {
+        switch (keyCode) {
+            case android.view.KeyEvent.KEYCODE_BUTTON_A: return 1 << 0;
+            case android.view.KeyEvent.KEYCODE_BUTTON_B: return 1 << 1;
+            case android.view.KeyEvent.KEYCODE_BUTTON_X: return 1 << 2;
+            case android.view.KeyEvent.KEYCODE_BUTTON_Y: return 1 << 3;
+            case android.view.KeyEvent.KEYCODE_DPAD_LEFT: return 1 << 4;
+            case android.view.KeyEvent.KEYCODE_DPAD_RIGHT: return 1 << 5;
+            case android.view.KeyEvent.KEYCODE_DPAD_UP: return 1 << 6;
+            case android.view.KeyEvent.KEYCODE_DPAD_DOWN: return 1 << 7;
+            case android.view.KeyEvent.KEYCODE_BUTTON_L1: return 1 << 8;
+            case android.view.KeyEvent.KEYCODE_BUTTON_R1: return 1 << 9;
+            case android.view.KeyEvent.KEYCODE_BUTTON_THUMBL: return 1 << 10;
+            case android.view.KeyEvent.KEYCODE_BUTTON_THUMBR: return 1 << 11;
+            case android.view.KeyEvent.KEYCODE_BUTTON_START: return 1 << 12;
+            case android.view.KeyEvent.KEYCODE_BUTTON_SELECT: return 1 << 13;
+            case android.view.KeyEvent.KEYCODE_BUTTON_MODE: return 1 << 15;
+            default: return 0;
+        }
+    }
+
+    private void sendGamepadState() {
+        nativeSendControllerState(controllerButtons, leftX, leftY, rightX, rightY, 0, 0);
+    }
+
+    @Override public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        int bit = gamepadButton(keyCode);
+        if (bit != 0 && event.getRepeatCount() == 0) {
+            controllerButtons |= bit;
+            sendGamepadState();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override public boolean onKeyUp(int keyCode, android.view.KeyEvent event) {
+        int bit = gamepadButton(keyCode);
+        if (bit != 0) {
+            controllerButtons &= ~bit;
+            sendGamepadState();
+            return true;
+        }
+        return super.onKeyUp(keyCode, event);
+    }
+
+    @Override public boolean onGenericMotionEvent(android.view.MotionEvent event) {
+        if ((event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK)
+                == android.view.InputDevice.SOURCE_JOYSTICK
+                && event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+            leftX = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_X))) * 32767);
+            leftY = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_Y))) * 32767);
+            rightX = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_Z))) * 32767);
+            rightY = (int)(Math.max(-1f, Math.min(1f, event.getAxisValue(android.view.MotionEvent.AXIS_RZ))) * 32767);
+            sendGamepadState();
+            return true;
+        }
+        return super.onGenericMotionEvent(event);
+    }
+
     @Override protected void onDestroy() { nativeStopRemotePlay(); nativeStopDecoder(); nativeReleaseSurface(); super.onDestroy(); worker.shutdownNow(); }
 }
