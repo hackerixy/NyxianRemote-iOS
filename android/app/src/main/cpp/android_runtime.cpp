@@ -1,7 +1,7 @@
 #include "android_runtime.hpp"
 
 #include <jni.h>
-#include <libchiaking/detail/users/qr_sign_in.hpp>
+#include <libchiaking/detail/users/qr_sign_in.hpp>\n#include <libchiaking/detail/consoles/host.hpp>\n#include <libchiaking/detail/consoles/pairing.hpp>\n#include <libchiaking/detail/consoles/known_consoles.hpp>\n#include <libchiaking/detail/consoles/firmware.hpp>\n#include <libchiaking/platform/runtime/stop_token.hpp>
 
 #include <libchiaking/platform/crypto/openssl/provider.hpp>
 #include <libchiaking/platform/default_factory.hpp>
