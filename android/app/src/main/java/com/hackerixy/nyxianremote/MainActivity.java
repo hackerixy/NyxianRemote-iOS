@@ -32,7 +32,7 @@ public final class MainActivity extends Activity {
     private static native String nativeDiscover();
     static { System.loadLibrary("nyxian_decoder"); }
     private static native String nativeInitialize();
-    private native String nativeSignInWithQr(String correlationId);
+    private native String nativeSignInWithQr(String correlationId);\n    private native String nativePairAtHome(String host, String pin);
     private native void nativeSetSurface(Surface surface);
     private native int nativeConfigureDecoder(String mime, int width, int height);
     private native int nativeQueueVideoFrame(byte[] frame, boolean render);
@@ -43,7 +43,7 @@ public final class MainActivity extends Activity {
     private LinearLayout root;
     private TextView status, consoleTitle, consoleDetails, qrDetails;
     private ImageView qrImage;
-    private EditText ipInput;
+    private EditText ipInput, pairingPinInput;
     private String savedIp = "";
     private String savedName = "My PlayStation 5";
     private static final int BG = Color.rgb(9, 12, 22);
@@ -182,7 +182,7 @@ public final class MainActivity extends Activity {
             });
         });
     }
-    private void startPsnQrSignIn() {
+    private void pairConsole() {\n        String host = ipInput.getText().toString().trim();\n        String pin = pairingPinInput.getText().toString().trim();\n        if (host.isEmpty()) { Toast.makeText(this, "Enter or discover your PS5 IP first.", Toast.LENGTH_LONG).show(); return; }\n        if (!pin.matches("[0-9]{8}")) { Toast.makeText(this, "Enter the 8-digit PS5 pairing code.", Toast.LENGTH_LONG).show(); return; }\n        status.setText("Registering this device with your PS5…");\n        worker.execute(() -> {\n            String result = nativePairAtHome(host, pin);\n            runOnUiThread(() -> status.setText(result));\n        });\n    }\n\n    private void startPsnQrSignIn() {
         qrImage = new ImageView(this);
         qrImage.setAdjustViewBounds(true);
         qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
