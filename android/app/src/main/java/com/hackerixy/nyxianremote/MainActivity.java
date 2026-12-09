@@ -481,7 +481,7 @@ public final class MainActivity extends Activity {
                             && !line.equals("No messages yet.")) {
                         lastChatLine = line;
                         if (chatHistory != null) chatHistory.setText(line);
-                        int lastBreak = line.lastIndexOf('\\n');
+                        int lastBreak = line.lastIndexOf('\n');
                         String newest = lastBreak >= 0 ? line.substring(lastBreak + 1) : line;
                         if (!newest.startsWith("You:")) showTemporaryChatBubble(newest);
                     }
@@ -650,7 +650,7 @@ public final class MainActivity extends Activity {
     }
 
     private String field(String data, String key) {
-        for (String line : data.split("\\n")) if (line.startsWith(key + "=")) return line.substring(key.length() + 1);
+        for (String line : data.split("\n")) if (line.startsWith(key + "=")) return line.substring(key.length() + 1);
         return "";
     }
     private void saveConsole(String ip, String name) {
