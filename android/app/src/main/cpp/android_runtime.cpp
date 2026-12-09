@@ -1,7 +1,11 @@
 #include "android_runtime.hpp"
 
 #include <jni.h>
-#include <libchiaking/detail/users/qr_sign_in.hpp>\n#include <libchiaking/detail/consoles/host.hpp>\n#include <libchiaking/detail/consoles/pairing.hpp>\n#include <libchiaking/detail/consoles/known_consoles.hpp>\n#include <libchiaking/detail/consoles/firmware.hpp>\n#include <libchiaking/platform/runtime/stop_token.hpp>
+#include <libchiaking/detail/users/qr_sign_in.hpp>
+#include <libchiaking/detail/consoles/host.hpp>
+#include <libchiaking/detail/consoles/pairing.hpp>
+#include <libchiaking/detail/consoles/known_consoles.hpp>
+#include <libchiaking/platform/runtime/stop_token.hpp>
 
 #include <libchiaking/platform/crypto/openssl/provider.hpp>
 #include <libchiaking/platform/default_factory.hpp>
@@ -118,7 +122,27 @@ auto AndroidRuntime::sign_in_with_qr(
       },
       libchiaking::users::QrSignInOptions{}.device_name("Nyxian Remote"));
   if (!result) return "PSN sign-in failed. Please try again.";
+  signed_in_user_ = *result;
   return "PSN account signed in successfully.";
+}
+
+
+auto AndroidRuntime::pair_at_home(std::string_view host_text, std::string_view pin_text) -> std::string {
+  if (!engine_) return "Chiaki-ng runtime is unavailable.";
+  if (!signed_in_user_) return "Sign in to PlayStation Network first.";
+  auto host = libchiaking::consoles::Host::create(
+      host_text, libchiaking::consoles::Generation::ps5);
+  if (!host) return "Enter a valid PS5 address.";
+  auto pin = libchiaking::consoles::PairingPin::parse(pin_text);
+  if (!pin) return "The PS5 registration PIN must contain exactly 8 digits.";
+  auto paired = engine_->consoles().pair_at_home(
+      *signed_in_user_, *host, libchiaking::consoles::Generation::ps5,
+      std::move(*pin), libchiaking::platform::StopToken{});
+  if (!paired) {
+    return "PS5 pairing failed (Chiaki error " +
+        std::to_string(static_cast<unsigned>(paired.error().reason)) + ").";
+  }
+  return "PS5 successfully paired. Pairing keys remain in runtime memory.";
 }
 
 AndroidRuntime::~AndroidRuntime() = default;
@@ -135,6 +159,25 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeInitialize(
     JNIEnv* env, jclass) {
   const auto& status = nyxian::android::initialize_runtime().status();
   return env->NewStringUTF(status.c_str());
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativePairAtHome(
+    JNIEnv* env, jobject, jstring host, jstring pin) {
+  const char* host_chars = env->GetStringUTFChars(host, nullptr);
+  const char* pin_chars = env->GetStringUTFChars(pin, nullptr);
+  if (!host_chars || !pin_chars) {
+    if (host_chars) env->ReleaseStringUTFChars(host, host_chars);
+    if (pin_chars) env->ReleaseStringUTFChars(pin, pin_chars);
+    return env->NewStringUTF("Could not read pairing details.");
+  }
+  const std::string host_text{host_chars};
+  const std::string pin_text{pin_chars};
+  env->ReleaseStringUTFChars(host, host_chars);
+  env->ReleaseStringUTFChars(pin, pin_chars);
+  const auto result = nyxian::android::initialize_runtime().pair_at_home(host_text, pin_text);
+  return env->NewStringUTF(result.c_str());
 }
 
 extern "C" JNIEXPORT jstring JNICALL
