@@ -73,6 +73,15 @@ class AndroidRuntime::AndroidWatchPartyObserver final
       } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::StreamShared>) {
         stream_ready_ = true;
         status_ = "Watch Party is live. You can invite a guest.";
+      } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::PlayerChanged>) {
+        if (item.player.progress == libchiaking::kakusan::Progress::waiting_for_seat)
+          status_ = "Guest verified. Assign Player 2 using their PSN Account ID.";
+        else if (item.player.progress == libchiaking::kakusan::Progress::getting_ready)
+          status_ = "PS5 is preparing the guest controller…";
+        else if (item.player.progress == libchiaking::kakusan::Progress::playing)
+          status_ = "Guest is connected and receiving the shared stream.";
+        else if (item.player.progress == libchiaking::kakusan::Progress::gone)
+          status_ = "Guest left or the connection ended.";
       } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::PlayerSeated>) {
         status_ = "Guest controller connected.";
       } else if constexpr (std::is_same_v<T, libchiaking::kakusan::SharedSession::SharingFailed>) {
@@ -89,8 +98,8 @@ class AndroidRuntime::AndroidWatchPartyObserver final
   }
   auto text() const -> std::string {
     std::lock_guard lock(mutex_);
-    if (!invite_text_.empty()) return invite_text_;
     if (!verification_code_.empty()) return "Verification code: " + verification_code_;
+    if (!invite_text_.empty()) return invite_text_;
     return status_;
   }
   auto status() const -> std::string {
