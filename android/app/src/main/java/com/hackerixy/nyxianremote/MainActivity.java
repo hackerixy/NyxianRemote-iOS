@@ -22,6 +22,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.Spinner;
 import android.widget.ArrayAdapter;
+import android.widget.FrameLayout;
+import android.os.Handler;
+import android.os.Looper;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -54,6 +57,9 @@ public final class MainActivity extends Activity {
     private native String nativeAcceptWatchPartyReply(String reply);
     private native String nativeVerifyWatchPartyGuest(String code);
     private native String nativeGiveWatchPartyGuestSeat(String accountId);
+    private native String nativeFindPsnChat(String peerAccountId);
+    private native String nativeSendPsnChat(String message);
+    private native String nativeReadPsnChat();
     private int controllerButtons = 0;
     private int leftX, leftY, rightX, rightY;
     private boolean twoControllerMode = false;
@@ -63,6 +69,13 @@ public final class MainActivity extends Activity {
     private EditText playerTwoAccountInput;
     private Spinner qualityPicker;
     private int nextGamepadSeat = 0;
+    private final Handler chatHandler = new Handler(Looper.getMainLooper());
+    private Button floatingChatButton;
+    private EditText chatPeerInput;
+    private EditText chatMessageInput;
+    private TextView chatHistory;
+    private AlertDialog chatDialog;
+    private String lastChatLine = "";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout root;
@@ -350,7 +363,139 @@ public final class MainActivity extends Activity {
         root.addView(status, top(18));
         TextView footer = text("NYXIAN REMOTE  •  ANDROID 1.0", 10, 0xFF65708A, true);
         footer.setGravity(Gravity.CENTER); root.addView(footer, top(28));
+        installFloatingChatButton();
     }
+    private void installFloatingChatButton() {
+        FrameLayout decor = (FrameLayout) getWindow().getDecorView();
+        floatingChatButton = button("CHAT");
+        floatingChatButton.setTextSize(11);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(68), dp(52),
+                Gravity.BOTTOM | Gravity.END);
+        lp.setMargins(0, 0, dp(18), dp(28));
+        decor.addView(floatingChatButton, lp);
+        floatingChatButton.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY;
+            int startLeft, startTop;
+            boolean dragged;
+            @Override public boolean onTouch(View view, android.view.MotionEvent event) {
+                FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) view.getLayoutParams();
+                if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    downX = event.getRawX(); downY = event.getRawY();
+                    startLeft = params.leftMargin; startTop = params.topMargin;
+                    dragged = false; return true;
+                }
+                if (event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                    float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
+                    if (Math.abs(dx) + Math.abs(dy) > dp(8)) dragged = true;
+                    if (dragged) {
+                        params.gravity = Gravity.TOP | Gravity.LEFT;
+                        params.leftMargin = Math.max(0, Math.min(decor.getWidth() - view.getWidth(), startLeft + (int) dx));
+                        params.topMargin = Math.max(0, Math.min(decor.getHeight() - view.getHeight(), startTop + (int) dy));
+                        view.setLayoutParams(params);
+                    }
+                    return true;
+                }
+                if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    if (!dragged) showPsnChat();
+                    return true;
+                }
+                return true;
+            }
+        });
+    }
+
+    private void showPsnChat() {
+        LinearLayout panel = column();
+        panel.setPadding(dp(12), dp(8), dp(12), dp(4));
+        chatPeerInput = new EditText(this);
+        chatPeerInput.setSingleLine(true);
+        chatPeerInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        chatPeerInput.setHint("Other participant's PSN Account ID");
+        chatPeerInput.setTextColor(Color.WHITE);
+        chatPeerInput.setHintTextColor(0xFF778099);
+        panel.addView(chatPeerInput);
+        Button connect = button("CONNECT EXISTING PSN CHAT");
+        panel.addView(connect, top(6));
+        chatHistory = text("Connect to an existing PSN conversation. Both users must be signed in to PSN.", 13, Color.WHITE, false);
+        chatHistory.setMinHeight(dp(120));
+        panel.addView(chatHistory, top(8));
+        chatMessageInput = new EditText(this);
+        chatMessageInput.setHint("Message (up to 512 characters)");
+        chatMessageInput.setTextColor(Color.WHITE);
+        chatMessageInput.setHintTextColor(0xFF778099);
+        panel.addView(chatMessageInput, top(8));
+        Button send = button("SEND MESSAGE");
+        panel.addView(send, top(8));
+        chatDialog = new AlertDialog.Builder(this).setTitle("NYXIAN FLOATING CHAT")
+                .setView(panel).setNegativeButton("CLOSE", (d, w) -> {
+                    chatDialog = null;
+                    chatHandler.removeCallbacks(chatPoll);
+                }).create();
+        chatDialog.setOnDismissListener(d -> {
+            chatDialog = null;
+            chatHandler.removeCallbacks(chatPoll);
+        });
+        connect.setOnClickListener(v -> {
+            String peer = chatPeerInput.getText().toString().trim();
+            if (peer.isEmpty()) { chatHistory.setText("Enter the other participant's PSN Account ID."); return; }
+            chatHistory.setText("Connecting to PSN conversation…");
+            worker.execute(() -> {
+                String result = nativeFindPsnChat(peer);
+                runOnUiThread(() -> {
+                    if (chatHistory != null) chatHistory.setText(result);
+                    if (result.startsWith("PSN chat connected")) {
+                        lastChatLine = "";
+                        chatHandler.removeCallbacks(chatPoll);
+                        chatHandler.post(chatPoll);
+                    }
+                });
+            });
+        });
+        send.setOnClickListener(v -> {
+            String message = chatMessageInput.getText().toString().trim();
+            if (message.isEmpty()) return;
+            worker.execute(() -> {
+                String result = nativeSendPsnChat(message);
+                runOnUiThread(() -> {
+                    if (chatHistory != null) chatHistory.setText(result);
+                    if (chatMessageInput != null) chatMessageInput.setText("");
+                    chatHandler.post(chatPoll);
+                });
+            });
+        });
+        chatDialog.show();
+    }
+
+    private final Runnable chatPoll = new Runnable() {
+        @Override public void run() {
+            if (chatDialog == null || !chatDialog.isShowing()) return;
+            worker.execute(() -> {
+                String line = nativeReadPsnChat();
+                runOnUiThread(() -> {
+                    if (chatDialog == null || !chatDialog.isShowing()) return;
+                    if (line != null && !line.isEmpty() && !line.equals(lastChatLine)
+                            && !line.startsWith("PSN chat refresh failed")
+                            && !line.equals("No messages yet.")) {
+                        lastChatLine = line;
+                        if (chatHistory != null) chatHistory.setText(line);
+                        if (!line.startsWith("You:")) showTemporaryChatBubble(line);
+                    }
+                    chatHandler.removeCallbacks(this);
+                    chatHandler.postDelayed(this, 2500);
+                });
+            });
+        }
+    };
+
+    private void showTemporaryChatBubble(String message) {
+        if (floatingChatButton == null) return;
+        String shortText = message.length() > 90 ? message.substring(0, 87) + "…" : message;
+        floatingChatButton.setText(shortText);
+        chatHandler.postDelayed(() -> {
+            if (floatingChatButton != null) floatingChatButton.setText("CHAT");
+        }, 5000);
+    }
+
     private LinearLayout card() {
         LinearLayout v = column(); v.setBackgroundColor(CARD); pad(v, 18);
         return v;
@@ -593,5 +738,5 @@ public final class MainActivity extends Activity {
         return super.onGenericMotionEvent(event);
     }
 
-    @Override protected void onDestroy() { nativeStopRemotePlay(); nativeStopDecoder(); nativeReleaseSurface(); super.onDestroy(); worker.shutdownNow(); }
+    @Override protected void onDestroy() { chatHandler.removeCallbacks(chatPoll); nativeStopRemotePlay(); nativeStopDecoder(); nativeReleaseSurface(); super.onDestroy(); worker.shutdownNow(); }
 }

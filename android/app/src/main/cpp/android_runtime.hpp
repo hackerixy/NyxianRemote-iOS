@@ -44,6 +44,9 @@ class AndroidRuntime {
   auto give_watch_party_guest_seat(std::string_view account_id) -> std::string;
   auto watch_party_text() const -> std::string;
   auto stop_watch_party() -> std::string;
+  auto find_psn_chat(std::string_view peer_account_id) -> std::string;
+  auto send_psn_chat(std::string_view text) -> std::string;
+  auto read_psn_chat() -> std::string;
   auto engine() -> libchiaking::ChiakiNg* {
     return engine_ ? &*engine_ : nullptr;
   }
@@ -63,6 +66,8 @@ class AndroidRuntime {
   std::unique_ptr<AndroidWatchPartyObserver> watch_observer_;
   std::unique_ptr<libchiaking::kakusan::SharedSession> watch_session_;
   std::string status_;
+  std::string chat_group_id_;
+  std::string chat_thread_id_;
 };
 
 auto initialize_runtime() -> AndroidRuntime&;

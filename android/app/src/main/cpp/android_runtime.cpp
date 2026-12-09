@@ -431,6 +431,43 @@ auto AndroidRuntime::watch_party_text() const -> std::string {
   return watch_observer_ ? watch_observer_->text() : "No Watch Party is active.";
 }
 
+auto AndroidRuntime::find_psn_chat(std::string_view peer_account_id) -> std::string {
+  if (!engine_ || !signed_in_user_) return "Sign in to PSN before opening PSN chat.";
+  auto peer = libchiaking::AccountId::parse(peer_account_id);
+  if (!peer || peer->value() == 0) return "Enter a valid numeric PSN Account ID for the other participant.";
+  auto listed = engine_->messages().conversations(*signed_in_user_, libchiaking::platform::StopToken{});
+  if (!listed) return "Could not load PSN conversations. Check sign-in and network, then retry.";
+  for (const auto& conversation : *listed) {
+    for (const auto& member : conversation.members) {
+      if (member.account_id == peer->decimal()) {
+        chat_group_id_ = conversation.group_id;
+        chat_thread_id_ = conversation.thread_id;
+        return "PSN chat connected with " + (member.online_id.empty() ? peer->decimal() : member.online_id) + ".";
+      }
+    }
+  }
+  return "No existing PSN conversation found for that account. Create a PSN conversation first, then retry.";
+}
+
+auto AndroidRuntime::send_psn_chat(std::string_view text) -> std::string {
+  if (!engine_ || !signed_in_user_) return "Sign in to PSN before sending chat messages.";
+  if (chat_group_id_.empty() || chat_thread_id_.empty()) return "Connect a PSN conversation first.";
+  auto sent = engine_->messages().send(*signed_in_user_, chat_group_id_, chat_thread_id_, text, libchiaking::platform::StopToken{});
+  if (!sent) return "PSN did not send the message. Check connection and try again.";
+  return "Sent: " + sent->text;
+}
+
+auto AndroidRuntime::read_psn_chat() -> std::string {
+  if (!engine_ || !signed_in_user_) return "Sign in to PSN before reading chat.";
+  if (chat_group_id_.empty() || chat_thread_id_.empty()) return "Connect a PSN conversation first.";
+  auto thread = engine_->messages().thread(*signed_in_user_, chat_group_id_, chat_thread_id_, {}, libchiaking::platform::StopToken{});
+  if (!thread) return "PSN chat refresh failed. Check your connection.";
+  if (thread->messages.empty()) return "No messages yet.";
+  const auto& latest = thread->messages.back();
+  if (latest.kind != libchiaking::messages::ChatMessage::Kind::text) return "Latest PSN message is a non-text item.";
+  return (latest.from_user ? "You: " : (latest.sender.empty() ? "Guest: " : latest.sender + ": ")) + latest.text;
+}
+
 auto AndroidRuntime::stop_watch_party() -> std::string {
   if (watch_session_) {
     watch_session_->stop_sharing();
@@ -572,6 +609,35 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_hackerixy_nyxianremote_MainActivity_nativeStopWatchParty(
     JNIEnv* env, jobject) {
   const auto result = nyxian::android::initialize_runtime().stop_watch_party();
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeFindPsnChat(
+    JNIEnv* env, jobject, jstring peer_account_id) {
+  const char* chars = env->GetStringUTFChars(peer_account_id, nullptr);
+  if (!chars) return env->NewStringUTF("Could not read PSN account ID.");
+  const std::string value{chars};
+  env->ReleaseStringUTFChars(peer_account_id, chars);
+  const auto result = nyxian::android::initialize_runtime().find_psn_chat(value);
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeSendPsnChat(
+    JNIEnv* env, jobject, jstring message) {
+  const char* chars = env->GetStringUTFChars(message, nullptr);
+  if (!chars) return env->NewStringUTF("Could not read chat message.");
+  const std::string value{chars};
+  env->ReleaseStringUTFChars(message, chars);
+  const auto result = nyxian::android::initialize_runtime().send_psn_chat(value);
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeReadPsnChat(
+    JNIEnv* env, jobject) {
+  const auto result = nyxian::android::initialize_runtime().read_psn_chat();
   return env->NewStringUTF(result.c_str());
 }
 
