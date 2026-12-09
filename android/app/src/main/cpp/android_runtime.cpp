@@ -438,3 +438,31 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeSendControllerState(
   return nyxian::android::initialize_runtime().send_controller_state(state)
       ? JNI_TRUE : JNI_FALSE;
 }
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeStartWatchParty(
+    JNIEnv* env, jobject) {
+  const auto result = nyxian::android::initialize_runtime().start_watch_party();
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeInviteWatchPartyGuest(
+    JNIEnv* env, jobject) {
+  const auto result = nyxian::android::initialize_runtime().invite_watch_party_guest();
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeWatchPartyText(
+    JNIEnv* env, jobject) {
+  const auto result = nyxian::android::initialize_runtime().watch_party_text();
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeStopWatchParty(
+    JNIEnv* env, jobject) {
+  const auto result = nyxian::android::initialize_runtime().stop_watch_party();
+  return env->NewStringUTF(result.c_str());
+}
