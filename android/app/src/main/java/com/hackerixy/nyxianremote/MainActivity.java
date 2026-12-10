@@ -99,7 +99,8 @@ public final class MainActivity extends Activity {
     private TextView playerStatus;
     private LinearLayout playerTopBar;
     private View playerControls;
-    private TextView playerStats;
+    private LinearLayout playerStats;
+    private TextView playerStatsSession;
     private boolean playerStatsVisible = true;
     private String playerDisplayMode = "Native Aspect";
     private boolean playerMode = false;
@@ -944,8 +945,8 @@ public final class MainActivity extends Activity {
         playerTopBar = new LinearLayout(this);
         playerTopBar.setGravity(Gravity.CENTER_VERTICAL);
         playerTopBar.setOrientation(LinearLayout.HORIZONTAL);
-        playerTopBar.setPadding(dp(8), dp(6), dp(8), dp(6));
-        playerTopBar.setBackground(rounded(0x99090C16, 0x33FFFFFF, 14));
+        playerTopBar.setPadding(dp(9), dp(7), dp(9), dp(7));
+        playerTopBar.setBackground(rounded(0x66000000, 0x22FFFFFF, 20));
 
         LinearLayout title = column();
         title.addView(consoleLabel);
@@ -986,8 +987,18 @@ public final class MainActivity extends Activity {
         filter.setOnClickListener(v -> showPlayerFilters());
         playerTopBar.addView(filter);
 
-        Button settings = compactPlayerButton("⚙");
-        settings.setContentDescription("Player settings");
+        Button display = compactPlayerButton("⛶");
+        display.setContentDescription("Display mode: fit, fill or stretch");
+        display.setOnClickListener(v -> showDisplayModeMenu(display));
+        playerTopBar.addView(display);
+
+        Button orientation = compactPlayerButton("↻");
+        orientation.setContentDescription("Screen orientation");
+        orientation.setOnClickListener(v -> showOrientationMenu(orientation));
+        playerTopBar.addView(orientation);
+
+        Button settings = compactPlayerButton("⋯");
+        settings.setContentDescription("More player settings");
         settings.setOnClickListener(v -> showPlayerSettings());
         playerTopBar.addView(settings);
 
@@ -1002,12 +1013,18 @@ public final class MainActivity extends Activity {
         playerStage.addView(playerTopBar, topLp);
 
         // Compact translucent statistics strip, matching the iOS HUD.
-        playerStats = text("RTT  —     QUALITY  " + selectedQualityLabel() + "     SESSION  Connecting…",
-                10, 0xFFE3E9F5, false);
-        playerStats.setSingleLine(true);
-        playerStats.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        playerStats.setPadding(dp(11), dp(9), dp(11), dp(9));
-        playerStats.setBackground(rounded(0x99070A12, 0x22FFFFFF, 10));
+        playerStats = new LinearLayout(this);
+        playerStats.setOrientation(LinearLayout.HORIZONTAL);
+        playerStats.setGravity(Gravity.CENTER_VERTICAL);
+        playerStats.setPadding(dp(10), dp(8), dp(10), dp(8));
+        playerStats.setBackground(rounded(0x99000000, 0x22FFFFFF, 11));
+        android.content.SharedPreferences statPrefs = getSharedPreferences("nyxian", MODE_PRIVATE);
+        addPlayerStat(playerStats, "RTT", "—");
+        addPlayerStat(playerStats, "BITRATE", String.format(java.util.Locale.US, "%.1f Mbps", statPrefs.getInt("bitrate", 20000) / 1000.0));
+        addPlayerStat(playerStats, "SPEED", "—");
+        addPlayerStat(playerStats, "FPS", String.valueOf(statPrefs.getInt("fps", 60)));
+        addPlayerStat(playerStats, "VIDEO", statPrefs.getInt("resolution", 1080) + "p");
+        addPlayerStat(playerStats, "LOSS", "—");
         FrameLayout.LayoutParams statsLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
         statsLp.setMargins(dp(10), dp(68), dp(10), 0);
         playerStage.addView(playerStats, statsLp);
@@ -1117,16 +1134,49 @@ public final class MainActivity extends Activity {
 
     private Button compactPlayerButton(String label) {
         Button b = button(label);
-        b.setTextSize(15);
-        b.setMinWidth(dp(32));
-        b.setMinimumWidth(dp(32));
-        b.setWidth(dp(32));
+        b.setTextSize(14);
+        b.setMinWidth(dp(31));
+        b.setMinimumWidth(dp(31));
+        b.setWidth(dp(31));
         b.setHeight(dp(34));
         b.setPadding(0, 0, 0, 0);
         b.setGravity(Gravity.CENTER);
         b.setTextColor(Color.WHITE);
-        b.setBackground(rounded(0x990A0D14, 0x44FFFFFF, 22));
+        b.setAllCaps(false);
+        b.setBackground(rounded(0x99000000, 0x00000000, 30));
         return b;
+    }
+
+    private void addPlayerStat(LinearLayout row, String label, String value) {
+        LinearLayout item = column();
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading = text(label, 8, 0x99FFFFFF, true);
+        heading.setLetterSpacing(0.06f);
+        TextView detail = text(value, 10, Color.WHITE, true);
+        detail.setSingleLine(true);
+        item.addView(heading);
+        item.addView(detail, top(2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+        lp.leftMargin = dp(3);
+        lp.rightMargin = dp(3);
+        row.addView(item, lp);
+    }
+
+    private void showDisplayModeMenu(View anchor) {
+        String[] modes = {"Fit / Native aspect", "Fill screen", "Stretch"};
+        new AlertDialog.Builder(this).setTitle("Display mode").setItems(modes, (d, which) -> {
+            playerDisplayMode = which == 1 ? "Fill" : which == 2 ? "Stretch" : "Native Aspect";
+            applyPlayerDisplayMode(); scheduleHudHide();
+        }).show();
+    }
+
+    private void showOrientationMenu(View anchor) {
+        String[] modes = {"Auto rotate", "Portrait", "Landscape"};
+        new AlertDialog.Builder(this).setTitle("Orientation").setItems(modes, (d, which) -> {
+            setRequestedOrientation(which == 1 ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT :
+                    which == 2 ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            scheduleHudHide();
+        }).show();
     }
 
     private void releaseAndroidTouchInputs() {
@@ -1646,7 +1696,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (current != null && !current.isEmpty()) { status.setText(current); if (playerStatus != null) playerStatus.setText(current);
-                    if (playerStats != null && playerStatsVisible) playerStats.setText("RTT  —     QUALITY  " + selectedQualityLabel() + "     SESSION  " + current); }
+                    if (playerStatsSession != null) playerStatsSession.setText(current); }
                     if (!current.contains("disconnected") && !current.contains("ended"))
                         sessionHandler.postDelayed(this, 1000);
                 });
