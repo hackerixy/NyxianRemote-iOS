@@ -1133,7 +1133,7 @@ public final class MainActivity extends Activity {
 
     private void scheduleHudHide() {
         hudHandler.removeCallbacks(hidePlayerHud);
-        stopCloudBroadcast();\n        cloudOverlayHandler.removeCallbacks(cloudOverlayPoll);\n        hudHandler.postDelayed(hidePlayerHud, 5000);
+        hudHandler.postDelayed(hidePlayerHud, 5000);
     }
 
     private void showStreamingSettingsDialog() {
