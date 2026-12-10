@@ -77,6 +77,8 @@ public final class MainActivity extends Activity {
     private int controllerButtons = 0;
     private int leftX, leftY, rightX, rightY;
     private boolean twoControllerMode = false;
+    private boolean player2SeatReady = false;
+    private boolean player2Prompted = false;
     private final Map<Integer, Integer> gamepadSeats = new HashMap<>();
     private final Map<Integer, Integer> gamepadButtons = new HashMap<>();
     private final Map<Integer, int[]> gamepadAxes = new HashMap<>();
@@ -1582,6 +1584,10 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (current != null && !current.isEmpty()) { status.setText(current); if (playerStatus != null) playerStatus.setText(current);
+                        if (twoControllerMode && !player2Prompted && current.contains("Remote Play connected.")) {
+                            player2Prompted = true;
+                            promptForPlayer2Account();
+                        }
  }
                     if (!current.contains("disconnected") && !current.contains("ended"))
                         sessionHandler.postDelayed(this, 1000);
@@ -1730,10 +1736,44 @@ public final class MainActivity extends Activity {
     private int seatForDevice(int deviceId) {
         Integer existing = gamepadSeats.get(deviceId);
         if (existing != null) return existing;
-        int seat = (!twoControllerMode || nextGamepadSeat == 0) ? 0 : 1;
-        if (twoControllerMode && nextGamepadSeat < 2) nextGamepadSeat++;
+        int seat = (!twoControllerMode || !player2SeatReady || nextGamepadSeat == 0) ? 0 : 1;
+        if (twoControllerMode && player2SeatReady && nextGamepadSeat < 2) nextGamepadSeat++;
         gamepadSeats.put(deviceId, seat);
         return seat;
+    }
+
+    private void promptForPlayer2Account() {
+        final EditText accountId = new EditText(this);
+        accountId.setSingleLine(true);
+        accountId.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        accountId.setHint("Player 2 PSN Account ID");
+        accountId.setPadding(dp(14), dp(12), dp(14), dp(12));
+        new AlertDialog.Builder(this)
+                .setTitle("Add Player 2")
+                .setMessage("Enter the second player's numeric PSN Account ID. Connect the second controller after the PS5 accepts the request.")
+                .setView(accountId)
+                .setNegativeButton("NOT NOW", (dialog, which) -> {
+                    if (playerStatus != null) playerStatus.setText("Remote Play connected. Player 2 has not been added.");
+                })
+                .setPositiveButton("ADD PLAYER", (dialog, which) -> {
+                    String id = accountId.getText().toString().trim();
+                    worker.execute(() -> {
+                        String result = nativeAddLocalPlayer(id);
+                        runOnUiThread(() -> {
+                            if (playerStatus != null) playerStatus.setText(result);
+                            if (status != null) status.setText(result);
+                            if (result.startsWith("Player 2 join requested.")) {
+                                player2SeatReady = true;
+                                nextGamepadSeat = 0;
+                                gamepadSeats.clear();
+                                Toast.makeText(this, "Player 2 is ready. Reconnect both controllers if needed.", Toast.LENGTH_LONG).show();
+                            } else {
+                                Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    });
+                })
+                .show();
     }
 
     private void sendGamepadState(int deviceId) {
