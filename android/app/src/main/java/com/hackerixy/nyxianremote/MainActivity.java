@@ -744,19 +744,21 @@ public final class MainActivity extends Activity {
     }
 
     private void startConnection() {
-        if (savedIp.isEmpty() && "local".equals(connectionMode)) {
-            new AlertDialog.Builder(this).setTitle("Add your PS5")
-                    .setMessage("Add or discover your console before starting a local Remote Play session.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Add Console", (d, w) -> showEditConsoleDialog()).show();
-            return;
-        }
+        // Match the iOS launch flow: pairing is checked first, then local-network
+        // console availability. Once valid, Start opens the immersive player.
         boolean paired = getSharedPreferences("nyxian", MODE_PRIVATE).getBoolean("paired", false);
         if (!paired) {
             new AlertDialog.Builder(this).setTitle("Pair PlayStation first")
                     .setMessage("Pair this Android device with your PS5 before starting Remote Play.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Pair PlayStation", (d, w) -> showPairingOptionsDialog()).show();
+            return;
+        }
+        if (savedIp.isEmpty() && "local".equals(connectionMode)) {
+            new AlertDialog.Builder(this).setTitle("Add your PS5")
+                    .setMessage("Add or discover your PS5 on the same Wi-Fi network first.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Add Console", (d, w) -> showEditConsoleDialog()).show();
             return;
         }
         startRemotePlay();
