@@ -1560,8 +1560,8 @@ public final class MainActivity extends Activity {
     private void handleWatchPartyControlMessage(org.json.JSONObject message, boolean host,
                                                  WatchPartyRtcService rtc, TextView info) {
         String type = message.optString("type", "");
-        if ("control_request".equals(type) && host && !watchPartyGuestControlRequested
-                && !watchPartyGuestControlGranted) {
+        if ("control_request".equals(type) && host && rtc != null && rtc.isControlChannelOpen()
+                && !watchPartyGuestControlRequested && !watchPartyGuestControlGranted) {
             watchPartyGuestControlRequested = true;
             if (watchPartyControlStatus != null) watchPartyControlStatus.setText("Guest requested controller access.");
             new AlertDialog.Builder(this)
@@ -1590,7 +1590,7 @@ public final class MainActivity extends Activity {
                         try { denied.put("type", "control_denied"); } catch (Exception ignored) {}
                         rtc.sendControl(denied);
                     }).show();
-        } else if ("control_granted".equals(type) && !host) {
+        } else if ("control_granted".equals(type) && !host && rtc != null && rtc.isControlChannelOpen()) {
             watchPartyGuestControlGranted = true;
             watchPartyGuestButtons = 0;
             if (watchPartyControlStatus != null) watchPartyControlStatus.setText(
@@ -1613,7 +1613,8 @@ public final class MainActivity extends Activity {
                 watchPartyRequestButton.setEnabled(true);
             }
             if (watchPartyGuestPadPanel != null) watchPartyGuestPadPanel.setVisibility(View.GONE);
-        } else if ("controller".equals(type) && host && watchPartyGuestControlGranted) {
+        } else if ("controller".equals(type) && host && watchPartyGuestControlGranted
+                && rtc != null && rtc.isControlChannelOpen()) {
             int buttons = Math.max(0, message.optInt("buttons", 0));
             int l2 = Math.max(0, Math.min(255, message.optInt("l2", 0)));
             int r2 = Math.max(0, Math.min(255, message.optInt("r2", 0)));
