@@ -170,7 +170,6 @@ class MemoryDatacenterStore final : public libchiaking::play::DatacenterStore {
 
 
 class AndroidDeviceStore final : public libchiaking::kakusan::DeviceStore {
-  using namespace_placeholder = void;
   using Identity = libchiaking::kakusan::IdentityKey;
   using Fingerprint = libchiaking::kakusan::Fingerprint;
   using SavedIdentity = libchiaking::kakusan::SavedIdentity;
@@ -329,12 +328,12 @@ class AndroidDeviceStore final : public libchiaking::kakusan::DeviceStore {
 
 class AndroidConsoleStore final : public libchiaking::consoles::ConsoleStore {
   using HardwareId = chiaki_consoles::HardwareId;
-  using DeviceUid = namespace_consoles::DeviceUid;
-  using PairingKeys = namespace_consoles::PairingKeys;
-  using SavedConsole = namespace_consoles::SavedConsole;
-  using SavedPairing = namespace_consoles::SavedPairing;
-  using Saved = namespace_consoles::ConsoleStore::Saved;
-  using Error = namespace_consoles::ConsoleStore::Error;
+  using DeviceUid = chiaki_consoles::DeviceUid;
+  using PairingKeys = chiaki_consoles::PairingKeys;
+  using SavedConsole = chiaki_consoles::SavedConsole;
+  using SavedPairing = chiaki_consoles::SavedPairing;
+  using Saved = chiaki_consoles::ConsoleStore::Saved;
+  using Error = chiaki_consoles::ConsoleStore::Error;
 
   struct Writer {
     std::vector<std::byte> b;
@@ -364,12 +363,12 @@ class AndroidConsoleStore final : public libchiaking::consoles::ConsoleStore {
       std::array<std::byte,HardwareId::size> hw{};std::uint8_t family{},source{};std::string name;
       if(!r.raw(hw)||!r.u8(family)||family>3||!r.u8(source)||source>4||!r.str(name,255)){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
       auto id=HardwareId::from_bytes(hw);if(!id){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
-      namespace_consoles::Firmware fw{static_cast<namespace_consoles::Firmware::Family>(family)};
-      auto display=source==0?std::optional<namespace_consoles::ConsoleName>{namespace_consoles::ConsoleName::of(fw.generation())}:namespace_consoles::ConsoleName::create(std::move(name),static_cast<namespace_consoles::ConsoleName::Source>(source));
+      chiaki_consoles::Firmware fw{static_cast<chiaki_consoles::Firmware::Family>(family)};
+      auto display=source==0?std::optional<chiaki_consoles::ConsoleName>{chiaki_consoles::ConsoleName::of(fw.generation())}:chiaki_consoles::ConsoleName::create(std::move(name),static_cast<chiaki_consoles::ConsoleName::Source>(source));
       if(!display){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
       std::uint8_t has_host;if(!r.u8(has_host)||has_host>1){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
-      std::optional<namespace_consoles::Host> host;
-      if(has_host){std::string text;if(!r.str(text,255)){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}auto parsed=namespace_consoles::Host::create(text,fw.generation());if(!parsed){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}host=*parsed;}
+      std::optional<chiaki_consoles::Host> host;
+      if(has_host){std::string text;if(!r.str(text,255)){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}auto parsed=chiaki_consoles::Host::create(text,fw.generation());if(!parsed){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}host=*parsed;}
       saved.consoles.push_back(SavedConsole{*id,fw,*display,host});
     }
     if(!r.u32(count)||count>512){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
@@ -432,8 +431,8 @@ class AndroidConsoleStore final : public libchiaking::consoles::ConsoleStore {
 
 class AndroidCredentialStore final : public libchiaking::users::CredentialStore {
   using Error=chiaki_users::CredentialStore::Error;
-  using SignIn=U::SavedSignIn;
-  using Home=U::SavedHomeUser;
+  using SignIn=chiaki_users::SavedSignIn;
+  using Home=chiaki_users::SavedHomeUser;
   using Time=SignIn::Time;
   struct W {
     std::vector<std::byte> b;
@@ -476,26 +475,26 @@ class AndroidCredentialStore final : public libchiaking::users::CredentialStore 
   static auto read_signin(R& r)->std::optional<SignIn>{
     std::uint64_t account{};std::string online,npsso;
     if(!r.u64(account)||account==0||!r.str(online,256)||!r.str(npsso,4096)||npsso.empty()){wipe(npsso);return std::nullopt;}
-    SignIn u{libchiaking::AccountId{account},std::move(online),U::Npsso(std::string_view(npsso))};wipe(npsso);
+    SignIn u{libchiaking::AccountId{account},std::move(online),chiaki_users::Npsso(std::string_view(npsso))};wipe(npsso);
     std::uint8_t has;
     if(!r.u8(has)||has>1)return std::nullopt;
-    if(has){std::string token;Time expires;std::optional<Time> obtained;if(!r.str(token,8192)||!r.time(expires)||!r.opt_time(obtained)){wipe(token);return std::nullopt;}u.store.emplace(U::AppToken(std::string_view(token)),expires,obtained);wipe(token);}
+    if(has){std::string token;Time expires;std::optional<Time> obtained;if(!r.str(token,8192)||!r.time(expires)||!r.opt_time(obtained)){wipe(token);return std::nullopt;}u.store.emplace(chiaki_users::AppToken(std::string_view(token)),expires,obtained);wipe(token);}
     if(!r.u8(has)||has>1)return std::nullopt;
-    if(has){std::string token;std::optional<Time> obtained,expires;if(!r.str(token,8192)||!r.opt_time(obtained)||!r.opt_time(expires)){wipe(token);return std::nullopt;}u.store_refresh.emplace(U::AppRefreshToken(std::string_view(token)),obtained,expires);wipe(token);}
+    if(has){std::string token;std::optional<Time> obtained,expires;if(!r.str(token,8192)||!r.opt_time(obtained)||!r.opt_time(expires)){wipe(token);return std::nullopt;}u.store_refresh.emplace(chiaki_users::AppRefreshToken(std::string_view(token)),obtained,expires);wipe(token);}
     if(!r.u8(has)||has>1)return std::nullopt;
-    if(has){std::string token;Time expires;std::optional<Time> obtained;if(!r.str(token,8192)||!r.time(expires)||!r.opt_time(obtained)){wipe(token);return std::nullopt;}u.remote_play.emplace(U::BearerToken(std::string_view(token)),expires,obtained);wipe(token);}
+    if(has){std::string token;Time expires;std::optional<Time> obtained;if(!r.str(token,8192)||!r.time(expires)||!r.opt_time(obtained)){wipe(token);return std::nullopt;}u.remote_play.emplace(chiaki_users::BearerToken(std::string_view(token)),expires,obtained);wipe(token);}
     if(!r.u8(has)||has>1)return std::nullopt;
-    if(has){std::string token;std::optional<Time> obtained,expires;if(!r.str(token,8192)||!r.opt_time(obtained)||!r.opt_time(expires)){wipe(token);return std::nullopt;}u.remote_play_refresh.emplace(U::RemotePlayRefreshToken(std::string_view(token)),obtained,expires);wipe(token);}
+    if(has){std::string token;std::optional<Time> obtained,expires;if(!r.str(token,8192)||!r.opt_time(obtained)||!r.opt_time(expires)){wipe(token);return std::nullopt;}u.remote_play_refresh.emplace(chiaki_users::RemotePlayRefreshToken(std::string_view(token)),obtained,expires);wipe(token);}
     if(!r.u8(has)||has>1)return std::nullopt;
-    if(has){U::Region region;if(!r.str(region.country,32)||!r.str(region.language,32))return std::nullopt;u.region=std::move(region);}
-    U::AccountContext::Stated stated;
+    if(has){chiaki_users::Region region;if(!r.str(region.country,32)||!r.str(region.language,32))return std::nullopt;u.region=std::move(region);}
+    chiaki_users::AccountContext::Stated stated;
     if(!r.opt_string(stated.legal_country,32)||!r.opt_string(stated.locale,16))return std::nullopt;
     if(!r.u8(has)||has>1)return std::nullopt;
     if(has){std::uint32_t age;if(!r.u32(age)||age>150)return std::nullopt;stated.age=static_cast<std::int64_t>(age);}
     if(!r.opt_bool(stated.is_child)||!r.opt_time(stated.issued_at))return std::nullopt;
-    u.context=U::AccountContext::stating(stated);
+    u.context=chiaki_users::AccountContext::stating(stated);
     if(!r.u8(has)||has>1)return std::nullopt;
-    if(has){std::string id;if(!r.str(id,48))return std::nullopt;auto parsed=U::DeviceId::parse(id);wipe(id);if(!parsed)return std::nullopt;u.device.emplace(std::move(*parsed));}
+    if(has){std::string id;if(!r.str(id,48))return std::nullopt;auto parsed=chiaki_users::DeviceId::parse(id);wipe(id);if(!parsed)return std::nullopt;u.device.emplace(std::move(*parsed));}
     if(!r.opt_time(u.npsso_obtained_at)||!r.opt_time(u.npsso_expires_at))return std::nullopt;
     return u;
   }
