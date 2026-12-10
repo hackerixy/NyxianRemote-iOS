@@ -116,6 +116,11 @@ final class SecureStore {
         }
     }
 
+    static boolean contains(Context context, String name) {
+        if (context == null || name == null || name.isEmpty()) return false;
+        synchronized (LOCK) { return prefs(context).contains(name); }
+    }
+
     static boolean delete(Context context, String name) {
         if (context == null || name == null || name.isEmpty()) return false;
         synchronized (LOCK) {

@@ -34,7 +34,8 @@ endforeach()
 add_library(nyxian_decoder SHARED
     android_decoder.cpp
     android_media_sink.cpp
-    android_runtime.cpp)
+    android_runtime.cpp
+    android_keystore_bridge.cpp)
 target_compile_features(nyxian_decoder PRIVATE cxx_std_23)
 target_link_libraries(nyxian_decoder PRIVATE
     mediandk aaudio android log

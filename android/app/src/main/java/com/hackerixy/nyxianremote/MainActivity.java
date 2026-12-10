@@ -53,7 +53,7 @@ public final class MainActivity extends Activity {
     static { System.loadLibrary("nyxian_discovery"); }
     private static native String nativeDiscover();
     static { System.loadLibrary("nyxian_decoder"); }
-    private static native String nativeInitialize();
+    private static native String nativeInitialize(Context context);
     private native String nativeSignInWithQr(String correlationId);
     private native String nativePairAtHome(String host, String pin);
     private native void nativeSetSurface(Surface surface);
@@ -203,7 +203,7 @@ public final class MainActivity extends Activity {
         connectionMode = prefs.getString("connection_mode", "local");
         buildUI();
         refreshConsole();
-        status.setText(nativeInitialize() + "\n" +
+        status.setText(nativeInitialize(getApplicationContext()) + "\n" +
                 (SecureStore.selfTest(getApplicationContext())
                     ? "Keystore encryption test passed; native credential storage integration is pending."
                     : "WARNING: Android Keystore secure storage is unavailable."));

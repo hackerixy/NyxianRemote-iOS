@@ -1,5 +1,6 @@
 #include "android_runtime.hpp"
 #include "android_media_sink.hpp"
+#include "android_keystore_bridge.hpp"
 #include <android/native_window_jni.h>
 
 #include <jni.h>
@@ -518,7 +519,9 @@ auto initialize_runtime() -> AndroidRuntime& {
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_hackerixy_nyxianremote_MainActivity_nativeInitialize(
-    JNIEnv* env, jclass) {
+    JNIEnv* env, jclass, jobject context) {
+  if (!nyxian::android::keystore::initialize(env, context))
+    return env->NewStringUTF("Android Keystore bridge initialization failed.");
   const auto& status = nyxian::android::initialize_runtime().status();
   return env->NewStringUTF(status.c_str());
 }
