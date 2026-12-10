@@ -1514,7 +1514,8 @@ public final class MainActivity extends Activity {
         cloudVideoPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         cloudVideoPreview.setContentDescription("Live Watch Party gameplay video");
         LinearLayout.LayoutParams cloudVideoLp = new LinearLayout.LayoutParams(-1, dp(190));
-        cloudVideoLp.topMargin = dp(12);\n        page.addView(cloudVideoPreview, cloudVideoLp);
+        cloudVideoLp.topMargin = dp(12);
+        page.addView(cloudVideoPreview, cloudVideoLp);
 
         TextView cloudChatLog = text("Cloud chat is not connected.", 13, Color.WHITE, false);
         cloudChatLog.setMinHeight(dp(100));
