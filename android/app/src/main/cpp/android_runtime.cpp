@@ -26,6 +26,10 @@
 #include <libchiaking/testing/in_memory_credential_store.hpp>
 #include <libchiaking/testing/in_memory_record_store.hpp>
 
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstring>
 #include <map>
 #include <mutex>
 #include <span>
