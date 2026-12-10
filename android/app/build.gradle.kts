@@ -2,7 +2,7 @@ plugins { id("com.android.application") }
 
 dependencies {
     implementation("com.google.zxing:core:3.5.3")
-    implementation("org.webrtc:google-webrtc:1.0.32006")
+    implementation("io.github.webrtc-sdk:android:150.7871.10")
     implementation("io.socket:socket.io-client:2.1.1")
 }
 
