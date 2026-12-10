@@ -1622,6 +1622,9 @@ public final class MainActivity extends Activity {
                     cloudChatLog.setText("Cloud room connected. Loading chat…");
                     cloudHandler.removeCallbacks(cloudPoll[0]);
                     cloudHandler.post(cloudPoll[0]);
+                    cloudFrameSequence[0] = 0;
+                    cloudHandler.removeCallbacks(cloudVideoPoll[0]);
+                    cloudHandler.post(cloudVideoPoll[0]);
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> info.setText("Cloud room failed: " + error.getMessage()));
@@ -1638,6 +1641,9 @@ public final class MainActivity extends Activity {
                     cloudChatLog.setText("Connected. Loading chat…");
                     cloudHandler.removeCallbacks(cloudPoll[0]);
                     cloudHandler.post(cloudPoll[0]);
+                    cloudFrameSequence[0] = 0;
+                    cloudHandler.removeCallbacks(cloudVideoPoll[0]);
+                    cloudHandler.post(cloudVideoPoll[0]);
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> info.setText("Could not join cloud room: " + error.getMessage()));
@@ -1666,6 +1672,7 @@ public final class MainActivity extends Activity {
             try {
                 WatchPartyCloudService.leaveRoom(this);
                 cloudHandler.removeCallbacks(cloudPoll[0]);
+                cloudHandler.removeCallbacks(cloudVideoPoll[0]);
                 runOnUiThread(() -> {
                     cloudChatLog.setText("Cloud room disconnected.");
                     info.setText("Left cloud Watch Party.");
