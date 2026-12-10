@@ -1509,6 +1509,12 @@ public final class MainActivity extends Activity {
         cloudCode.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
         page.addView(cloudCode, top(10));
 
+        ImageView cloudVideoPreview = new ImageView(this);
+        cloudVideoPreview.setBackground(rounded(0xFF05070C, 0xFF293B5B, 12));
+        cloudVideoPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        cloudVideoPreview.setContentDescription("Live Watch Party gameplay video");
+        page.addView(cloudVideoPreview, top(12), new LinearLayout.LayoutParams(-1, dp(190)));
+
         TextView cloudChatLog = text("Cloud chat is not connected.", 13, Color.WHITE, false);
         cloudChatLog.setMinHeight(dp(100));
         cloudChatLog.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -1525,6 +1531,54 @@ public final class MainActivity extends Activity {
         page.addView(cloudMessage, top(8));
 
         Handler cloudHandler = new Handler(Looper.getMainLooper());
+        int[] cloudFrameSequence = {0};
+        Runnable[] cloudVideoPoll = new Runnable[1];
+        cloudVideoPoll[0] = () -> {
+            if (!dialog.isShowing() || WatchPartyCloudService.roomId(this).isEmpty()) return;
+            if (WatchPartyCloudService.isHost(this)) {
+                if (!playerMode || streamSurface == null || !streamSurface.isAvailable()) {
+                    cloudHandler.postDelayed(cloudVideoPoll[0], 600);
+                    return;
+                }
+                Bitmap frame = streamSurface.getBitmap(480, 270);
+                if (frame == null) {
+                    cloudHandler.postDelayed(cloudVideoPoll[0], 400);
+                    return;
+                }
+                worker.execute(() -> {
+                    try {
+                        WatchPartyCloudService.publishFrame(this, frame, ++cloudFrameSequence[0]);
+                    } catch (Exception error) {
+                        runOnUiThread(() -> {
+                            if (dialog.isShowing()) cloudVideoPreview.setContentDescription("Video upload: " + error.getMessage());
+                        });
+                    } finally {
+                        frame.recycle();
+                        if (dialog.isShowing()) cloudHandler.postDelayed(cloudVideoPoll[0], 220);
+                    }
+                });
+            } else {
+                worker.execute(() -> {
+                    try {
+                        WatchPartyCloudService.CloudFrame incoming =
+                                WatchPartyCloudService.fetchFrame(this, cloudFrameSequence[0]);
+                        if (incoming != null) {
+                            cloudFrameSequence[0] = incoming.sequence;
+                            runOnUiThread(() -> {
+                                if (dialog.isShowing()) cloudVideoPreview.setImageBitmap(incoming.bitmap);
+                                else incoming.bitmap.recycle();
+                            });
+                        }
+                    } catch (Exception error) {
+                        runOnUiThread(() -> {
+                            if (dialog.isShowing()) cloudVideoPreview.setContentDescription("Video receive: " + error.getMessage());
+                        });
+                    } finally {
+                        if (dialog.isShowing()) cloudHandler.postDelayed(cloudVideoPoll[0], 350);
+                    }
+                });
+            }
+        };
         Runnable[] cloudPoll = new Runnable[1];
         cloudPoll[0] = () -> {
             if (!dialog.isShowing() || WatchPartyCloudService.roomId(this).isEmpty()) return;
@@ -1639,9 +1693,9 @@ public final class MainActivity extends Activity {
                         android.view.WindowManager.LayoutParams.MATCH_PARENT);
             }
         });
-        dialog.setOnDismissListener(d -> cloudHandler.removeCallbacks(cloudPoll[0]));
+        dialog.setOnDismissListener(d -> { cloudHandler.removeCallbacks(cloudPoll[0]); cloudHandler.removeCallbacks(cloudVideoPoll[0]); });
         dialog.show();
-        if (!WatchPartyCloudService.roomId(this).isEmpty()) cloudHandler.post(cloudPoll[0]);
+        if (!WatchPartyCloudService.roomId(this).isEmpty()) { cloudHandler.post(cloudPoll[0]); cloudHandler.post(cloudVideoPoll[0]); }
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
             dialog.getWindow().setLayout(
