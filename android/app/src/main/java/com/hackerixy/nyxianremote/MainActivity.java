@@ -96,6 +96,7 @@ public final class MainActivity extends Activity {
     private final Handler cloudOverlayHandler = new Handler(Looper.getMainLooper());
     private final Handler cloudBroadcastHandler = new Handler(Looper.getMainLooper());
     private int cloudBroadcastSequence = 0;
+    private int cloudRtcFrameCounter = 0;
     private final Runnable cloudOverlayPoll = new Runnable() {
         @Override public void run() {
             if (!playerMode || WatchPartyCloudService.roomId(MainActivity.this).isEmpty()) return;
@@ -132,7 +133,7 @@ public final class MainActivity extends Activity {
             if (!playerMode || streamSurface == null || !streamSurface.isAvailable()
                     || !WatchPartyCloudService.isHost(MainActivity.this)
                     || WatchPartyCloudService.roomId(MainActivity.this).isEmpty()) return;
-            Bitmap frame = streamSurface.getBitmap(480, 270);
+            Bitmap frame = streamSurface.getBitmap(960, 540);
             if (frame == null) {
                 cloudBroadcastHandler.postDelayed(this, 300);
                 return;
@@ -141,14 +142,15 @@ public final class MainActivity extends Activity {
                 try {
                     WatchPartyRtcService rtc = watchPartyRtc;
                     if (rtc != null) rtc.pushFrame(frame);
-                    WatchPartyCloudService.publishFrame(MainActivity.this, frame, ++cloudBroadcastSequence);
+                    if (++cloudRtcFrameCounter % 3 == 0)
+                        WatchPartyCloudService.publishFrame(MainActivity.this, frame, ++cloudBroadcastSequence);
                 } catch (Exception ignored) {
                     // Keep the Remote Play session alive if cloud sharing is offline.
                 } finally {
                     frame.recycle();
                     if (playerMode && WatchPartyCloudService.isHost(MainActivity.this)
                             && !WatchPartyCloudService.roomId(MainActivity.this).isEmpty())
-                        cloudBroadcastHandler.postDelayed(this, 220);
+                        cloudBroadcastHandler.postDelayed(this, 83);
                 }
             });
         }
@@ -178,6 +180,16 @@ public final class MainActivity extends Activity {
     private ScaleGestureDetector playerScaleDetector;
     private TextView status, consoleTitle, consoleDetails, consoleBadge, qrDetails, watchPartyDetails;
     private WatchPartyRtcService watchPartyRtc;
+    private boolean watchPartyRtcHost = false;
+    private boolean watchPartyGuestControlGranted = false;
+    private boolean watchPartyGuestControlRequested = false;
+    private int watchPartyControlSeat = 0;
+    private int watchPartyGuestButtons = 0;
+    private LinearLayout watchPartyControlPanel;
+    private Button watchPartyRequestButton;
+    private TextView watchPartyControlStatus;
+    private Button watchPartyRevokeButton;
+    private LinearLayout watchPartyGuestPadPanel;
     private TextureView streamSurface;
     private Surface activeStreamSurface;
     private String playerVisualFilter = "Original";
@@ -1447,8 +1459,25 @@ public final class MainActivity extends Activity {
     private void startCloudRtc(String roomId, boolean host, TextView info,
                                 ImageView fallback, org.webrtc.SurfaceViewRenderer renderer) {
         WatchPartyRtcService previous = watchPartyRtc;
+        if (previous != null && watchPartyRtcHost) revokeWatchPartyController(previous);
         if (previous != null) previous.disconnect();
         watchPartyRtc = null;
+        watchPartyRtcHost = host;
+        watchPartyGuestControlGranted = false;
+        watchPartyGuestControlRequested = false;
+        watchPartyControlSeat = 0;
+        watchPartyGuestButtons = 0;
+        if (watchPartyControlPanel != null) watchPartyControlPanel.setVisibility(View.VISIBLE);
+        if (watchPartyGuestPadPanel != null) watchPartyGuestPadPanel.setVisibility(View.GONE);
+        if (watchPartyRevokeButton != null) watchPartyRevokeButton.setVisibility(View.GONE);
+        if (watchPartyRequestButton != null) {
+            watchPartyRequestButton.setVisibility(host ? View.GONE : View.VISIBLE);
+            watchPartyRequestButton.setEnabled(false);
+            watchPartyRequestButton.setText("WAITING FOR SECURE CHANNEL");
+        }
+        if (watchPartyControlStatus != null) watchPartyControlStatus.setText(host
+                ? "Host controls remain active until you approve a guest."
+                : "View only. Request controller access from the host.");
         worker.execute(() -> {
             try {
                 String token = WatchPartyCloudService.accessToken(this);
@@ -1457,9 +1486,27 @@ public final class MainActivity extends Activity {
                             @Override public void onState(String state) {
                                 runOnUiThread(() -> {
                                     if (info != null) info.setText(state);
-                                    if (state.contains("failed") || state.contains("error")) {
+                                    if (watchPartyRequestButton != null && !host) {
+                                        if (state.contains("Secure controller channel ready")) {
+                                            watchPartyRequestButton.setEnabled(true);
+                                            if (!watchPartyGuestControlGranted) watchPartyRequestButton.setText("REQUEST CONTROLLER");
+                                        } else if (state.contains("Waiting for controller channel")) {
+                                            watchPartyRequestButton.setEnabled(false);
+                                        }
+                                    }
+                                    if (state.contains("failed") || state.contains("error")
+                                            || state.contains("Viewer disconnected")) {
                                         renderer.setVisibility(View.GONE);
                                         fallback.setVisibility(View.VISIBLE);
+                                    }
+                                    if (host && (state.contains("Viewer disconnected")
+                                            || state.contains("Signaling disconnected") || state.contains("failed"))) revokeWatchPartyController(watchPartyRtc);
+                                    if (!host && (state.contains("Viewer disconnected")
+                                            || state.contains("Signaling disconnected") || state.contains("failed"))) {
+                                        watchPartyGuestControlGranted = false;
+                                        watchPartyGuestButtons = 0;
+                                        if (watchPartyGuestPadPanel != null) watchPartyGuestPadPanel.setVisibility(View.GONE);
+                                        if (watchPartyRequestButton != null) watchPartyRequestButton.setEnabled(false);
                                     }
                                 });
                             }
@@ -1472,10 +1519,7 @@ public final class MainActivity extends Activity {
                                 });
                             }
                             @Override public void onControlMessage(org.json.JSONObject message) {
-                                runOnUiThread(() -> {
-                                    if (info != null && "control_request".equals(message.optString("type")))
-                                        info.setText("Guest requested controller access.");
-                                });
+                                runOnUiThread(() -> handleWatchPartyControlMessage(message, host, watchPartyRtc, info));
                             }
                         });
                 runOnUiThread(() -> {
@@ -1487,6 +1531,125 @@ public final class MainActivity extends Activity {
             } catch (Exception error) {
                 runOnUiThread(() -> info.setText("WebRTC unavailable: " + error.getMessage()));
             }
+        });
+    }
+
+    private void handleWatchPartyControlMessage(org.json.JSONObject message, boolean host,
+                                                 WatchPartyRtcService rtc, TextView info) {
+        String type = message.optString("type", "");
+        if ("control_request".equals(type) && host && !watchPartyGuestControlRequested
+                && !watchPartyGuestControlGranted) {
+            watchPartyGuestControlRequested = true;
+            if (watchPartyControlStatus != null) watchPartyControlStatus.setText("Guest requested controller access.");
+            new AlertDialog.Builder(this)
+                    .setTitle("Guest controller request")
+                    .setMessage("Allow this guest to control your PS5? Player 1 handoff takes over your controller; Player 2 co-op requires the second seat to be ready.")
+                    .setPositiveButton("Player 1 handoff", (d, w) -> grantWatchPartyController(rtc, "handoff"))
+                    .setNeutralButton("Player 2 co-op", (d, w) -> {
+                        if (!player2SeatReady) {
+                            watchPartyGuestControlRequested = false;
+                            Toast.makeText(this, "Connect Player 2 on the PS5 before granting co-op.", Toast.LENGTH_LONG).show();
+                        } else grantWatchPartyController(rtc, "coop");
+                    })
+                    .setNegativeButton("Deny", (d, w) -> {
+                        watchPartyGuestControlRequested = false;
+                        org.json.JSONObject denied = new org.json.JSONObject();
+                        try { denied.put("type", "control_denied"); } catch (Exception ignored) {}
+                        rtc.sendControl(denied);
+                        if (watchPartyControlStatus != null) watchPartyControlStatus.setText("Controller request denied. Host controls remain active.");
+                    }).show();
+        } else if ("control_granted".equals(type) && !host) {
+            watchPartyGuestControlGranted = true;
+            watchPartyGuestButtons = 0;
+            if (watchPartyControlStatus != null) watchPartyControlStatus.setText(
+                    "Control granted • " + ("coop".equals(message.optString("mode")) ? "Player 2 co-op" : "Player 1 handoff"));
+            if (watchPartyRequestButton != null) watchPartyRequestButton.setText("CONTROL GRANTED");
+            if (watchPartyGuestPadPanel != null) watchPartyGuestPadPanel.setVisibility(View.VISIBLE);
+        } else if ("control_denied".equals(type) && !host) {
+            watchPartyGuestControlGranted = false;
+            if (watchPartyControlStatus != null) watchPartyControlStatus.setText("The host declined. You can request again.");
+            if (watchPartyRequestButton != null) {
+                watchPartyRequestButton.setText("REQUEST CONTROLLER");
+                watchPartyRequestButton.setEnabled(true);
+            }
+        } else if ("control_revoked".equals(type) && !host) {
+            watchPartyGuestControlGranted = false;
+            watchPartyGuestButtons = 0;
+            if (watchPartyControlStatus != null) watchPartyControlStatus.setText("Control revoked. You are viewing only.");
+            if (watchPartyRequestButton != null) {
+                watchPartyRequestButton.setText("REQUEST CONTROLLER");
+                watchPartyRequestButton.setEnabled(true);
+            }
+            if (watchPartyGuestPadPanel != null) watchPartyGuestPadPanel.setVisibility(View.GONE);
+        } else if ("controller".equals(type) && host && watchPartyGuestControlGranted) {
+            int buttons = Math.max(0, message.optInt("buttons", 0));
+            int l2 = Math.max(0, Math.min(255, message.optInt("l2", 0)));
+            int r2 = Math.max(0, Math.min(255, message.optInt("r2", 0)));
+            int lx = Math.max(-32768, Math.min(32767, message.optInt("leftX", 0)));
+            int ly = Math.max(-32768, Math.min(32767, message.optInt("leftY", 0)));
+            int rx = Math.max(-32768, Math.min(32767, message.optInt("rightX", 0)));
+            int ry = Math.max(-32768, Math.min(32767, message.optInt("rightY", 0)));
+            nativeSendControllerState(watchPartyControlSeat, buttons, lx, ly, rx, ry, l2, r2);
+        }
+    }
+
+    private void grantWatchPartyController(WatchPartyRtcService rtc, String mode) {
+        watchPartyGuestControlRequested = false;
+        watchPartyGuestControlGranted = true;
+        watchPartyControlSeat = "coop".equals(mode) ? 1 : 0;
+        nativeSendControllerState(watchPartyControlSeat, 0, 0, 0, 0, 0, 0, 0);
+        org.json.JSONObject reply = new org.json.JSONObject();
+        try { reply.put("type", "control_granted"); reply.put("mode", mode); } catch (Exception ignored) {}
+        rtc.sendControl(reply);
+        if (watchPartyControlStatus != null) watchPartyControlStatus.setText(
+                "Guest has " + ("coop".equals(mode) ? "Player 2 co-op" : "Player 1 handoff") + " control.");
+        if (watchPartyRevokeButton != null) watchPartyRevokeButton.setVisibility(View.VISIBLE);
+    }
+
+    private void revokeWatchPartyController(WatchPartyRtcService rtc) {
+        boolean hadControl = watchPartyGuestControlGranted;
+        int previousSeat = watchPartyControlSeat;
+        watchPartyGuestControlGranted = false;
+        watchPartyGuestControlRequested = false;
+        if (hadControl) nativeSendControllerState(previousSeat, 0, 0, 0, 0, 0, 0, 0);
+        watchPartyControlSeat = 0;
+        if (rtc != null) {
+            org.json.JSONObject reply = new org.json.JSONObject();
+            try { reply.put("type", "control_revoked"); } catch (Exception ignored) {}
+            rtc.sendControl(reply);
+        }
+        if (watchPartyControlStatus != null) watchPartyControlStatus.setText("Host controls active.");
+        if (watchPartyRevokeButton != null) watchPartyRevokeButton.setVisibility(View.GONE);
+    }
+
+    private void sendWatchPartyGuestController(int buttons, int lx, int ly, int rx, int ry) {
+        WatchPartyRtcService rtc = watchPartyRtc;
+        if (rtc == null || watchPartyRtcHost || !watchPartyGuestControlGranted) return;
+        org.json.JSONObject message = new org.json.JSONObject();
+        try {
+            message.put("type", "controller");
+            message.put("buttons", buttons);
+            message.put("l2", touchL2);
+            message.put("r2", touchR2);
+            message.put("leftX", lx); message.put("leftY", ly);
+            message.put("rightX", rx); message.put("rightY", ry);
+        } catch (Exception ignored) { return; }
+        rtc.sendControl(message);
+    }
+
+    private void addWatchPartyPadButton(LinearLayout row, String label, int bit) {
+        Button control = button(label);
+        control.setTextSize(15);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        row.addView(control, lp);
+        control.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) watchPartyGuestButtons |= bit;
+            else if (event.getAction() == MotionEvent.ACTION_UP
+                    || event.getAction() == MotionEvent.ACTION_CANCEL) watchPartyGuestButtons &= ~bit;
+            else return true;
+            sendWatchPartyGuestController(watchPartyGuestButtons, 0, 0, 0, 0);
+            return true;
         });
     }
 
@@ -1654,29 +1817,9 @@ public final class MainActivity extends Activity {
         cloudVideoPoll[0] = () -> {
             if (!dialog.isShowing() || WatchPartyCloudService.roomId(this).isEmpty()) return;
             if (WatchPartyCloudService.isHost(this)) {
-                if (!playerMode || streamSurface == null || !streamSurface.isAvailable()) {
-                    cloudHandler.postDelayed(cloudVideoPoll[0], 600);
-                    return;
-                }
-                Bitmap frame = streamSurface.getBitmap(480, 270);
-                if (frame == null) {
-                    cloudHandler.postDelayed(cloudVideoPoll[0], 400);
-                    return;
-                }
-                worker.execute(() -> {
-                    try {
-                        WatchPartyRtcService rtc = watchPartyRtc;
-                        if (rtc != null) rtc.pushFrame(frame);
-                        WatchPartyCloudService.publishFrame(this, frame, ++cloudFrameSequence[0]);
-                    } catch (Exception error) {
-                        runOnUiThread(() -> {
-                            if (dialog.isShowing()) cloudVideoPreview.setContentDescription("Video upload: " + error.getMessage());
-                        });
-                    } finally {
-                        frame.recycle();
-                        if (dialog.isShowing()) cloudHandler.postDelayed(cloudVideoPoll[0], 220);
-                    }
-                });
+                // The gameplay broadcast loop is the single host capture path.
+                cloudHandler.postDelayed(cloudVideoPoll[0], 1000);
+                return;
             } else {
                 worker.execute(() -> {
                     try {
@@ -1744,6 +1887,7 @@ public final class MainActivity extends Activity {
                     cloudHandler.post(cloudPoll[0]);
                     cloudFrameSequence[0] = 0;
                     startCloudRtc(WatchPartyCloudService.roomId(this), true, info, cloudVideoPreview, rtcRenderer);
+                    if (playerMode) startCloudBroadcast();
                     cloudHandler.removeCallbacks(cloudVideoPoll[0]);
                     cloudHandler.post(cloudVideoPoll[0]);
                 });
@@ -1774,6 +1918,46 @@ public final class MainActivity extends Activity {
         }));
         page.addView(cloudJoin, top(8));
 
+        watchPartyControlPanel = column();
+        watchPartyControlPanel.setPadding(dp(12), dp(10), dp(12), dp(10));
+        watchPartyControlPanel.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
+        watchPartyControlStatus = text("Join a room to enable controller options.", 11, 0xFFB8C8E5, false);
+        watchPartyControlPanel.addView(watchPartyControlStatus);
+        watchPartyRequestButton = button("REQUEST CONTROLLER");
+        watchPartyRequestButton.setOnClickListener(v -> {
+            WatchPartyRtcService rtc = watchPartyRtc;
+            if (rtc == null || watchPartyRtcHost || !watchPartyRequestButton.isEnabled()) return;
+            org.json.JSONObject request = new org.json.JSONObject();
+            try { request.put("type", "control_request"); } catch (Exception ignored) {}
+            rtc.sendControl(request);
+            watchPartyRequestButton.setText("REQUEST SENT");
+            watchPartyRequestButton.setEnabled(false);
+            watchPartyControlStatus.setText("Waiting for the host to approve controller access.");
+        });
+        watchPartyControlPanel.addView(watchPartyRequestButton, top(8));
+        watchPartyRevokeButton = button("TAKE BACK CONTROLLER");
+        watchPartyRevokeButton.setVisibility(View.GONE);
+        watchPartyRevokeButton.setOnClickListener(v -> revokeWatchPartyController(watchPartyRtc));
+        watchPartyControlPanel.addView(watchPartyRevokeButton, top(8));
+        watchPartyGuestPadPanel = column();
+        LinearLayout guestDpad = new LinearLayout(this);
+        guestDpad.setOrientation(LinearLayout.HORIZONTAL);
+        addWatchPartyPadButton(guestDpad, "↑", 1 << 6);
+        addWatchPartyPadButton(guestDpad, "←", 1 << 4);
+        addWatchPartyPadButton(guestDpad, "↓", 1 << 7);
+        addWatchPartyPadButton(guestDpad, "→", 1 << 5);
+        watchPartyGuestPadPanel.addView(guestDpad, top(5));
+        LinearLayout guestFace = new LinearLayout(this);
+        guestFace.setOrientation(LinearLayout.HORIZONTAL);
+        addWatchPartyPadButton(guestFace, "□", 1 << 2);
+        addWatchPartyPadButton(guestFace, "△", 1 << 3);
+        addWatchPartyPadButton(guestFace, "○", 1 << 1);
+        addWatchPartyPadButton(guestFace, "×", 1 << 0);
+        watchPartyGuestPadPanel.addView(guestFace, top(2));
+        watchPartyGuestPadPanel.setVisibility(View.GONE);
+        watchPartyControlPanel.addView(watchPartyGuestPadPanel);
+        page.addView(watchPartyControlPanel, top(10));
+
         Button cloudSend = button("SEND CLOUD MESSAGE");
         cloudSend.setOnClickListener(v -> {
             String message = cloudMessage.getText().toString();
@@ -1791,25 +1975,31 @@ public final class MainActivity extends Activity {
         page.addView(cloudSend, top(8));
 
         Button cloudLeave = button("LEAVE CLOUD ROOM");
-        cloudLeave.setOnClickListener(v -> worker.execute(() -> {
-            try {
-                WatchPartyCloudService.leaveRoom(this);
-                WatchPartyRtcService rtc = watchPartyRtc;
-                watchPartyRtc = null;
-                if (rtc != null) rtc.disconnect();
-                cloudHandler.removeCallbacks(cloudPoll[0]);
-                cloudHandler.removeCallbacks(cloudVideoPoll[0]);
-                stopCloudBroadcast();
-                cloudOverlayHandler.removeCallbacks(cloudOverlayPoll);
-                runOnUiThread(() -> {
-                    if (cloudOverlayButton != null) cloudOverlayButton.setVisibility(View.GONE);
-                    cloudChatLog.setText("Cloud room disconnected.");
-                    info.setText("Left cloud Watch Party.");
-                });
-            } catch (Exception error) {
-                runOnUiThread(() -> info.setText("Could not leave cloud room: " + error.getMessage()));
-            }
-        }));
+        cloudLeave.setOnClickListener(v -> {
+            WatchPartyRtcService active = watchPartyRtc;
+            if (active != null && watchPartyRtcHost) revokeWatchPartyController(active);
+            worker.execute(() -> {
+                try {
+                    WatchPartyCloudService.leaveRoom(this);
+                    WatchPartyRtcService rtc = watchPartyRtc;
+                    watchPartyRtc = null;
+                    if (rtc != null) rtc.disconnect();
+                    watchPartyRtcHost = false;
+                    cloudHandler.removeCallbacks(cloudPoll[0]);
+                    cloudHandler.removeCallbacks(cloudVideoPoll[0]);
+                    stopCloudBroadcast();
+                    cloudOverlayHandler.removeCallbacks(cloudOverlayPoll);
+                    runOnUiThread(() -> {
+                        if (cloudOverlayButton != null) cloudOverlayButton.setVisibility(View.GONE);
+                        if (watchPartyControlPanel != null) watchPartyControlPanel.setVisibility(View.GONE);
+                        cloudChatLog.setText("Cloud room disconnected.");
+                        info.setText("Left cloud Watch Party.");
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> info.setText("Could not leave cloud room: " + error.getMessage()));
+                }
+            });
+        });
         page.addView(cloudLeave, top(8));
 
         TextView footer = text("PRIVATE INVITE  •  CLOUD GAMEPLAY PREVIEW  •  PLAYER 2 SUPPORT", 10, 0xFF74839D, true);
@@ -1852,6 +2042,7 @@ public final class MainActivity extends Activity {
     private void startCloudBroadcast() {
         cloudBroadcastHandler.removeCallbacks(cloudBroadcastTick);
         cloudBroadcastSequence = 0;
+        cloudRtcFrameCounter = 0;
         if (playerMode && WatchPartyCloudService.isHost(this)
                 && !WatchPartyCloudService.roomId(this).isEmpty())
             cloudBroadcastHandler.post(cloudBroadcastTick);
@@ -2310,10 +2501,18 @@ public final class MainActivity extends Activity {
         int seat = seatForDevice(deviceId);
         int buttons = gamepadButtons.getOrDefault(deviceId, 0);
         int[] axes = gamepadAxes.getOrDefault(deviceId, new int[4]);
+        if (watchPartyRtc != null && !watchPartyRtcHost) {
+            sendWatchPartyGuestController(buttons, axes[0], axes[1], axes[2], axes[3]);
+            return;
+        }
         nativeSendControllerState(seat, buttons, axes[0], axes[1], axes[2], axes[3], 0, 0);
     }
 
     private void sendTouchControllerState() {
+        if (watchPartyRtc != null && !watchPartyRtcHost) {
+            sendWatchPartyGuestController(controllerButtons, leftX, leftY, rightX, rightY);
+            return;
+        }
         nativeSendControllerState(0, controllerButtons, leftX, leftY, rightX, rightY, touchL2, touchR2);
     }
 
@@ -2362,6 +2561,7 @@ public final class MainActivity extends Activity {
         cloudOverlayHandler.removeCallbacks(hideCloudOverlayToast);
         cloudBroadcastHandler.removeCallbacks(cloudBroadcastTick);
         WatchPartyRtcService rtc = watchPartyRtc;
+        if (rtc != null && watchPartyRtcHost) revokeWatchPartyController(rtc);
         watchPartyRtc = null;
         if (rtc != null) rtc.disconnect();
         nativeStopRemotePlay();
