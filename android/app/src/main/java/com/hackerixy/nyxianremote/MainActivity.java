@@ -186,10 +186,10 @@ public final class MainActivity extends Activity {
         header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1));
         Button addConsole = button("+");
         addConsole.setTextSize(20);
-        addConsole.setMinWidth(dp(44));
-        addConsole.setMinimumWidth(dp(44));
-        addConsole.setWidth(dp(44));
-        addConsole.setHeight(dp(44));
+        addConsole.setMinWidth(dp(42));
+        addConsole.setMinimumWidth(dp(42));
+        addConsole.setWidth(dp(42));
+        addConsole.setHeight(dp(42));
         addConsole.setBackground(rounded(0x1AFFFFFF, 0x22FFFFFF, 24));
         addConsole.setOnClickListener(v -> showEditConsoleDialog());
         header.addView(addConsole);
@@ -222,27 +222,27 @@ public final class MainActivity extends Activity {
         console.addView(consoleTop);
 
         PlayStationMark consoleGlyph = new PlayStationMark(this);
-        LinearLayout.LayoutParams markLp = new LinearLayout.LayoutParams(dp(86), dp(86));
+        LinearLayout.LayoutParams markLp = new LinearLayout.LayoutParams(dp(65), dp(65));
         markLp.gravity = Gravity.CENTER_HORIZONTAL;
-        markLp.topMargin = dp(28);
+        markLp.topMargin = dp(12);
         console.addView(consoleGlyph, markLp);
         consoleTitle = text(savedIp.isEmpty() ? "No console added" : savedName, 22, Color.WHITE, true);
-        console.addView(consoleTitle, top(26));
+        console.addView(consoleTitle, top(17));
         consoleDetails = text(savedIp.isEmpty()
                 ? "Find your PS5 or add your console address."
                 : "IP address: " + savedIp, 13, 0xFFCAD3E6, false);
-        console.addView(consoleDetails, top(10));
+        console.addView(consoleDetails, top(17));
 
-        Button editConsole = button(savedIp.isEmpty() ? "⊕  Add Console" : "⊕  Edit Console");
+        Button editConsole = button(savedIp.isEmpty() ? "＋  Add Manually" : "＋  Edit Console");
         editConsole.setTextSize(15);
-        editConsole.setMinHeight(dp(56));
+        editConsole.setMinHeight(dp(50));
         editConsole.setBackground(rounded(0xFF078CF4, 0xFF078CF4, 15));
         editConsole.setOnClickListener(v -> showEditConsoleDialog());
         console.addView(editConsole, top(20));
 
         Button pairConsoleButton = button("↗  Pair PlayStation");
         pairConsoleButton.setTextSize(15);
-        pairConsoleButton.setMinHeight(dp(56));
+        pairConsoleButton.setMinHeight(dp(50));
         pairConsoleButton.setBackground(rounded(0xFF25A957, 0xFF25A957, 15));
         pairConsoleButton.setOnClickListener(v -> showPairingOptionsDialog());
         console.addView(pairConsoleButton, top(14));
@@ -250,16 +250,18 @@ public final class MainActivity extends Activity {
 
         // iOS-style connection selector: two large, independently selectable tiles.
         LinearLayout connection = card();
+        connection.setBackground(rounded(0x10FFFFFF, 0x18FFFFFF, 18));
+        connection.setElevation(0);
         connection.addView(sectionHeading("CONNECTION"));
         LinearLayout modeRow = new LinearLayout(this);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout localTile = connectionModeTile("⌁", "Local Connection", "Same Wi-Fi network");
         LinearLayout remoteTile = connectionModeTile("◎", "Remote Connection", "Over the internet");
-        LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(0, dp(116), 1);
-        modeLp.rightMargin = dp(7);
+        LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(0, dp(104), 1);
+        modeLp.rightMargin = dp(5);
         modeRow.addView(localTile, modeLp);
         LinearLayout.LayoutParams remoteLp2 = new LinearLayout.LayoutParams(0, dp(116), 1);
-        remoteLp2.leftMargin = dp(7);
+        remoteLp2.leftMargin = dp(5);
         modeRow.addView(remoteTile, remoteLp2);
         connection.addView(modeRow, top(16));
 
@@ -271,18 +273,18 @@ public final class MainActivity extends Activity {
         connect.setOnClickListener(v -> startConnection());
         connection.addView(connect, top(16));
         Runnable updateModeStyle = () -> {
-            localTile.setBackground(rounded(connectionMode.equals("local") ? 0xFF20232D : 0xFF22242D,
-                    connectionMode.equals("local") ? 0xFF34363F : 0xFF34363F, 16));
-            remoteTile.setBackground(rounded(connectionMode.equals("remote") ? 0xFF124875 : 0xFF22242D,
-                    connectionMode.equals("remote") ? ACCENT : 0xFF34363F, 16));
-            if (connectionMode.equals("local")) {
-                localTile.setBackground(rounded(0xFF22242D, ACCENT, 16));
-                remoteTile.setBackground(rounded(0xFF22242D, 0xFF34363F, 16));
-            }
+            localTile.setBackground(rounded(connectionMode.equals("local") ? 0x592D78FF : 0x0DFFFFFF,
+                    connectionMode.equals("local") ? ACCENT : 0x18FFFFFF, 13));
+            remoteTile.setBackground(rounded(connectionMode.equals("remote") ? 0x592D78FF : 0x0DFFFFFF,
+                    connectionMode.equals("remote") ? ACCENT : 0x18FFFFFF, 13));
             connect.setText(connectionMode.equals("remote") ? "▶  Connect Remotely" : "▶  Connect Locally");
             modeHint.setText(connectionMode.equals("remote")
-                    ? "Connect to your paired PS5 over the internet."
-                    : "Connect when your phone and PS5 are on the same Wi-Fi.");
+                    ? (getSharedPreferences("nyxian", MODE_PRIVATE).getBoolean("paired", false)
+                        ? "Connect to your paired PS5 through PlayStation Network from anywhere."
+                        : "Sign in with PlayStation Network to pair your PS5 for internet play.")
+                    : (getSharedPreferences("nyxian", MODE_PRIVATE).getBoolean("paired", false)
+                        ? "PS5 registration is saved on this Android device."
+                        : "Pair your PS5 before starting Remote Play."));
         };
         localTile.setOnClickListener(v -> { connectionMode = "local"; getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("connection_mode", connectionMode).apply(); updateModeStyle.run(); });
         remoteTile.setOnClickListener(v -> { connectionMode = "remote"; getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("connection_mode", connectionMode).apply(); updateModeStyle.run(); });
@@ -291,6 +293,8 @@ public final class MainActivity extends Activity {
 
         // Discovery card.
         LinearLayout discovery = card();
+        discovery.setBackground(rounded(0x10FFFFFF, 0x18FFFFFF, 18));
+        discovery.setElevation(0);
         discovery.addView(sectionHeading("AUTOMATIC DISCOVERY"));
         discovery.addView(text("Find your PlayStation on the local network.", 13, 0xFF9DA8C0, false), top(10));
         Button scan = button("⌁  Find PS5");
@@ -427,15 +431,15 @@ public final class MainActivity extends Activity {
     private LinearLayout connectionModeTile(String icon, String title, String subtitle) {
         LinearLayout tile = column();
         tile.setGravity(Gravity.CENTER_VERTICAL);
-        tile.setPadding(dp(14), dp(12), dp(10), dp(12));
-        TextView glyph = text(icon, 25, Color.WHITE, true);
+        tile.setPadding(dp(12), dp(12), dp(12), dp(12));
+        TextView glyph = text(icon, 19, Color.WHITE, true);
         tile.addView(glyph);
         TextView heading = text(title, 14, Color.WHITE, true);
         heading.setMaxLines(2);
         tile.addView(heading, top(10));
-        TextView detail = text(subtitle, 12, 0xFFB0B6C4, false);
-        tile.addView(detail, top(7));
-        tile.setBackground(rounded(0xFF22242D, 0xFF34363F, 16));
+        TextView detail = text(subtitle, 10, 0xFFB0B6C4, false);
+        tile.addView(detail, top(8));
+        tile.setBackground(rounded(0x0DFFFFFF, 0x18FFFFFF, 13));
         tile.setClickable(true);
         tile.setFocusable(true);
         return tile;
@@ -701,8 +705,8 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout card() {
         LinearLayout v = column();
-        v.setBackground(rounded(CARD, 0xFF303A52, 20));
-        v.setElevation(dp(2));
+        v.setBackground(rounded(0x10FFFFFF, 0x18FFFFFF, 18));
+        v.setElevation(0);
         pad(v, 18);
         return v;
     }
