@@ -38,6 +38,8 @@ final class WatchPartyRtcService {
     private PeerConnection peer;
     private VideoSource videoSource;
     private VideoTrack localTrack;
+    private VideoTrack remoteTrack;
+    private SurfaceViewRenderer attachedRenderer;
     private DataChannel controlChannel;
     private Socket socket;
     private String roomId;
@@ -313,7 +315,18 @@ final class WatchPartyRtcService {
     }
 
     void renderTrack(VideoTrack track, SurfaceViewRenderer renderer) {
-        if (track != null && renderer != null) track.addSink(renderer);
+        if (track == null || renderer == null) return;
+        if (attachedRenderer == renderer && remoteTrack == track) return;
+        if (remoteTrack != null && attachedRenderer != null) remoteTrack.removeSink(attachedRenderer);
+        remoteTrack = track;
+        attachedRenderer = renderer;
+        track.addSink(renderer);
+    }
+
+    void detachRenderer(SurfaceViewRenderer renderer) {
+        if (renderer == null || attachedRenderer != renderer) return;
+        if (remoteTrack != null) remoteTrack.removeSink(renderer);
+        attachedRenderer = null;
     }
 
     void disconnect() {
@@ -324,6 +337,9 @@ final class WatchPartyRtcService {
             }
         } catch (Exception ignored) {}
         if (controlChannel != null) controlChannel.close();
+        if (remoteTrack != null && attachedRenderer != null) remoteTrack.removeSink(attachedRenderer);
+        attachedRenderer = null;
+        remoteTrack = null;
         if (peer != null) peer.close();
         if (socket != null) { socket.disconnect(); socket.close(); }
         if (localTrack != null) localTrack.dispose();

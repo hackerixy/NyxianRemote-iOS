@@ -2033,6 +2033,8 @@ public final class MainActivity extends Activity {
         });
         dialog.setOnDismissListener(d -> {
             cloudHandler.removeCallbacks(cloudPoll[0]);
+            WatchPartyRtcService activeRtc = watchPartyRtc;
+            if (activeRtc != null) activeRtc.detachRenderer(rtcRenderer);
             try { rtcRenderer.release(); } catch (Exception ignored) {}
             cloudHandler.removeCallbacks(cloudVideoPoll[0]);
             if (playerMode && !WatchPartyCloudService.roomId(this).isEmpty()) {
