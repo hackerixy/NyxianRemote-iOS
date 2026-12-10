@@ -93,7 +93,7 @@ public final class MainActivity extends Activity {
     private String lastChatLine = "";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private LinearLayout root, videoContainer, streamSettingsCard;
+    private LinearLayout root, videoContainer;
     private View homeView;
     private FrameLayout playerStage;
     private TextView playerStatus;
@@ -407,10 +407,7 @@ public final class MainActivity extends Activity {
         quickLp2.leftMargin = dp(6);
         quickRow.addView(settingsQuick, quickLp2);
         quick.addView(quickRow, top(12));
-        controllerQuick.setOnClickListener(v -> {
-            if (playerMode) return;
-            startConnection();
-        });
+        controllerQuick.setOnClickListener(v -> { if (!playerMode) startConnection(); });
         settingsQuick.setOnClickListener(v -> showStreamingSettingsDialog());
         root.addView(quick, top(22));
 
@@ -463,70 +460,7 @@ public final class MainActivity extends Activity {
             @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
         });
 
-        streamSettingsCard = card();
-        LinearLayout streamSettings = streamSettingsCard;
-        streamSettings.addView(sectionHeading("STREAM & PERFORMANCE"));
-        qualityPicker = new Spinner(this);
-        ArrayAdapter<String> qualityAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
-                new String[]{"Balanced • 720p 60 FPS", "High • 1080p 60 FPS", "Data saver • 540p 30 FPS"});
-        qualityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        qualityPicker.setAdapter(qualityAdapter);
-        streamSettings.addView(sectionHeading("STREAM QUALITY"), top(12));
-        streamSettings.addView(qualityPicker, top(8));
-        streamSettings.addView(text("Press Connect to open Remote Play directly in the immersive full-screen player.", 12, 0xFF9DA8C0, false), top(10));
-        root.addView(streamSettings, top(22));
-
-        // Controller settings are retained, reachable from the iOS-style quick-access card.
-        LinearLayout controllerMode = card();
-        controllerMode.addView(sectionHeading("CONTROLLER"));
-        Spinner modePicker = new Spinner(this);
-        ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
-                new String[]{"One controller", "Two controllers (local co-op)"});
-        modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        modePicker.setAdapter(modeAdapter);
-        controllerMode.addView(modePicker, top(10));
-        playerTwoAccountInput = new EditText(this);
-        playerTwoAccountInput.setSingleLine(true);
-        playerTwoAccountInput.setHint("Player 2 PSN Account ID");
-        playerTwoAccountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        controllerMode.addView(playerTwoAccountInput, top(8));
-        Button activatePlayerTwo = button("Add Player 2 to PS5");
-        activatePlayerTwo.setOnClickListener(v -> {
-            String account = playerTwoAccountInput.getText().toString().trim();
-            if (account.isEmpty()) {
-                Toast.makeText(this, "Enter Player 2's PSN Account ID.", Toast.LENGTH_LONG).show();
-                return;
-            }
-            status.setText("Requesting Player 2 seat…");
-            worker.execute(() -> {
-                String result = nativeAddLocalPlayer(account);
-                runOnUiThread(() -> status.setText(result));
-            });
-        });
-        controllerMode.addView(activatePlayerTwo, top(8));
-        modePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
-                twoControllerMode = position == 1;
-                playerTwoAccountInput.setEnabled(twoControllerMode);
-                activatePlayerTwo.setEnabled(twoControllerMode);
-                if (!twoControllerMode) {
-                    gamepadSeats.clear();
-                    gamepadButtons.clear();
-                    gamepadAxes.clear();
-                    nextGamepadSeat = 0;
-                }
-            }
-            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
-        });
-        playerTwoAccountInput.setEnabled(false);
-        activatePlayerTwo.setEnabled(false);
-        controllerMode.addView(text("Two-controller mode requires a second PSN account on the PS5. The second connected gamepad is routed to Player 2.", 12, 0xFF9DA8C0, false), top(8));
-        root.addView(controllerMode, top(16));
-
-        controllerQuick.setOnClickListener(v -> {
-            scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, controllerMode.getTop() + root.getTop())));
-        });
-        settingsQuick.setOnClickListener(v -> showStreamingSettingsDialog());
+        // Stream and controller configuration are available in Settings, as on iOS.
 
         TextView footer = text("NYXIAN REMOTE  •  VERSION 1.0", 10, 0xFF65708A, true);
         footer.setLetterSpacing(0.18f);
