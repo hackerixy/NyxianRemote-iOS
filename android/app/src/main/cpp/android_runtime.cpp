@@ -591,7 +591,26 @@ AndroidRuntime::AndroidRuntime() : state_(std::make_unique<State>()) {
 
   const auto users = engine_->users().welcome_back();
   const auto consoles = engine_->consoles().remember_saved();
-  status_ = "Chiaki-ng runtime ready. OpenSSL, HTTPS and WebSocket providers are active.";
+  if (users && !users->users.empty()) {
+    // Restore a usable signed-in account first; home-only users remain a
+    // fallback for local pairing workflows.
+    for (const auto& user : users->users) {
+      if (user && user->has_psn_account() && !user->is_off_psn()) {
+        signed_in_user_ = user;
+        break;
+      }
+    }
+    if (!signed_in_user_) signed_in_user_ = users->users.front();
+  }
+  if (consoles && signed_in_user_) {
+    for (const auto& console : consoles->consoles) {
+      if (console && console->is_paired_with(*signed_in_user_)) {
+        paired_console_ = console;
+        break;
+      }
+    }
+  }
+  status_ = "Chiaki-ng runtime ready. OpenSSL, HTTPS, WebSocket and encrypted persistent stores are active.";
   if (!users) status_ += " User storage is unavailable.";
   if (!consoles) status_ += " Console storage is unavailable.";
 }
