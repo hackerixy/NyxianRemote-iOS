@@ -1607,6 +1607,11 @@ public final class MainActivity extends Activity {
     }
 
     private void grantWatchPartyController(WatchPartyRtcService rtc, String mode) {
+        if (rtc == null || !rtc.isControlChannelOpen()) {
+            watchPartyGuestControlRequested = false;
+            if (watchPartyControlStatus != null) watchPartyControlStatus.setText("Guest disconnected before approval. Host controls remain active.");
+            return;
+        }
         watchPartyGuestControlRequested = false;
         watchPartyGuestControlGranted = true;
         watchPartyControlSeat = "coop".equals(mode) ? 1 : 0;

@@ -304,8 +304,13 @@ final class WatchPartyRtcService {
         if (scaled != bitmap) scaled.recycle();
     }
 
+    boolean isControlChannelOpen() {
+        return !closed.get() && controlChannel != null
+                && controlChannel.state() == DataChannel.State.OPEN;
+    }
+
     void sendControl(JSONObject message) {
-        if (controlChannel == null || controlChannel.state() != DataChannel.State.OPEN) return;
+        if (!isControlChannelOpen()) return;
         byte[] bytes = message.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         controlChannel.send(new DataChannel.Buffer(ByteBuffer.wrap(bytes), false));
     }
