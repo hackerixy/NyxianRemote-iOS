@@ -570,7 +570,7 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeSignInWithQr(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_hackerixy_nyxianremote_MainActivity_nativeStartRemotePlay(
-    JNIEnv* env, jobject, jobject surface, jint height, jint fps, jint bitrate_kbps) {
+    JNIEnv* env, jobject, jobject surface, jint height, jint fps, jint bitrate_kbps, jboolean over_internet) {
   ANativeWindow* window = ANativeWindow_fromSurface(env, surface);
   if (!window) return env->NewStringUTF("Could not access the video surface.");
   const auto result = nyxian::android::initialize_runtime().start_remote_play(
