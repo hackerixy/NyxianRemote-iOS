@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
     private native int nativeQueueVideoFrame(byte[] frame, boolean render);
     private native void nativeStopDecoder();
     private native void nativeReleaseSurface();
-    private native String nativeStartRemotePlay(Surface surface, int height, int fps, int bitrateKbps);
+    private native String nativeStartRemotePlay(Surface surface, int height, int fps, int bitrateKbps, boolean overInternet);
     private native String nativeStopRemotePlay();
     private native String nativeSessionStatus();
     private native boolean nativeSendControllerState(int seat, int buttons, int leftX, int leftY, int rightX, int rightY, int l2, int r2);
