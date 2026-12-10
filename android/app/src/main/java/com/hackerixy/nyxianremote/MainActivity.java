@@ -260,7 +260,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(0, dp(104), 1);
         modeLp.rightMargin = dp(5);
         modeRow.addView(localTile, modeLp);
-        LinearLayout.LayoutParams remoteLp2 = new LinearLayout.LayoutParams(0, dp(116), 1);
+        LinearLayout.LayoutParams remoteLp2 = new LinearLayout.LayoutParams(0, dp(104), 1);
         remoteLp2.leftMargin = dp(5);
         modeRow.addView(remoteTile, remoteLp2);
         connection.addView(modeRow, top(16));
