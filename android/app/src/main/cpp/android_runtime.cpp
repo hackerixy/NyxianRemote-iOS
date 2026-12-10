@@ -22,7 +22,6 @@
 #include <libchiaking/platform/runtime/random_provider.hpp>
 #include <libchiaking/platform/runtime/threading.hpp>
 #include <libchiaking/platform/websocket/curl/provider.hpp>
-#include <libchiaking/testing/in_memory_console_store.hpp>
 #include <libchiaking/testing/in_memory_credential_store.hpp>
 #include <libchiaking/testing/in_memory_record_store.hpp>
 
@@ -326,6 +325,110 @@ class AndroidDeviceStore final : public libchiaking::kakusan::DeviceStore {
 
 }  // namespace
 
+class AndroidConsoleStore final : public libchiaking::consoles::ConsoleStore {
+  using namespace_consoles = libchiaking::consoles;
+  using HardwareId = namespace_consoles::HardwareId;
+  using DeviceUid = namespace_consoles::DeviceUid;
+  using PairingKeys = namespace_consoles::PairingKeys;
+  using SavedConsole = namespace_consoles::SavedConsole;
+  using SavedPairing = namespace_consoles::SavedPairing;
+  using Saved = namespace_consoles::ConsoleStore::Saved;
+  using Error = namespace_consoles::ConsoleStore::Error;
+
+  struct Writer {
+    std::vector<std::byte> b;
+    void u8(std::uint8_t v) { b.push_back(static_cast<std::byte>(v)); }
+    void u32(std::uint32_t v) { for(unsigned i=0;i<4;++i) u8(static_cast<std::uint8_t>(v>>(i*8U))); }
+    void u64(std::uint64_t v) { for(unsigned i=0;i<8;++i) u8(static_cast<std::uint8_t>(v>>(i*8U))); }
+    void raw(std::span<const std::byte> v) { b.insert(b.end(),v.begin(),v.end()); }
+    bool str(std::string_view s,std::size_t max) { if(s.size()>max)return false;u32(static_cast<std::uint32_t>(s.size()));raw(std::as_bytes(std::span{s.data(),s.size()}));return true; }
+  };
+  struct Reader {
+    std::span<const std::byte> b; std::size_t p{};
+    bool u8(std::uint8_t& v){if(p>=b.size())return false;v=std::to_integer<std::uint8_t>(b[p++]);return true;}
+    bool u32(std::uint32_t& v){v=0;for(unsigned i=0;i<4;++i){std::uint8_t x;if(!u8(x))return false;v|=std::uint32_t{x}<<(i*8U);}return true;}
+    bool u64(std::uint64_t& v){v=0;for(unsigned i=0;i<8;++i){std::uint8_t x;if(!u8(x))return false;v|=std::uint64_t{x}<<(i*8U);}return true;}
+    bool raw(std::span<std::byte> out){if(p>b.size()||out.size()>b.size()-p)return false;std::copy_n(b.begin()+static_cast<std::ptrdiff_t>(p),out.size(),out.begin());p+=out.size();return true;}
+    bool str(std::string& s,std::size_t max){std::uint32_t n;if(!u32(n)||n>max||p>b.size()||n>b.size()-p)return false;s.assign(reinterpret_cast<const char*>(b.data()+p),n);p+=n;return true;}
+  };
+  static void wipe(std::vector<std::byte>& b){volatile std::byte* p=b.data();for(std::size_t i=0;i<b.size();++i)p[i]=std::byte{0};b.clear();}
+  auto load_unlocked() -> libchiaking::Expected<Saved,Error> {
+    std::vector<std::byte> bytes; bool found=false;
+    if(!keystore::get("ps5_console_store_v1",bytes,found))return libchiaking::unexpected(Error::unavailable);
+    if(!found)return Saved{};
+    Reader r{bytes};std::uint8_t version;std::uint32_t count;
+    Saved saved;
+    if(!r.u8(version)||version!=1||!r.u32(count)||count>256){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
+    for(std::uint32_t i=0;i<count;++i){
+      std::array<std::byte,HardwareId::size> hw{};std::uint8_t family{},source{};std::string name;
+      if(!r.raw(hw)||!r.u8(family)||family>3||!r.u8(source)||source>4||!r.str(name,255)){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
+      auto id=HardwareId::from_bytes(hw);if(!id){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
+      namespace_consoles::Firmware fw{static_cast<namespace_consoles::Firmware::Family>(family)};
+      auto display=source==0?std::optional<namespace_consoles::ConsoleName>{namespace_consoles::ConsoleName::of(fw.generation())}:namespace_consoles::ConsoleName::create(std::move(name),static_cast<namespace_consoles::ConsoleName::Source>(source));
+      if(!display){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
+      std::uint8_t has_host;if(!r.u8(has_host)||has_host>1){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
+      std::optional<namespace_consoles::Host> host;
+      if(has_host){std::string text;if(!r.str(text,255)){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}auto parsed=namespace_consoles::Host::create(text,fw.generation());if(!parsed){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}host=*parsed;}
+      saved.consoles.push_back(SavedConsole{*id,fw,*display,host});
+    }
+    if(!r.u32(count)||count>512){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
+    for(std::uint32_t i=0;i<count;++i){
+      std::uint64_t account_value{};std::array<std::byte,HardwareId::size> hw{};
+      std::array<std::byte,PairingKeys::registration_key_size> registration{};
+      std::array<std::byte,PairingKeys::remote_play_key_size> remote{};std::uint32_t key_type{};std::uint8_t has_uid{};
+      if(!r.u64(account_value)||account_value==0||!r.raw(hw)||!r.raw(registration)||!r.raw(remote)||!r.u32(key_type)||!r.u8(has_uid)||has_uid>1){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
+      auto id=HardwareId::from_bytes(hw);auto keys=PairingKeys::create(registration,remote,key_type);
+      if(!id||!keys){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
+      std::optional<DeviceUid> uid;
+      if(has_uid){std::array<std::byte,DeviceUid::size> raw_uid{};if(!r.raw(raw_uid)){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}uid=DeviceUid::from_bytes(raw_uid);if(!uid){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}}
+      saved.pairings.push_back(SavedPairing{libchiaking::AccountId{account_value},*id,std::move(*keys),uid});
+    }
+    const bool valid=r.p==bytes.size();wipe(bytes);
+    if(!valid)return libchiaking::unexpected(Error::unavailable);
+    return saved;
+  }
+  auto save_unlocked(const Saved& saved) -> libchiaking::Expected<void,Error> {
+    if(saved.consoles.size()>256||saved.pairings.size()>512)return libchiaking::unexpected(Error::unavailable);
+    Writer w;w.u8(1);w.u32(static_cast<std::uint32_t>(saved.consoles.size()));
+    for(const auto& c:saved.consoles){
+      w.raw(c.hardware_id.bytes());w.u8(static_cast<std::uint8_t>(c.firmware.family()));w.u8(static_cast<std::uint8_t>(c.name.source()));
+      if(!w.str(c.name.text(),255)){wipe(w.b);return libchiaking::unexpected(Error::unavailable);}
+      w.u8(c.last_address?1:0);if(c.last_address&&!w.str(c.last_address->text(),255)){wipe(w.b);return libchiaking::unexpected(Error::unavailable);}
+    }
+    w.u32(static_cast<std::uint32_t>(saved.pairings.size()));
+    for(const auto& p:saved.pairings){
+      w.u64(p.account.value());w.raw(p.console.bytes());w.raw(p.keys.registration_key());w.raw(p.keys.remote_play_key());w.u32(p.keys.key_type());
+      w.u8(p.device_uid?1:0);if(p.device_uid)w.raw(p.device_uid->bytes());
+    }
+    const bool ok=keystore::put("ps5_console_store_v1",w.b);wipe(w.b);
+    if(!ok)return libchiaking::unexpected(Error::unavailable);
+    return {};
+  }
+ public:
+  auto load_saved_consoles()->libchiaking::Expected<Saved,Error> override {std::lock_guard lock(mutex_);return load_unlocked();}
+  auto save(const SavedConsole& console)->libchiaking::Expected<void,Error> override {
+    std::lock_guard lock(mutex_);auto loaded=load_unlocked();if(!loaded)return libchiaking::unexpected(Error::unavailable);
+    auto& rows=loaded->consoles;auto it=std::ranges::find(rows,console.hardware_id,&SavedConsole::hardware_id);
+    if(it==rows.end())rows.push_back(console);else *it=console;return save_unlocked(*loaded);
+  }
+  auto save(const SavedPairing& pairing)->libchiaking::Expected<void,Error> override {
+    std::lock_guard lock(mutex_);auto loaded=load_unlocked();if(!loaded)return libchiaking::unexpected(Error::unavailable);
+    auto& rows=loaded->pairings;auto it=std::ranges::find_if(rows,[&](const SavedPairing& p){return p.account==pairing.account&&p.console==pairing.console;});
+    if(it==rows.end())rows.push_back(pairing.clone());else *it=pairing.clone();return save_unlocked(*loaded);
+  }
+  auto remove_pairing(libchiaking::AccountId account,HardwareId console)->libchiaking::Expected<void,Error> override {
+    std::lock_guard lock(mutex_);auto loaded=load_unlocked();if(!loaded)return libchiaking::unexpected(Error::unavailable);
+    std::erase_if(loaded->pairings,[&](const SavedPairing& p){return p.account==account&&p.console==console;});return save_unlocked(*loaded);
+  }
+  auto remove_console(HardwareId console)->libchiaking::Expected<void,Error> override {
+    std::lock_guard lock(mutex_);auto loaded=load_unlocked();if(!loaded)return libchiaking::unexpected(Error::unavailable);
+    std::erase_if(loaded->consoles,[&](const SavedConsole& c){return c.hardware_id==console;});
+    std::erase_if(loaded->pairings,[&](const SavedPairing& p){return p.console==console;});return save_unlocked(*loaded);
+  }
+ private:
+  std::mutex mutex_;
+};
+
 class AndroidRuntime::State {
  public:
   libchiaking::platform::DefaultThreadingProvider threading;
@@ -348,7 +451,7 @@ class AndroidRuntime::State {
           .websocket = &websocket,
       }};
   libchiaking::testing::InMemoryCredentialStore credentials{threading};
-  libchiaking::testing::InMemoryConsoleStore consoles{threading};
+  AndroidConsoleStore consoles;
   libchiaking::testing::InMemoryRecordStore records{threading};
   MemoryDatacenterStore datacenters;
   AndroidDeviceStore devices;
