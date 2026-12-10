@@ -2,6 +2,11 @@ package com.hackerixy.nyxianremote;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.util.Base64;
+
+import java.io.ByteArrayOutputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -58,6 +63,51 @@ final class WatchPartyCloudService {
         String id = roomId(context);
         if (id.isEmpty()) throw new Exception("Create or join a cloud room first.");
         return requestArray(context, "GET", "/parties/" + id + "/chat", null);
+    }
+
+    static final class CloudFrame {
+        final Bitmap bitmap;
+        final int sequence;
+        CloudFrame(Bitmap bitmap, int sequence) {
+            this.bitmap = bitmap;
+            this.sequence = sequence;
+        }
+    }
+
+    static void publishFrame(Context context, Bitmap bitmap, int sequence) throws Exception {
+        String id = roomId(context);
+        if (id.isEmpty() || bitmap == null) throw new Exception("No active cloud room or video frame.");
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 34, output);
+        byte[] jpeg = output.toByteArray();
+        if (jpeg.length > 70000) {
+            output.reset();
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 16, output);
+            jpeg = output.toByteArray();
+        }
+        if (jpeg.length > 70000) throw new Exception("Watch Party frame exceeds the 70 KB limit.");
+        JSONObject body = new JSONObject();
+        body.put("jpegBase64", Base64.encodeToString(jpeg, Base64.NO_WRAP));
+        body.put("sequence", sequence);
+        request(context, "POST", "/parties/" + id + "/frame", body, true);
+    }
+
+    static CloudFrame fetchFrame(Context context, int afterSequence) throws Exception {
+        String id = roomId(context);
+        if (id.isEmpty()) return null;
+        byte[] response = execute(context, "GET",
+                "/parties/" + id + "/frame?after=" + Math.max(0, afterSequence), null, true);
+        JSONObject json = new JSONObject(new String(response, StandardCharsets.UTF_8));
+        String encoded = json.optString("jpegBase64", "");
+        int sequence = json.optInt("sequence", afterSequence);
+        if (encoded.isEmpty() || sequence <= afterSequence) return null;
+        byte[] jpeg = Base64.decode(encoded, Base64.DEFAULT);
+        Bitmap bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+        return bitmap == null ? null : new CloudFrame(bitmap, sequence);
+    }
+
+    static boolean isHost(Context context) {
+        return prefs(context).getBoolean("is_host", false);
     }
 
     static void sendChat(Context context, String message) throws Exception {
