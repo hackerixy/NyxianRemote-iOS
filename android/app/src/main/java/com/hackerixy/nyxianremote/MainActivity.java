@@ -1449,7 +1449,7 @@ public final class MainActivity extends Activity {
         invite.setOnClickListener(v -> worker.execute(() -> {
             String result = nativeInviteWatchPartyGuest();
             String inviteText = nativeWatchPartyText();
-            runOnUiThread(() -> info.setText(result + "\\n\\n" + inviteText));
+            runOnUiThread(() -> info.setText(result + "\n\n" + inviteText));
         }));
         page.addView(invite, top(8));
 
