@@ -950,10 +950,14 @@ public final class MainActivity extends Activity {
         playerControls.setVisibility(playerPrefs.getBoolean("show_controls",true)?View.VISIBLE:View.GONE);
         playerControls.setAlpha(playerPrefs.getFloat("controls_opacity",0.85f));
 
-        Button ps = compactPlayerButton("●");
-        ps.setTextSize(17);
-        ps.setBackground(rounded(0xAA111827, 0x66FFFFFF, 26));
+        // Use the same PlayStation mark as the iOS HUD instead of the old
+        // generic dot button. Keep the touch target and controller bit mapping.
+        FrameLayout ps = new FrameLayout(this);
+        ps.setBackground(rounded(0xAA111827, 0x66FFFFFF, 31));
         ps.setTag("nyxian_ps_button");
+        PlayStationMark psMark = new PlayStationMark(this);
+        FrameLayout.LayoutParams psMarkLp = new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER);
+        ps.addView(psMark, psMarkLp);
         FrameLayout.LayoutParams psLp = new FrameLayout.LayoutParams(dp(62), dp(62), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         psLp.topMargin = dp(78);
         playerStage.addView(ps, psLp);
