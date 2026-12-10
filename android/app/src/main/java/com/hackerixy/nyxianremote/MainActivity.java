@@ -129,6 +129,8 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
         var prefs = getSharedPreferences("nyxian", MODE_PRIVATE);
+        // Native Chiaki stores are runtime-only for now; clear the session flag on restart.
+        prefs.edit().putBoolean("paired", false).apply();
         savedIp = prefs.getString("ip", "");
         savedName = prefs.getString("name", "My PlayStation 5");
         connectionMode = prefs.getString("connection_mode", "local");
