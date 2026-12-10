@@ -1794,6 +1794,9 @@ public final class MainActivity extends Activity {
         cloudLeave.setOnClickListener(v -> worker.execute(() -> {
             try {
                 WatchPartyCloudService.leaveRoom(this);
+                WatchPartyRtcService rtc = watchPartyRtc;
+                watchPartyRtc = null;
+                if (rtc != null) rtc.disconnect();
                 cloudHandler.removeCallbacks(cloudPoll[0]);
                 cloudHandler.removeCallbacks(cloudVideoPoll[0]);
                 stopCloudBroadcast();
@@ -1829,6 +1832,7 @@ public final class MainActivity extends Activity {
         });
         dialog.setOnDismissListener(d -> {
             cloudHandler.removeCallbacks(cloudPoll[0]);
+            try { rtcRenderer.release(); } catch (Exception ignored) {}
             cloudHandler.removeCallbacks(cloudVideoPoll[0]);
             if (playerMode && !WatchPartyCloudService.roomId(this).isEmpty()) {
                 installCloudWatchPartyOverlay();
@@ -2357,6 +2361,9 @@ public final class MainActivity extends Activity {
         cloudOverlayHandler.removeCallbacks(cloudOverlayPoll);
         cloudOverlayHandler.removeCallbacks(hideCloudOverlayToast);
         cloudBroadcastHandler.removeCallbacks(cloudBroadcastTick);
+        WatchPartyRtcService rtc = watchPartyRtc;
+        watchPartyRtc = null;
+        if (rtc != null) rtc.disconnect();
         nativeStopRemotePlay();
         nativeStopDecoder();
         nativeReleaseSurface();
