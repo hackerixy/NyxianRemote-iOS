@@ -295,7 +295,7 @@ auto AndroidRuntime::pair_at_home(std::string_view host_text, std::string_view p
   return "PS5 successfully paired. Pairing keys remain in runtime memory.";
 }
 
-auto AndroidRuntime::start_remote_play(ANativeWindow* window, std::uint32_t height, std::uint32_t fps, std::uint32_t bitrate_kbps) -> std::string {
+auto AndroidRuntime::start_remote_play(ANativeWindow* window, std::uint32_t height, std::uint32_t fps, std::uint32_t bitrate_kbps, bool over_internet) -> std::string {
   if (!engine_) return "Chiaki-ng runtime is unavailable.";
   if (!signed_in_user_) return "Sign in to PlayStation Network first.";
   if (!paired_console_) return "Pair this PS5 before starting Remote Play.";
