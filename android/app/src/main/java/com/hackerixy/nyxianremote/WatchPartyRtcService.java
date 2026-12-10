@@ -128,8 +128,8 @@ final class WatchPartyRtcService {
             addIce(candidate);
         });
         socket.on("rtc:hangup", args -> {
+            resetPeer();
             state("Viewer disconnected");
-            if (controlChannel != null) controlChannel.close();
         });
         socket.on("server:error", args -> {
             String message = args != null && args.length > 0 && args[0] instanceof JSONObject
@@ -348,14 +348,8 @@ final class WatchPartyRtcService {
                 JSONObject payload = new JSONObject(); payload.put("partyId", roomId); socket.emit("rtc:hangup", payload);
             }
         } catch (Exception ignored) {}
-        if (controlChannel != null) controlChannel.close();
-        if (remoteTrack != null && attachedRenderer != null) remoteTrack.removeSink(attachedRenderer);
-        attachedRenderer = null;
-        remoteTrack = null;
-        if (peer != null) peer.close();
+        resetPeer();
         if (socket != null) { socket.disconnect(); socket.close(); }
-        if (localTrack != null) localTrack.dispose();
-        if (videoSource != null) videoSource.dispose();
         if (factory != null) factory.dispose();
         if (egl != null) egl.release();
         pendingIce.clear();
