@@ -43,6 +43,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.UUID;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.WriterException;
@@ -138,12 +139,27 @@ public final class MainActivity extends Activity {
                 cloudBroadcastHandler.postDelayed(this, 300);
                 return;
             }
-            worker.execute(() -> {
+            cloudFrameWorker.execute(() -> {
                 try {
                     WatchPartyRtcService rtc = watchPartyRtc;
                     if (rtc != null) rtc.pushFrame(frame);
-                    if (++cloudRtcFrameCounter % 3 == 0)
-                        WatchPartyCloudService.publishFrame(MainActivity.this, frame, ++cloudBroadcastSequence);
+                    if (++cloudRtcFrameCounter % 3 == 0
+                            && cloudRelayBusy.compareAndSet(false, true)) {
+                        Bitmap relayFrame = frame.copy(Bitmap.Config.ARGB_8888, false);
+                        if (relayFrame != null) {
+                            cloudRelayWorker.execute(() -> {
+                                try {
+                                    WatchPartyCloudService.publishFrame(MainActivity.this,
+                                            relayFrame, ++cloudBroadcastSequence);
+                                } catch (Exception ignored) {
+                                    // The WebRTC video path remains independent of the JPEG fallback.
+                                } finally {
+                                    relayFrame.recycle();
+                                    cloudRelayBusy.set(false);
+                                }
+                            });
+                        } else cloudRelayBusy.set(false);
+                    }
                 } catch (Exception ignored) {
                     // Keep the Remote Play session alive if cloud sharing is offline.
                 } finally {
@@ -162,6 +178,9 @@ public final class MainActivity extends Activity {
     private String lastChatLine = "";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService cloudFrameWorker = Executors.newSingleThreadExecutor();
+    private final ExecutorService cloudRelayWorker = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean cloudRelayBusy = new AtomicBoolean(false);
     private LinearLayout root, videoContainer;
     private View homeView;
     private FrameLayout playerStage;
@@ -2590,6 +2609,8 @@ public final class MainActivity extends Activity {
         nativeStopDecoder();
         nativeReleaseSurface();
         super.onDestroy();
+        cloudFrameWorker.shutdownNow();
+        cloudRelayWorker.shutdownNow();
         worker.shutdownNow();
     }
 }
