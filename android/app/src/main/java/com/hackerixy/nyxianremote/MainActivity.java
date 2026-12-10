@@ -1555,7 +1555,7 @@ public final class MainActivity extends Activity {
         TextView cloudHeading = text("CLOUD WATCH PARTY", 12, 0xFF8FB4FF, true);
         cloudHeading.setLetterSpacing(0.12f);
         page.addView(cloudHeading, top(22));
-        TextView cloudNote = text("Create or join an invite-code room. Cloud chat is shared with iOS; cloud video publishing is a separate integration still in progress.", 12, 0xFF9AA8C2, false);
+        TextView cloudNote = text("Create or join an invite-code room. Share a gameplay preview and live chat with iOS and Android guests.", 12, 0xFF9AA8C2, false);
         page.addView(cloudNote, top(7));
 
         EditText cloudCode = new EditText(this);
@@ -1732,7 +1732,10 @@ public final class MainActivity extends Activity {
                 WatchPartyCloudService.leaveRoom(this);
                 cloudHandler.removeCallbacks(cloudPoll[0]);
                 cloudHandler.removeCallbacks(cloudVideoPoll[0]);
+                stopCloudBroadcast();
+                cloudOverlayHandler.removeCallbacks(cloudOverlayPoll);
                 runOnUiThread(() -> {
+                    if (cloudOverlayButton != null) cloudOverlayButton.setVisibility(View.GONE);
                     cloudChatLog.setText("Cloud room disconnected.");
                     info.setText("Left cloud Watch Party.");
                 });
@@ -1742,7 +1745,7 @@ public final class MainActivity extends Activity {
         }));
         page.addView(cloudLeave, top(8));
 
-        TextView footer = text("PRIVATE INVITE  •  PEER-TO-PEER STREAM  •  PLAYER 2 SUPPORT", 10, 0xFF74839D, true);
+        TextView footer = text("PRIVATE INVITE  •  CLOUD GAMEPLAY PREVIEW  •  PLAYER 2 SUPPORT", 10, 0xFF74839D, true);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(18), 0, dp(8));
         page.addView(footer);
