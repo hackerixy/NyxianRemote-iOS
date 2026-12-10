@@ -298,16 +298,17 @@ public final class MainActivity extends Activity {
         discovery.addView(scan, top(14));
         root.addView(discovery, top(16));
 
-        // Watch Party entry card with advanced controls retained in an expandable area.
+        // iOS-parity Watch Party entry: one compact card opens the feature flow.
         LinearLayout watch = card();
-        LinearLayout watchHeader = new LinearLayout(this);
-        watchHeader.setGravity(Gravity.CENTER_VERTICAL);
+        watch.setOrientation(LinearLayout.HORIZONTAL);
+        watch.setGravity(Gravity.CENTER_VERTICAL);
+        watch.setPadding(dp(16), dp(16), dp(16), dp(16));
         TextView watchIcon = text("◉", 25, Color.WHITE, true);
         watchIcon.setGravity(Gravity.CENTER);
         watchIcon.setBackground(rounded(0xFF2866D9, 0xFF2866D9, 15));
         watchIcon.setWidth(dp(52));
         watchIcon.setHeight(dp(52));
-        watchHeader.addView(watchIcon);
+        watch.addView(watchIcon);
         LinearLayout watchTitles = column();
         TextView watchTitle = text("WATCH PARTY", 14, Color.WHITE, true);
         watchTitle.setLetterSpacing(0.08f);
@@ -315,82 +316,9 @@ public final class MainActivity extends Activity {
         watchTitles.addView(text("Watch gameplay together with live chat", 12, 0xFFB0B9CC, false), top(5));
         LinearLayout.LayoutParams watchTitleLp = new LinearLayout.LayoutParams(0, -2, 1);
         watchTitleLp.leftMargin = dp(13);
-        watchHeader.addView(watchTitles, watchTitleLp);
-        watchHeader.addView(text("›", 25, 0xFFB0B9CC, false));
-        watch.addView(watchHeader);
-        watchPartyDetails = text("Share your live PS5 session with another Nyxian Remote device.", 13, Color.WHITE, false);
-        LinearLayout watchAdvanced = column();
-        watchAdvanced.setVisibility(View.GONE);
-        watchAdvanced.addView(watchPartyDetails, top(12));
-        Button startWatch = button("Start Watch Party");
-        startWatch.setOnClickListener(v -> worker.execute(() -> {
-            String result = nativeStartWatchParty();
-            runOnUiThread(() -> watchPartyDetails.setText(result));
-        }));
-        watchAdvanced.addView(startWatch, top(10));
-        Button makeInvite = button("Create Guest Invite");
-        makeInvite.setOnClickListener(v -> worker.execute(() -> {
-            String result = nativeInviteWatchPartyGuest();
-            String invite = nativeWatchPartyText();
-            runOnUiThread(() -> watchPartyDetails.setText(result + "\n\n" + invite));
-        }));
-        watchAdvanced.addView(makeInvite, top(8));
-        Button copyInvite = button("Copy Invite / Code");
-        copyInvite.setOnClickListener(v -> {
-            String invite = nativeWatchPartyText();
-            android.content.ClipboardManager clipboard =
-                    (android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Nyxian Watch Party", invite));
-            Toast.makeText(this, "Watch Party text copied.", Toast.LENGTH_SHORT).show();
-        });
-        watchAdvanced.addView(copyInvite, top(8));
-        watchReplyInput = new EditText(this);
-        watchReplyInput.setHint("Paste guest reply text here");
-        watchReplyInput.setMinLines(2);
-        watchReplyInput.setGravity(Gravity.TOP);
-        watchAdvanced.addView(watchReplyInput, top(8));
-        Button acceptReply = button("Accept Guest Reply");
-        acceptReply.setOnClickListener(v -> worker.execute(() -> {
-            String result = nativeAcceptWatchPartyReply(watchReplyInput.getText().toString().trim());
-            runOnUiThread(() -> watchPartyDetails.setText(result));
-        }));
-        watchAdvanced.addView(acceptReply, top(8));
-        watchCodeInput = new EditText(this);
-        watchCodeInput.setHint("Guest's 4-digit verification code");
-        watchCodeInput.setSingleLine(true);
-        watchCodeInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        watchAdvanced.addView(watchCodeInput, top(8));
-        Button verifyGuest = button("Verify Guest");
-        verifyGuest.setOnClickListener(v -> worker.execute(() -> {
-            String result = nativeVerifyWatchPartyGuest(watchCodeInput.getText().toString().trim());
-            runOnUiThread(() -> watchPartyDetails.setText(result));
-        }));
-        watchAdvanced.addView(verifyGuest, top(8));
-        watchGuestAccountInput = new EditText(this);
-        watchGuestAccountInput.setHint("Guest's PSN Account ID (for Player 2)");
-        watchGuestAccountInput.setSingleLine(true);
-        watchGuestAccountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        watchAdvanced.addView(watchGuestAccountInput, top(8));
-        Button assignSeat = button("Assign Player 2 Seat");
-        assignSeat.setOnClickListener(v -> worker.execute(() -> {
-            String result = nativeGiveWatchPartyGuestSeat(watchGuestAccountInput.getText().toString().trim());
-            runOnUiThread(() -> watchPartyDetails.setText(result));
-        }));
-        watchAdvanced.addView(assignSeat, top(8));
-        Button stopWatch = button("Stop Watch Party");
-        stopWatch.setOnClickListener(v -> worker.execute(() -> {
-            String result = nativeStopWatchParty();
-            runOnUiThread(() -> watchPartyDetails.setText(result));
-        }));
-        watchAdvanced.addView(stopWatch, top(8));
-        Button openWatch = button("Open Watch Party  ⌄");
-        openWatch.setOnClickListener(v -> {
-            boolean opening = watchAdvanced.getVisibility() != View.VISIBLE;
-            watchAdvanced.setVisibility(opening ? View.VISIBLE : View.GONE);
-            openWatch.setText(opening ? "Close Watch Party  ⌃" : "Open Watch Party  ⌄");
-        });
-        watch.addView(openWatch, top(14));
-        watch.addView(watchAdvanced);
+        watch.addView(watchTitles, watchTitleLp);
+        watch.addView(text("›", 25, 0xFFB0B9CC, false));
+        watch.setOnClickListener(v -> showPlayerWatchParty());
         root.addView(watch, top(16));
 
         // Quick access — same two-card row as iOS.
@@ -930,11 +858,6 @@ public final class MainActivity extends Activity {
         orientation.setOnClickListener(v -> showOrientationMenu(orientation));
         playerTopBar.addView(orientation);
 
-        Button settings = compactPlayerButton("⋯");
-        settings.setContentDescription("More player settings");
-        settings.setOnClickListener(v -> showPlayerSettings());
-        playerTopBar.addView(settings);
-
         Button disconnect = compactPlayerButton("×");
         disconnect.setTextSize(19);
         disconnect.setContentDescription("Disconnect");
@@ -1027,8 +950,8 @@ public final class MainActivity extends Activity {
         ps.setTextSize(17);
         ps.setBackground(rounded(0xAA111827, 0x66FFFFFF, 26));
         ps.setTag("nyxian_ps_button");
-        FrameLayout.LayoutParams psLp = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        psLp.topMargin = dp(68);
+        FrameLayout.LayoutParams psLp = new FrameLayout.LayoutParams(dp(62), dp(62), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        psLp.topMargin = dp(78);
         playerStage.addView(ps, psLp);
         ps.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_DOWN) { controllerButtons |= 1 << 15; sendTouchControllerState(); return true; }
@@ -1068,9 +991,9 @@ public final class MainActivity extends Activity {
     private Button compactPlayerButton(String label) {
         Button b = button(label);
         b.setTextSize(14);
-        b.setMinWidth(dp(31));
-        b.setMinimumWidth(dp(31));
-        b.setWidth(dp(31));
+        b.setMinWidth(dp(34));
+        b.setMinimumWidth(dp(34));
+        b.setWidth(dp(34));
         b.setHeight(dp(34));
         b.setPadding(0, 0, 0, 0);
         b.setGravity(Gravity.CENTER);
