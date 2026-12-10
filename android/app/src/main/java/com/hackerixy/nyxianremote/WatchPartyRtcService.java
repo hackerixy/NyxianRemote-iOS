@@ -151,7 +151,10 @@ final class WatchPartyRtcService {
             @Override public void onIceConnectionChange(PeerConnection.IceConnectionState state) {
                 if (state == PeerConnection.IceConnectionState.CONNECTED
                         || state == PeerConnection.IceConnectionState.COMPLETED) state("WebRTC video connected");
-                else if (state == PeerConnection.IceConnectionState.FAILED) state("WebRTC connection failed; JPEG fallback remains available");
+                else if (state == PeerConnection.IceConnectionState.DISCONNECTED)
+                    state("WebRTC connection disconnected; waiting for recovery");
+                else if (state == PeerConnection.IceConnectionState.FAILED)
+                    state("WebRTC connection failed; JPEG fallback remains available");
             }
             @Override public void onStandardizedIceConnectionChange(PeerConnection.IceConnectionState state) {}
             @Override public void onConnectionChange(PeerConnection.PeerConnectionState state) {}

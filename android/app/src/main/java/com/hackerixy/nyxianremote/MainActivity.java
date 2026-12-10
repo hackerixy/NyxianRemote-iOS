@@ -1499,10 +1499,14 @@ public final class MainActivity extends Activity {
                                         renderer.setVisibility(View.GONE);
                                         fallback.setVisibility(View.VISIBLE);
                                     }
-                                    if (host && (state.contains("Viewer disconnected")
-                                            || state.contains("Signaling disconnected") || state.contains("failed"))) revokeWatchPartyController(watchPartyRtc);
-                                    if (!host && (state.contains("Viewer disconnected")
-                                            || state.contains("Signaling disconnected") || state.contains("failed"))) {
+                                    boolean controlTransportLost = state.contains("Viewer disconnected")
+                                            || state.contains("Signaling disconnected")
+                                            || state.contains("Waiting for controller channel")
+                                            || state.contains("WebRTC connection disconnected")
+                                            || state.contains("failed");
+                                    if (host && controlTransportLost && watchPartyGuestControlGranted)
+                                        revokeWatchPartyController(watchPartyRtc);
+                                    if (!host && controlTransportLost) {
                                         watchPartyGuestControlGranted = false;
                                         watchPartyGuestButtons = 0;
                                         if (watchPartyGuestPadPanel != null) watchPartyGuestPadPanel.setVisibility(View.GONE);
