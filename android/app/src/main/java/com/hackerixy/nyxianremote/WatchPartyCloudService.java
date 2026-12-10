@@ -1,0 +1,192 @@
+package com.hackerixy.nyxianremote;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+/** Cloud room and chat client shared with the iOS WatchUsParty service. */
+final class WatchPartyCloudService {
+    private static final String API = "https://watchusparty-api.onrender.com";
+    private static final String PREFS = "nyxian_watch_party";
+    private static final String TOKEN_KEY = "watchparty_access_token";
+    private static final String ROOM_KEY = "room_id";
+    private static final String CODE_KEY = "invite_code";
+    private static final String GUEST_KEY = "watchparty_guest_key";
+    private static final String USER_KEY = "watchparty_guest_username";
+
+    private WatchPartyCloudService() {}
+
+    static JSONObject createRoom(Context context) throws Exception {
+        String oldRoom = prefs(context).getString(ROOM_KEY, null);
+        if (oldRoom != null) leaveRoom(context);
+        JSONObject body = new JSONObject();
+        body.put("name", "Nyxian Remote Play");
+        body.put("visibility", "PRIVATE");
+        JSONObject result = request(context, "POST", "/parties", body, true);
+        String id = result.optString("id", "");
+        String code = result.optString("inviteCode", "");
+        if (id.isEmpty() || code.isEmpty()) throw new Exception("Watch Party server did not return a room code.");
+        prefs(context).edit().putString(ROOM_KEY, id).putString(CODE_KEY, code)
+                .putBoolean("is_host", true).apply();
+        return result;
+    }
+
+    static JSONObject joinRoom(Context context, String rawCode) throws Exception {
+        String code = rawCode == null ? "" : rawCode.trim().toUpperCase(java.util.Locale.US);
+        if (code.isEmpty()) throw new Exception("Enter a Watch Party invite code.");
+        JSONObject body = new JSONObject();
+        body.put("inviteCode", code);
+        JSONObject result = request(context, "POST", "/parties/" +
+                java.net.URLEncoder.encode(code, "UTF-8") + "/join", body, true);
+        String id = result.optString("id", "");
+        if (id.isEmpty()) throw new Exception("Could not join that Watch Party.");
+        prefs(context).edit().putString(ROOM_KEY, id).putString(CODE_KEY, code)
+                .putBoolean("is_host", false).apply();
+        return result;
+    }
+
+    static JSONArray fetchChat(Context context) throws Exception {
+        String id = roomId(context);
+        if (id.isEmpty()) throw new Exception("Create or join a cloud room first.");
+        return requestArray(context, "GET", "/parties/" + id + "/chat", null);
+    }
+
+    static void sendChat(Context context, String message) throws Exception {
+        String id = roomId(context);
+        String text = message == null ? "" : message.trim();
+        if (id.isEmpty()) throw new Exception("Create or join a cloud room first.");
+        if (text.isEmpty()) throw new Exception("Enter a message.");
+        if (text.length() > 512) throw new Exception("Messages are limited to 512 characters.");
+        JSONObject body = new JSONObject();
+        body.put("message", text);
+        request(context, "POST", "/parties/" + id + "/chat", body, true);
+    }
+
+    static void leaveRoom(Context context) throws Exception {
+        String id = roomId(context);
+        if (!id.isEmpty()) request(context, "DELETE", "/parties/" + id + "/leave", null, true);
+        prefs(context).edit().remove(ROOM_KEY).remove(CODE_KEY).remove("is_host").apply();
+    }
+
+    static String roomId(Context context) {
+        return prefs(context).getString(ROOM_KEY, "");
+    }
+
+    static String inviteCode(Context context) {
+        return prefs(context).getString(CODE_KEY, "");
+    }
+
+    private static JSONObject request(Context context, String method, String path,
+                                      JSONObject body, boolean auth) throws Exception {
+        byte[] bytes = execute(context, method, path, body, auth);
+        return bytes.length == 0 ? new JSONObject() :
+                new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    private static JSONArray requestArray(Context context, String method, String path,
+                                          JSONObject body) throws Exception {
+        byte[] bytes = execute(context, method, path, body, true);
+        return new JSONArray(new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    private static byte[] execute(Context context, String method, String path,
+                                  JSONObject body, boolean auth) throws Exception {
+        if (auth) ensureAuth(context);
+        HttpURLConnection connection = (HttpURLConnection)
+                new URL(API + path).openConnection();
+        connection.setRequestMethod(method);
+        connection.setConnectTimeout(12000);
+        connection.setReadTimeout(12000);
+        connection.setUseCaches(false);
+        if (auth) {
+            byte[] token = SecureStore.get(context, TOKEN_KEY);
+            if (token == null || token.length == 0) throw new Exception("Watch Party sign-in expired.");
+            connection.setRequestProperty("Authorization",
+                    "Bearer " + new String(token, StandardCharsets.UTF_8));
+            java.util.Arrays.fill(token, (byte) 0);
+        }
+        if (body != null) {
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json");
+            byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
+            try (OutputStream out = connection.getOutputStream()) { out.write(payload); }
+        }
+        try {
+            int status = connection.getResponseCode();
+            InputStream stream = status >= 200 && status < 300
+                    ? connection.getInputStream() : connection.getErrorStream();
+            byte[] response = stream == null ? new byte[0] : readAll(stream);
+            if (status < 200 || status >= 300) {
+                String detail = new String(response, StandardCharsets.UTF_8);
+                throw new Exception(detail.isEmpty()
+                        ? "Watch Party request failed (HTTP " + status + ")." : detail);
+            }
+            return response;
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static void ensureAuth(Context context) throws Exception {
+        byte[] saved = SecureStore.get(context, TOKEN_KEY);
+        if (saved != null && saved.length > 0) {
+            try {
+                HttpURLConnection check = (HttpURLConnection)
+                        new URL(API + "/auth/me").openConnection();
+                check.setRequestMethod("GET");
+                check.setConnectTimeout(8000);
+                check.setReadTimeout(8000);
+                check.setRequestProperty("Authorization",
+                        "Bearer " + new String(saved, StandardCharsets.UTF_8));
+                int status = check.getResponseCode();
+                check.disconnect();
+                if (status == 200) return;
+            } catch (Exception ignored) {
+                // Obtain a fresh guest token below.
+            } finally {
+                java.util.Arrays.fill(saved, (byte) 0);
+            }
+        }
+        SharedPreferences p = prefs(context);
+        String guestKey = p.getString(GUEST_KEY, null);
+        String username = p.getString(USER_KEY, null);
+        if (guestKey == null) guestKey = UUID.randomUUID().toString() + UUID.randomUUID();
+        if (username == null) username = "nyx" +
+                UUID.randomUUID().toString().replace("-", "").substring(0, 8).toLowerCase(java.util.Locale.US);
+        p.edit().putString(GUEST_KEY, guestKey).putString(USER_KEY, username).apply();
+
+        JSONObject body = new JSONObject();
+        body.put("username", username);
+        body.put("guestKey", guestKey);
+        byte[] response = execute(context, "POST", "/auth/guest", body, false);
+        JSONObject json = new JSONObject(new String(response, StandardCharsets.UTF_8));
+        String token = json.optString("accessToken", "");
+        if (token.isEmpty()) throw new Exception("Could not start a Watch Party guest session.");
+        byte[] tokenBytes = token.getBytes(StandardCharsets.UTF_8);
+        boolean savedToken = SecureStore.put(context, TOKEN_KEY, tokenBytes);
+        java.util.Arrays.fill(tokenBytes, (byte) 0);
+        if (!savedToken) throw new Exception("Could not securely save the Watch Party session.");
+    }
+
+    private static byte[] readAll(InputStream stream) throws Exception {
+        try (InputStream in = stream; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            return out.toByteArray();
+        }
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+}
