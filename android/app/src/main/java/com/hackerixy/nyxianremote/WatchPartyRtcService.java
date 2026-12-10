@@ -140,7 +140,7 @@ final class WatchPartyRtcService {
         socket.on(Socket.EVENT_CONNECT_ERROR, args -> state("Signaling connection error"));
     }
 
-    private void preparePeer() {
+    private synchronized void preparePeer() {
         if (peer != null || factory == null || closed.get()) return;
         PeerConnection.RTCConfiguration config = new PeerConnection.RTCConfiguration(Arrays.asList(
                 PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
@@ -274,7 +274,7 @@ final class WatchPartyRtcService {
         pendingIce.clear();
     }
 
-    void pushFrame(Bitmap bitmap) {
+    synchronized void pushFrame(Bitmap bitmap) {
         if (!host || bitmap == null || videoSource == null || closed.get()) return;
         int width = Math.min(1280, bitmap.getWidth());
         int height = Math.min(720, bitmap.getHeight());
@@ -322,7 +322,7 @@ final class WatchPartyRtcService {
         renderer.setMirror(false);
     }
 
-    void renderTrack(VideoTrack track, SurfaceViewRenderer renderer) {
+    synchronized void renderTrack(VideoTrack track, SurfaceViewRenderer renderer) {
         if (track == null || renderer == null) return;
         if (attachedRenderer == renderer && remoteTrack == track) return;
         if (remoteTrack != null && attachedRenderer != null) remoteTrack.removeSink(attachedRenderer);
@@ -335,7 +335,7 @@ final class WatchPartyRtcService {
         if (remoteTrack != null && renderer != null) renderTrack(remoteTrack, renderer);
     }
 
-    void detachRenderer(SurfaceViewRenderer renderer) {
+    synchronized void detachRenderer(SurfaceViewRenderer renderer) {
         if (renderer == null || attachedRenderer != renderer) return;
         if (remoteTrack != null) remoteTrack.removeSink(renderer);
         attachedRenderer = null;
