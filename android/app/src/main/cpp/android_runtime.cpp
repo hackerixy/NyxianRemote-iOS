@@ -138,6 +138,9 @@ class AndroidRuntime::AndroidWatchPartyObserver final
 
 namespace {
 
+namespace chiaki_users = libchiaking::users;
+namespace chiaki_consoles = libchiaking::consoles;
+
 class MemoryDatacenterStore final : public libchiaking::play::DatacenterStore {
  public:
   auto load(libchiaking::catalog::ServiceGeneration service)
@@ -325,8 +328,7 @@ class AndroidDeviceStore final : public libchiaking::kakusan::DeviceStore {
 }  // namespace
 
 class AndroidConsoleStore final : public libchiaking::consoles::ConsoleStore {
-  using namespace_consoles = libchiaking::consoles;
-  using HardwareId = namespace_consoles::HardwareId;
+  using HardwareId = chiaki_consoles::HardwareId;
   using DeviceUid = namespace_consoles::DeviceUid;
   using PairingKeys = namespace_consoles::PairingKeys;
   using SavedConsole = namespace_consoles::SavedConsole;
@@ -429,8 +431,7 @@ class AndroidConsoleStore final : public libchiaking::consoles::ConsoleStore {
 };
 
 class AndroidCredentialStore final : public libchiaking::users::CredentialStore {
-  using U=libchiaking::users;
-  using Error=U::CredentialStore::Error;
+  using Error=chiaki_users::CredentialStore::Error;
   using SignIn=U::SavedSignIn;
   using Home=U::SavedHomeUser;
   using Time=SignIn::Time;
