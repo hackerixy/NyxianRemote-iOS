@@ -168,42 +168,160 @@ class MemoryDatacenterStore final : public libchiaking::play::DatacenterStore {
 };
 
 
-class MemoryDeviceStore final : public libchiaking::kakusan::DeviceStore {
+class AndroidDeviceStore final : public libchiaking::kakusan::DeviceStore {
+  using namespace_placeholder = void;
+  using Identity = libchiaking::kakusan::IdentityKey;
+  using Fingerprint = libchiaking::kakusan::Fingerprint;
+  using SavedIdentity = libchiaking::kakusan::SavedIdentity;
+  using SavedDevice = libchiaking::kakusan::SavedDevice;
+  using Error = libchiaking::kakusan::DeviceStore::Error;
+
+  static void wipe(std::vector<std::byte>& bytes) {
+    volatile std::byte* p = bytes.data();
+    for (std::size_t i = 0; i < bytes.size(); ++i) p[i] = std::byte{0};
+    bytes.clear();
+  }
+  struct Writer {
+    std::vector<std::byte> bytes;
+    void u8(std::uint8_t v) { bytes.push_back(static_cast<std::byte>(v)); }
+    void u32(std::uint32_t v) {
+      for (unsigned i = 0; i < 4; ++i) u8(static_cast<std::uint8_t>(v >> (8U * i)));
+    }
+    void u64(std::uint64_t v) {
+      for (unsigned i = 0; i < 8; ++i) u8(static_cast<std::uint8_t>(v >> (8U * i)));
+    }
+    void raw(std::span<const std::byte> value) { bytes.insert(bytes.end(), value.begin(), value.end()); }
+    bool string(std::string_view value, std::size_t limit) {
+      if (value.size() > limit) return false;
+      u32(static_cast<std::uint32_t>(value.size()));
+      raw(std::as_bytes(std::span{value.data(), value.size()}));
+      return true;
+    }
+  };
+  struct Reader {
+    std::span<const std::byte> bytes;
+    std::size_t pos{};
+    bool u8(std::uint8_t& v) {
+      if (pos >= bytes.size()) return false;
+      v = std::to_integer<std::uint8_t>(bytes[pos++]); return true;
+    }
+    bool u32(std::uint32_t& v) {
+      v = 0; for (unsigned i=0; i<4; ++i) { std::uint8_t x; if(!u8(x)) return false; v |= std::uint32_t{x} << (8U*i); } return true;
+    }
+    bool u64(std::uint64_t& v) {
+      v = 0; for (unsigned i=0; i<8; ++i) { std::uint8_t x; if(!u8(x)) return false; v |= std::uint64_t{x} << (8U*i); } return true;
+    }
+    bool raw(std::span<std::byte> out) {
+      if (pos > bytes.size() || out.size() > bytes.size()-pos) return false;
+      std::copy_n(bytes.begin()+static_cast<std::ptrdiff_t>(pos), out.size(), out.begin());
+      pos += out.size(); return true;
+    }
+    bool string(std::string& out, std::size_t limit) {
+      std::uint32_t n; if(!u32(n) || n>limit || pos>bytes.size() || n>bytes.size()-pos) return false;
+      out.assign(reinterpret_cast<const char*>(bytes.data()+pos), n); pos += n; return true;
+    }
+  };
+  template<class T> static auto expected_error() {
+    return libchiaking::unexpected(T::unavailable);
+  }
+  static auto millis(std::chrono::system_clock::time_point t) -> std::uint64_t {
+    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(t.time_since_epoch()).count());
+  }
  public:
-  auto load_identity() -> libchiaking::Expected<
-      std::optional<libchiaking::kakusan::SavedIdentity>, Error> override {
+  auto load_identity() -> libchiaking::Expected<std::optional<SavedIdentity>, Error> override {
     std::lock_guard lock(mutex_);
-    if (!identity_) return std::optional<libchiaking::kakusan::SavedIdentity>{};
-    return std::optional<libchiaking::kakusan::SavedIdentity>{identity_->clone()};
+    std::vector<std::byte> bytes; bool found=false;
+    if (!keystore::get("kakusan_identity_v1", bytes, found)) return libchiaking::unexpected(Error::unavailable);
+    if (!found) return std::optional<SavedIdentity>{};
+    if (bytes.size()!=97 || bytes[0]!=std::byte{1}) { wipe(bytes); return libchiaking::unexpected(Error::unavailable); }
+    SavedIdentity identity;
+    std::memcpy(identity.seed.data(), bytes.data()+1, 32);
+    Identity::Bytes key{}; Fingerprint::Bytes fingerprint{};
+    std::memcpy(key.data(), bytes.data()+33, 32);
+    std::memcpy(fingerprint.data(), bytes.data()+65, 32);
+    identity.key = Identity{key}; identity.fingerprint = Fingerprint{fingerprint};
+    wipe(bytes);
+    return std::optional<SavedIdentity>{std::move(identity)};
   }
-  auto save_identity(const libchiaking::kakusan::SavedIdentity& identity)
-      -> libchiaking::Expected<void, Error> override {
+  auto save_identity(const SavedIdentity& identity) -> libchiaking::Expected<void, Error> override {
     std::lock_guard lock(mutex_);
-    identity_.emplace(identity.clone());
+    Writer w; w.u8(1);
+    w.raw(identity.seed.span()); w.raw(identity.key.bytes()); w.raw(identity.fingerprint.bytes());
+    const bool ok=keystore::put("kakusan_identity_v1", w.bytes);
+    wipe(w.bytes);
+    if (!ok) return libchiaking::unexpected(Error::unavailable);
     return {};
   }
-  auto load_devices() -> libchiaking::Expected<
-      std::vector<libchiaking::kakusan::SavedDevice>, Error> override {
+  auto load_devices() -> libchiaking::Expected<std::vector<SavedDevice>, Error> override {
     std::lock_guard lock(mutex_);
-    return devices_;
+    std::vector<std::byte> bytes; bool found=false;
+    if (!keystore::get("kakusan_devices_v1", bytes, found)) return libchiaking::unexpected(Error::unavailable);
+    if (!found) return std::vector<SavedDevice>{};
+    Reader r{bytes}; std::uint8_t version; std::uint32_t count;
+    if (!r.u8(version) || version!=1 || !r.u32(count) || count>512) { wipe(bytes); return libchiaking::unexpected(Error::unavailable); }
+    std::vector<SavedDevice> devices; devices.reserve(count);
+    for (std::uint32_t i=0;i<count;++i) {
+      Identity::Bytes key{}; Fingerprint::Bytes fp{}; std::string nickname; std::uint64_t first{},last{};
+      if (!r.raw(key) || !r.string(nickname,256) || !r.u64(first) || !r.u64(last) || !r.raw(fp)) {
+        wipe(bytes); return libchiaking::unexpected(Error::unavailable);
+      }
+      devices.push_back(SavedDevice{Identity{key},std::move(nickname),
+        std::chrono::system_clock::time_point{std::chrono::milliseconds{static_cast<std::int64_t>(first)}},
+        std::chrono::system_clock::time_point{std::chrono::milliseconds{static_cast<std::int64_t>(last)}},
+        Fingerprint{fp}});
+    }
+    const bool valid=r.pos==bytes.size(); wipe(bytes);
+    if (!valid) return libchiaking::unexpected(Error::unavailable);
+    return devices;
   }
-  auto save(const libchiaking::kakusan::SavedDevice& device)
-      -> libchiaking::Expected<void, Error> override {
+  auto save(const SavedDevice& device) -> libchiaking::Expected<void, Error> override {
     std::lock_guard lock(mutex_);
-    std::erase_if(devices_, [&device](const auto& held) { return held.key == device.key; });
-    devices_.push_back(device);
-    return {};
+    auto loaded=load_devices_unlocked();
+    if (!loaded) return libchiaking::unexpected(Error::unavailable);
+    auto& devices=*loaded;
+    auto it=std::ranges::find(devices,device.key,&SavedDevice::key);
+    if (it==devices.end()) devices.push_back(device); else *it=device;
+    return save_devices_unlocked(devices);
   }
-  auto remove(const libchiaking::kakusan::IdentityKey& key)
-      -> libchiaking::Expected<void, Error> override {
+  auto remove(const Identity& key) -> libchiaking::Expected<void, Error> override {
     std::lock_guard lock(mutex_);
-    std::erase_if(devices_, [&key](const auto& held) { return held.key == key; });
-    return {};
+    auto loaded=load_devices_unlocked();
+    if (!loaded) return libchiaking::unexpected(Error::unavailable);
+    std::erase_if(*loaded,[&](const SavedDevice& device){return device.key==key;});
+    return save_devices_unlocked(*loaded);
   }
  private:
+  auto load_devices_unlocked() -> libchiaking::Expected<std::vector<SavedDevice>, Error> {
+    std::vector<std::byte> bytes; bool found=false;
+    if (!keystore::get("kakusan_devices_v1",bytes,found)) return libchiaking::unexpected(Error::unavailable);
+    if (!found) return std::vector<SavedDevice>{};
+    Reader r{bytes}; std::uint8_t version; std::uint32_t count;
+    if (!r.u8(version)||version!=1||!r.u32(count)||count>512) { wipe(bytes); return libchiaking::unexpected(Error::unavailable); }
+    std::vector<SavedDevice> devices; devices.reserve(count);
+    for(std::uint32_t i=0;i<count;++i) {
+      Identity::Bytes key{}; Fingerprint::Bytes fp{}; std::string nickname; std::uint64_t first{},last{};
+      if(!r.raw(key)||!r.string(nickname,256)||!r.u64(first)||!r.u64(last)||!r.raw(fp)) { wipe(bytes); return libchiaking::unexpected(Error::unavailable); }
+      devices.push_back(SavedDevice{Identity{key},std::move(nickname),
+        std::chrono::system_clock::time_point{std::chrono::milliseconds{static_cast<std::int64_t>(first)}},
+        std::chrono::system_clock::time_point{std::chrono::milliseconds{static_cast<std::int64_t>(last)}},
+        Fingerprint{fp}});
+    }
+    const bool valid=r.pos==bytes.size(); wipe(bytes);
+    if(!valid) return libchiaking::unexpected(Error::unavailable);
+    return devices;
+  }
+  auto save_devices_unlocked(const std::vector<SavedDevice>& devices) -> libchiaking::Expected<void, Error> {
+    if(devices.size()>512) return libchiaking::unexpected(Error::unavailable);
+    Writer w; w.u8(1); w.u32(static_cast<std::uint32_t>(devices.size()));
+    for(const auto& d:devices) {
+      w.raw(d.key.bytes()); if(!w.string(d.nickname,256)) { wipe(w.bytes); return libchiaking::unexpected(Error::unavailable); }
+      w.u64(millis(d.first_verified)); w.u64(millis(d.last_seen)); w.raw(d.fingerprint.bytes());
+    }
+    const bool ok=keystore::put("kakusan_devices_v1",w.bytes); wipe(w.bytes);
+    if(!ok) return libchiaking::unexpected(Error::unavailable);
+    return {};
+  }
   std::mutex mutex_;
-  std::optional<libchiaking::kakusan::SavedIdentity> identity_;
-  std::vector<libchiaking::kakusan::SavedDevice> devices_;
 };
 
 }  // namespace
@@ -233,7 +351,7 @@ class AndroidRuntime::State {
   libchiaking::testing::InMemoryConsoleStore consoles{threading};
   libchiaking::testing::InMemoryRecordStore records{threading};
   MemoryDatacenterStore datacenters;
-  MemoryDeviceStore devices;
+  AndroidDeviceStore devices;
 };
 
 AndroidRuntime::AndroidRuntime() : state_(std::make_unique<State>()) {
