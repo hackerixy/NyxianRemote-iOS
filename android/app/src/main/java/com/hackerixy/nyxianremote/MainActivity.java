@@ -2071,6 +2071,26 @@ public final class MainActivity extends Activity {
             }
         });
         dialog.show();
+        WatchPartyRtcService activeRtc = watchPartyRtc;
+        if (activeRtc != null) {
+            activeRtc.attachRenderer(rtcRenderer);
+            activeRtc.attachCurrentTrack(rtcRenderer);
+            watchPartyControlPanel.setVisibility(View.VISIBLE);
+            if (watchPartyRtcHost) {
+                watchPartyRequestButton.setVisibility(View.GONE);
+                watchPartyGuestPadPanel.setVisibility(View.GONE);
+                watchPartyRevokeButton.setVisibility(watchPartyGuestControlGranted ? View.VISIBLE : View.GONE);
+                watchPartyControlStatus.setText(watchPartyGuestControlGranted
+                        ? "Guest currently has controller access." : "Host controls are active.");
+            } else {
+                watchPartyRequestButton.setVisibility(View.VISIBLE);
+                watchPartyRequestButton.setEnabled(activeRtc.isControlChannelOpen() && !watchPartyGuestControlGranted);
+                watchPartyRequestButton.setText(watchPartyGuestControlGranted ? "CONTROL GRANTED" : "REQUEST CONTROLLER");
+                watchPartyGuestPadPanel.setVisibility(watchPartyGuestControlGranted ? View.VISIBLE : View.GONE);
+                watchPartyControlStatus.setText(watchPartyGuestControlGranted
+                        ? "Controller access is active." : "View only. Request controller access from the host.");
+            }
+        }
         if (!WatchPartyCloudService.roomId(this).isEmpty()) { cloudHandler.post(cloudPoll[0]); cloudHandler.post(cloudVideoPoll[0]); }
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);

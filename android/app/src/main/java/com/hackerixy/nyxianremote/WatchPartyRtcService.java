@@ -331,6 +331,10 @@ final class WatchPartyRtcService {
         track.addSink(renderer);
     }
 
+    void attachCurrentTrack(SurfaceViewRenderer renderer) {
+        if (remoteTrack != null && renderer != null) renderTrack(remoteTrack, renderer);
+    }
+
     void detachRenderer(SurfaceViewRenderer renderer) {
         if (renderer == null || attachedRenderer != renderer) return;
         if (remoteTrack != null) remoteTrack.removeSink(renderer);
