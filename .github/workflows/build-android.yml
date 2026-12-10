@@ -1,7 +1,7 @@
 name: Build Android APK
 on:
   push:
-    branches: [app-source-import]
+    branches: [app-source-import, android/native-keystore-persistence]
     paths:
       - 'android/**'
       - 'vendor/chiaki-ng-core/**'
@@ -42,6 +42,7 @@ jobs:
         working-directory: android
         run: gradle --no-daemon assembleDebug
       - name: Publish standalone APK release asset
+        if: github.ref == 'refs/heads/app-source-import'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-apk-${{ github.run_number }}
