@@ -315,16 +315,24 @@ auto AndroidRuntime::start_remote_play(ANativeWindow* window, std::uint32_t heig
   libchiaking::play::Preferences preferences;
   preferences.picture = *picture;
   preferences.reconnect_after_drop = true;
-  auto started = engine_->play().start_on_console(
-      signed_in_user_, paired_console_, preferences,
-      *media_sink_, *session_events_);
+  auto started = over_internet
+      ? engine_->play().start_over_internet(
+            signed_in_user_, paired_console_, preferences,
+            *media_sink_, *session_events_)
+      : engine_->play().start_on_console(
+            signed_in_user_, paired_console_, preferences,
+            *media_sink_, *session_events_);
   if (!started) {
     media_sink_.reset();
     session_events_.reset();
-    return "Remote Play could not start. Verify the PS5 is awake, paired and on the same network.";
+    return over_internet
+        ? "Remote Play over the internet could not start. Check PSN sign-in, console availability and Remote Play settings."
+        : "Remote Play could not start. Verify the PS5 is awake, paired and on the same network.";
   }
   session_ = *started;
-  return "Remote Play connection started. Waiting for the PS5 video stream…";
+  return over_internet
+      ? "Internet Remote Play connection started. Waiting for the PS5 video stream…"
+      : "Local Remote Play connection started. Waiting for the PS5 video stream…";
 }
 
 auto AndroidRuntime::session_status() const -> std::string {
