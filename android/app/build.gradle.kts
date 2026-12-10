@@ -5,6 +5,7 @@ dependencies { implementation("com.google.zxing:core:3.5.3") }
 android {
     namespace = "com.hackerixy.nyxianremote"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.hackerixy.nyxianremote"
