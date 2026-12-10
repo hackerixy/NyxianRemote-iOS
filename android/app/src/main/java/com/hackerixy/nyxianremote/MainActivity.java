@@ -1219,11 +1219,31 @@ public final class MainActivity extends Activity {
             if ("visual_filter".equals(key)) { playerVisualFilter=choices[w]; applyPlayerVisualFilter(); }
             if ("orientation".equals(key)) setRequestedOrientation("Portrait".equals(choices[w])?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:"Landscape".equals(choices[w])?ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             if ("opacity_label".equals(key) && playerControls!=null) playerControls.setAlpha(Integer.parseInt(choices[w].replace("%",""))/100f);
-            if ("performance".equals(key)) { int buffer="Low Latency".equals(choices[w])?5:"Smooth".equals(choices[w])?40:20; p.edit().putInt("audio_buffer_ms",buffer).apply(); }
+            if ("stream_profile".equals(key) || "performance".equals(key)) {
+                applyPerformancePreset(p, choices[w]);
+                Toast.makeText(this, choices[w] + " settings saved for the next session.", Toast.LENGTH_SHORT).show();
+            }
             if (playerMode) { applyPlayerDisplayMode(); applyPlayerVisualFilter(); }
             d.dismiss();
         }).setNegativeButton("CLOSE",null).show();
     }
+    private void applyPerformancePreset(android.content.SharedPreferences prefs, String preset) {
+        int resolution = "Low Latency".equals(preset) ? 720 : 1080;
+        int fps = 60;
+        int bitrate = "Low Latency".equals(preset) ? 12000 : "Smooth".equals(preset) ? 40000 : 20000;
+        int audioBuffer = "Low Latency".equals(preset) ? 5 : "Smooth".equals(preset) ? 40 : 20;
+        prefs.edit()
+                .putInt("resolution", resolution)
+                .putString("resolution_label", resolution + "p")
+                .putInt("fps", fps)
+                .putString("fps_label", fps + " FPS")
+                .putInt("bitrate", bitrate)
+                .putString("bitrate_label", (bitrate / 1000) + " Mbps")
+                .putInt("audio_buffer_ms", audioBuffer)
+                .putString("audio_buffer_label", audioBuffer + " ms")
+                .apply();
+    }
+
     private void toggleSetting(String title,String key,boolean defaultValue) {
         android.content.SharedPreferences p=getSharedPreferences("nyxian",MODE_PRIVATE);
         boolean enabled=p.getBoolean(key,defaultValue);
