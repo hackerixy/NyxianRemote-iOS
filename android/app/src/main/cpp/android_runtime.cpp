@@ -575,7 +575,7 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeStartRemotePlay(
   if (!window) return env->NewStringUTF("Could not access the video surface.");
   const auto result = nyxian::android::initialize_runtime().start_remote_play(
       window, static_cast<std::uint32_t>(height), static_cast<std::uint32_t>(fps),
-      static_cast<std::uint32_t>(bitrate_kbps));
+      static_cast<std::uint32_t>(bitrate_kbps), over_internet == JNI_TRUE);
   ANativeWindow_release(window);
   return env->NewStringUTF(result.c_str());
 }
