@@ -1534,7 +1534,7 @@ public final class MainActivity extends Activity {
         playerDisplayMode=prefs.getString("screen_mode","Native Aspect"); playerVisualFilter=prefs.getString("visual_filter","Original");
         playerStatsVisible=prefs.getBoolean("show_stats",true); twoControllerMode=prefs.getBoolean("two_controllers",false);
         worker.execute(() -> {
-            String result = nativeStartRemotePlay(surface, height, fps, bitrateKbps);
+            String result = nativeStartRemotePlay(surface, height, fps, bitrateKbps, "remote".equals(connectionMode));
             runOnUiThread(() -> {
                 if (playerStatus != null) playerStatus.setText(result);
                 if (status != null) status.setText(result);
