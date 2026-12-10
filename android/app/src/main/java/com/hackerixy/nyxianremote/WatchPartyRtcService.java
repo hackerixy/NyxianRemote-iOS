@@ -86,7 +86,7 @@ final class WatchPartyRtcService {
             state("Connected to signaling");
             JSONObject payload = new JSONObject();
             try { payload.put("partyId", roomId); } catch (Exception ignored) {}
-            socket.emit("party:join", payload, ack -> {
+            socket.emit("party:join", new Object[]{payload}, ack -> {
                 boolean ok = ack != null && ack.length > 0 && ack[0] instanceof JSONObject
                         && ((JSONObject) ack[0]).optBoolean("ok", false);
                 if (!ok) { state("Could not join live signal room"); return; }
@@ -306,7 +306,7 @@ final class WatchPartyRtcService {
     }
 
     void attachRenderer(SurfaceViewRenderer renderer) {
-        if (renderer == null) return;
+        if (renderer == null || egl == null || closed.get()) return;
         renderer.init(egl.getEglBaseContext(), null);
         renderer.setEnableHardwareScaler(true);
         renderer.setMirror(false);
