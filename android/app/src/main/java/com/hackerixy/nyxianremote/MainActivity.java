@@ -1,6 +1,7 @@
 package com.hackerixy.nyxianremote;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Canvas;
