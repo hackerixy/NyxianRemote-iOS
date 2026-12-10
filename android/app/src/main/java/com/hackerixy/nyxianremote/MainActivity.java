@@ -100,7 +100,6 @@ public final class MainActivity extends Activity {
     private LinearLayout playerTopBar;
     private View playerControls;
     private LinearLayout playerStats;
-    private TextView playerStatsSession;
     private boolean playerStatsVisible = true;
     private String playerDisplayMode = "Native Aspect";
     private boolean playerMode = false;
@@ -1696,7 +1695,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (current != null && !current.isEmpty()) { status.setText(current); if (playerStatus != null) playerStatus.setText(current);
-                    if (playerStatsSession != null) playerStatsSession.setText(current); }
+ }
                     if (!current.contains("disconnected") && !current.contains("ended"))
                         sessionHandler.postDelayed(this, 1000);
                 });
