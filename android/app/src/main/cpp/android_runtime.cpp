@@ -22,7 +22,6 @@
 #include <libchiaking/platform/runtime/random_provider.hpp>
 #include <libchiaking/platform/runtime/threading.hpp>
 #include <libchiaking/platform/websocket/curl/provider.hpp>
-#include <libchiaking/testing/in_memory_credential_store.hpp>
 #include <libchiaking/testing/in_memory_record_store.hpp>
 
 #include <algorithm>
@@ -429,6 +428,123 @@ class AndroidConsoleStore final : public libchiaking::consoles::ConsoleStore {
   std::mutex mutex_;
 };
 
+class AndroidCredentialStore final : public libchiaking::users::CredentialStore {
+  using U=libchiaking::users;
+  using Error=U::CredentialStore::Error;
+  using SignIn=U::SavedSignIn;
+  using Home=U::SavedHomeUser;
+  using Time=SignIn::Time;
+  struct W {
+    std::vector<std::byte> b;
+    void u8(std::uint8_t v){b.push_back(static_cast<std::byte>(v));}
+    void u32(std::uint32_t v){for(unsigned i=0;i<4;++i)u8(static_cast<std::uint8_t>(v>>(8U*i)));}
+    void u64(std::uint64_t v){for(unsigned i=0;i<8;++i)u8(static_cast<std::uint8_t>(v>>(8U*i)));}
+    void raw(std::span<const std::byte> x){b.insert(b.end(),x.begin(),x.end());}
+    bool str(std::string_view s,std::size_t max){if(s.size()>max)return false;u32(static_cast<std::uint32_t>(s.size()));raw(std::as_bytes(std::span{s.data(),s.size()}));return true;}
+    void opt_time(const std::optional<Time>& t){u8(t?1:0);if(t)u64(static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(t->time_since_epoch()).count()));}
+    void time(Time t){u64(static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(t.time_since_epoch()).count()));}
+    void opt_string(const std::optional<std::string>& s,std::size_t max){u8(s?1:0);if(s)str(*s,max);}
+    void opt_bool(const std::optional<bool>& v){u8(v?1:0);if(v)u8(*v?1:0);}
+  };
+  struct R {
+    std::span<const std::byte> b;std::size_t p{};
+    bool u8(std::uint8_t& v){if(p>=b.size())return false;v=std::to_integer<std::uint8_t>(b[p++]);return true;}
+    bool u32(std::uint32_t& v){v=0;for(unsigned i=0;i<4;++i){std::uint8_t x;if(!u8(x))return false;v|=std::uint32_t{x}<<(8U*i);}return true;}
+    bool u64(std::uint64_t& v){v=0;for(unsigned i=0;i<8;++i){std::uint8_t x;if(!u8(x))return false;v|=std::uint64_t{x}<<(8U*i);}return true;}
+    bool str(std::string& s,std::size_t max){std::uint32_t n;if(!u32(n)||n>max||p>b.size()||n>b.size()-p)return false;s.assign(reinterpret_cast<const char*>(b.data()+p),n);p+=n;return true;}
+    bool opt_time(std::optional<Time>& t){std::uint8_t has;if(!u8(has)||has>1)return false;if(!has){t.reset();return true;}std::uint64_t v;if(!u64(v))return false;t=Time{std::chrono::milliseconds{static_cast<std::int64_t>(v)}};return true;}
+    bool time(Time& t){std::uint64_t v;if(!u64(v))return false;t=Time{std::chrono::milliseconds{static_cast<std::int64_t>(v)}};return true;}
+    bool opt_string(std::optional<std::string>& s,std::size_t max){std::uint8_t has;if(!u8(has)||has>1)return false;if(!has){s.reset();return true;}std::string v;if(!str(v,max))return false;s=std::move(v);return true;}
+    bool opt_bool(std::optional<bool>& v){std::uint8_t has;if(!u8(has)||has>1)return false;if(!has){v.reset();return true;}std::uint8_t x;if(!u8(x)||x>1)return false;v=x!=0;return true;}
+  };
+  static void wipe(std::string& s){volatile char* p=s.data();for(std::size_t i=0;i<s.size();++i)p[i]=0;s.clear();}
+  static void wipe(std::vector<std::byte>& b){volatile std::byte* p=b.data();for(std::size_t i=0;i<b.size();++i)p[i]=std::byte{0};b.clear();}
+  static bool write_signin(W& w,const SignIn& u){
+    w.u64(u.account.value());if(!w.str(u.online_id,256)||!w.str(u.npsso.view(),4096))return false;
+    w.u8(u.store?1:0);if(u.store){if(!w.str(u.store->token.view(),8192))return false;w.time(u.store->expires_at);w.opt_time(u.store->obtained_at);}
+    w.u8(u.store_refresh?1:0);if(u.store_refresh){if(!w.str(u.store_refresh->token.view(),8192))return false;w.opt_time(u.store_refresh->obtained_at);w.opt_time(u.store_refresh->expires_at);}
+    w.u8(u.remote_play?1:0);if(u.remote_play){if(!w.str(u.remote_play->token.view(),8192))return false;w.time(u.remote_play->expires_at);w.opt_time(u.remote_play->obtained_at);}
+    w.u8(u.remote_play_refresh?1:0);if(u.remote_play_refresh){if(!w.str(u.remote_play_refresh->token.view(),8192))return false;w.opt_time(u.remote_play_refresh->obtained_at);w.opt_time(u.remote_play_refresh->expires_at);}
+    w.u8(u.region?1:0);if(u.region&&(!w.str(u.region->country,32)||!w.str(u.region->language,32)))return false;
+    const auto& x=u.context;w.opt_string(x.legal_country(),32);w.opt_string(x.locale(),16);
+    auto age=x.age();w.u8(age?1:0);if(age)w.u32(static_cast<std::uint32_t>(*age));
+    w.opt_bool(x.is_child());w.opt_time(x.issued_at());
+    w.u8(u.device?1:0);if(u.device&&!w.str(u.device->view(),48))return false;
+    w.opt_time(u.npsso_obtained_at);w.opt_time(u.npsso_expires_at);return true;
+  }
+  static auto read_signin(R& r)->std::optional<SignIn>{
+    std::uint64_t account{};std::string online,npsso;
+    if(!r.u64(account)||account==0||!r.str(online,256)||!r.str(npsso,4096)||npsso.empty()){wipe(npsso);return std::nullopt;}
+    SignIn u{libchiaking::AccountId{account},std::move(online),U::Npsso(std::string_view(npsso))};wipe(npsso);
+    std::uint8_t has;
+    if(!r.u8(has)||has>1)return std::nullopt;
+    if(has){std::string token;Time expires;std::optional<Time> obtained;if(!r.str(token,8192)||!r.time(expires)||!r.opt_time(obtained)){wipe(token);return std::nullopt;}u.store.emplace(U::AppToken(std::string_view(token)),expires,obtained);wipe(token);}
+    if(!r.u8(has)||has>1)return std::nullopt;
+    if(has){std::string token;std::optional<Time> obtained,expires;if(!r.str(token,8192)||!r.opt_time(obtained)||!r.opt_time(expires)){wipe(token);return std::nullopt;}u.store_refresh.emplace(U::AppRefreshToken(std::string_view(token)),obtained,expires);wipe(token);}
+    if(!r.u8(has)||has>1)return std::nullopt;
+    if(has){std::string token;Time expires;std::optional<Time> obtained;if(!r.str(token,8192)||!r.time(expires)||!r.opt_time(obtained)){wipe(token);return std::nullopt;}u.remote_play.emplace(U::BearerToken(std::string_view(token)),expires,obtained);wipe(token);}
+    if(!r.u8(has)||has>1)return std::nullopt;
+    if(has){std::string token;std::optional<Time> obtained,expires;if(!r.str(token,8192)||!r.opt_time(obtained)||!r.opt_time(expires)){wipe(token);return std::nullopt;}u.remote_play_refresh.emplace(U::RemotePlayRefreshToken(std::string_view(token)),obtained,expires);wipe(token);}
+    if(!r.u8(has)||has>1)return std::nullopt;
+    if(has){U::Region region;if(!r.str(region.country,32)||!r.str(region.language,32))return std::nullopt;u.region=std::move(region);}
+    U::AccountContext::Stated stated;
+    if(!r.opt_string(stated.legal_country,32)||!r.opt_string(stated.locale,16))return std::nullopt;
+    if(!r.u8(has)||has>1)return std::nullopt;
+    if(has){std::uint32_t age;if(!r.u32(age)||age>150)return std::nullopt;stated.age=static_cast<std::int64_t>(age);}
+    if(!r.opt_bool(stated.is_child)||!r.opt_time(stated.issued_at))return std::nullopt;
+    u.context=U::AccountContext::stating(stated);
+    if(!r.u8(has)||has>1)return std::nullopt;
+    if(has){std::string id;if(!r.str(id,48))return std::nullopt;auto parsed=U::DeviceId::parse(id);wipe(id);if(!parsed)return std::nullopt;u.device.emplace(std::move(*parsed));}
+    if(!r.opt_time(u.npsso_obtained_at)||!r.opt_time(u.npsso_expires_at))return std::nullopt;
+    return u;
+  }
+  auto load_unlocked()->libchiaking::Expected<std::pair<std::vector<SignIn>,std::vector<Home>>,Error>{
+    std::vector<std::byte> bytes;bool found=false;
+    if(!keystore::get("psn_credentials_v1",bytes,found))return libchiaking::unexpected(Error::unavailable);
+    if(!found)return std::pair<std::vector<SignIn>,std::vector<Home>>{};
+    R r{bytes};std::uint8_t version;std::uint32_t count;
+    if(!r.u8(version)||version!=1||!r.u32(count)||count>256){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
+    std::vector<SignIn> signins;signins.reserve(count);
+    for(std::uint32_t i=0;i<count;++i){auto user=read_signin(r);if(!user){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}signins.push_back(std::move(*user));}
+    if(!r.u32(count)||count>256){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}
+    std::vector<Home> homes;homes.reserve(count);
+    for(std::uint32_t i=0;i<count;++i){std::uint64_t id;std::string name;if(!r.u64(id)||id==0||!r.str(name,256)){wipe(bytes);return libchiaking::unexpected(Error::unavailable);}homes.push_back(Home{libchiaking::AccountId{id},std::move(name)});}
+    const bool valid=r.p==bytes.size();wipe(bytes);if(!valid)return libchiaking::unexpected(Error::unavailable);
+    return std::pair<std::vector<SignIn>,std::vector<Home>>{std::move(signins),std::move(homes)};
+  }
+  auto save_unlocked(const std::vector<SignIn>& signins,const std::vector<Home>& homes)->libchiaking::Expected<void,Error>{
+    if(signins.size()>256||homes.size()>256)return libchiaking::unexpected(Error::unavailable);
+    W w;w.u8(1);w.u32(static_cast<std::uint32_t>(signins.size()));
+    for(const auto& u:signins)if(!write_signin(w,u)){wipe(w.b);return libchiaking::unexpected(Error::unavailable);}
+    w.u32(static_cast<std::uint32_t>(homes.size()));
+    for(const auto& u:homes){w.u64(u.account.value());if(!w.str(u.name,256)){wipe(w.b);return libchiaking::unexpected(Error::unavailable);}}
+    const bool ok=keystore::put("psn_credentials_v1",w.b);wipe(w.b);
+    if(!ok)return libchiaking::unexpected(Error::unavailable);return {};
+  }
+ public:
+  auto load_saved_users()->libchiaking::Expected<std::vector<SignIn>,Error> override {std::lock_guard lock(mutex_);auto data=load_unlocked();if(!data)return libchiaking::unexpected(Error::unavailable);return std::move(data->first);}
+  auto load_home_users()->libchiaking::Expected<std::vector<Home>,Error> override {std::lock_guard lock(mutex_);auto data=load_unlocked();if(!data)return libchiaking::unexpected(Error::unavailable);return std::move(data->second);}
+  auto save(const SignIn& user)->libchiaking::Expected<void,Error> override {
+    std::lock_guard lock(mutex_);auto data=load_unlocked();if(!data)return libchiaking::unexpected(Error::unavailable);
+    auto& signins=data->first;auto& homes=data->second;
+    auto it=std::ranges::find(signins,user.account,&SignIn::account);if(it==signins.end())signins.push_back(user.clone());else *it=user.clone();
+    std::erase_if(homes,[&](const Home& h){return h.account==user.account;});return save_unlocked(signins,homes);
+  }
+  auto save(const Home& user)->libchiaking::Expected<void,Error> override {
+    std::lock_guard lock(mutex_);auto data=load_unlocked();if(!data)return libchiaking::unexpected(Error::unavailable);
+    auto& signins=data->first;auto& homes=data->second;
+    std::erase_if(signins,[&](const SignIn& u){return u.account==user.account;});
+    auto it=std::ranges::find(homes,user.account,&Home::account);if(it==homes.end())homes.push_back(user);else *it=user;
+    return save_unlocked(signins,homes);
+  }
+  auto remove(libchiaking::AccountId account)->libchiaking::Expected<void,Error> override {
+    std::lock_guard lock(mutex_);auto data=load_unlocked();if(!data)return libchiaking::unexpected(Error::unavailable);
+    std::erase_if(data->first,[&](const SignIn& u){return u.account==account;});
+    std::erase_if(data->second,[&](const Home& h){return h.account==account;});return save_unlocked(data->first,data->second);
+  }
+ private: std::mutex mutex_;
+};
+
 class AndroidRuntime::State {
  public:
   libchiaking::platform::DefaultThreadingProvider threading;
@@ -450,7 +566,7 @@ class AndroidRuntime::State {
           .http = &http,
           .websocket = &websocket,
       }};
-  libchiaking::testing::InMemoryCredentialStore credentials{threading};
+  AndroidCredentialStore credentials;
   AndroidConsoleStore consoles;
   libchiaking::testing::InMemoryRecordStore records{threading};
   MemoryDatacenterStore datacenters;
