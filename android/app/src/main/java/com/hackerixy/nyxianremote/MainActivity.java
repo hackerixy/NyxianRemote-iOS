@@ -90,6 +90,63 @@ public final class MainActivity extends Activity {
     private final Handler chatHandler = new Handler(Looper.getMainLooper());
     private final Handler sessionHandler = new Handler(Looper.getMainLooper());
     private Button floatingChatButton;
+    private Button cloudOverlayButton;
+    private TextView cloudOverlayToast;
+    private String lastCloudOverlayMessageId = "";
+    private final Handler cloudOverlayHandler = new Handler(Looper.getMainLooper());
+    private final Handler cloudBroadcastHandler = new Handler(Looper.getMainLooper());
+    private int cloudBroadcastSequence = 0;
+    private final Runnable cloudOverlayPoll = new Runnable() {
+        @Override public void run() {
+            if (!playerMode || WatchPartyCloudService.roomId(MainActivity.this).isEmpty()) return;
+            worker.execute(() -> {
+                try {
+                    org.json.JSONArray messages = WatchPartyCloudService.fetchChat(MainActivity.this);
+                    if (messages.length() > 0) {
+                        org.json.JSONObject latest = messages.optJSONObject(messages.length() - 1);
+                        if (latest != null) {
+                            String id = latest.optString("id", "");
+                            String username = latest.optString("username", "Guest");
+                            String message = latest.optString("message", "");
+                            if (!id.isEmpty() && !id.equals(lastCloudOverlayMessageId)) {
+                                lastCloudOverlayMessageId = id;
+                                runOnUiThread(() -> showCloudOverlayToast(username + ": " + message));
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // A temporary chat outage must not interrupt Remote Play.
+                } finally {
+                    if (playerMode && !WatchPartyCloudService.roomId(MainActivity.this).isEmpty())
+                        cloudOverlayHandler.postDelayed(this, 1800);
+                }
+            });
+        }
+    };
+    private final Runnable cloudBroadcastTick = new Runnable() {
+        @Override public void run() {
+            if (!playerMode || streamSurface == null || !streamSurface.isAvailable()
+                    || !WatchPartyCloudService.isHost(MainActivity.this)
+                    || WatchPartyCloudService.roomId(MainActivity.this).isEmpty()) return;
+            Bitmap frame = streamSurface.getBitmap(480, 270);
+            if (frame == null) {
+                cloudBroadcastHandler.postDelayed(this, 300);
+                return;
+            }
+            worker.execute(() -> {
+                try {
+                    WatchPartyCloudService.publishFrame(MainActivity.this, frame, ++cloudBroadcastSequence);
+                } catch (Exception ignored) {
+                    // Keep the Remote Play session alive if cloud sharing is offline.
+                } finally {
+                    frame.recycle();
+                    if (playerMode && WatchPartyCloudService.isHost(MainActivity.this)
+                            && !WatchPartyCloudService.roomId(MainActivity.this).isEmpty())
+                        cloudBroadcastHandler.postDelayed(this, 220);
+                }
+            });
+        }
+    };
     private EditText chatPeerInput;
     private EditText chatMessageInput;
     private TextView chatHistory;
@@ -998,6 +1055,7 @@ public final class MainActivity extends Activity {
             return true;
         });
         setContentView(playerStage);
+        if (!WatchPartyCloudService.roomId(this).isEmpty()) { installCloudWatchPartyOverlay(); startCloudBroadcast(); }
         playerStage.addOnLayoutChangeListener((v, layoutLeft, layoutTop, layoutRight, layoutBottom, oldLeft, oldTop, oldRight, oldBottom) -> applyPlayerDisplayMode());
         applyPlayerDisplayMode();
         applyPlayerVisualFilter();
@@ -1075,7 +1133,7 @@ public final class MainActivity extends Activity {
 
     private void scheduleHudHide() {
         hudHandler.removeCallbacks(hidePlayerHud);
-        hudHandler.postDelayed(hidePlayerHud, 5000);
+        stopCloudBroadcast();\n        cloudOverlayHandler.removeCallbacks(cloudOverlayPoll);\n        hudHandler.postDelayed(hidePlayerHud, 5000);
     }
 
     private void showStreamingSettingsDialog() {
@@ -1702,7 +1760,14 @@ public final class MainActivity extends Activity {
                         android.view.WindowManager.LayoutParams.MATCH_PARENT);
             }
         });
-        dialog.setOnDismissListener(d -> { cloudHandler.removeCallbacks(cloudPoll[0]); cloudHandler.removeCallbacks(cloudVideoPoll[0]); });
+        dialog.setOnDismissListener(d -> {
+            cloudHandler.removeCallbacks(cloudPoll[0]);
+            cloudHandler.removeCallbacks(cloudVideoPoll[0]);
+            if (playerMode && !WatchPartyCloudService.roomId(this).isEmpty()) {
+                installCloudWatchPartyOverlay();
+                startCloudBroadcast();
+            }
+        });
         dialog.show();
         if (!WatchPartyCloudService.roomId(this).isEmpty()) { cloudHandler.post(cloudPoll[0]); cloudHandler.post(cloudVideoPoll[0]); }
         if (dialog.getWindow() != null) {
@@ -1711,6 +1776,126 @@ public final class MainActivity extends Activity {
                     android.view.WindowManager.LayoutParams.MATCH_PARENT,
                     android.view.WindowManager.LayoutParams.MATCH_PARENT);
         }
+    }
+
+    private void startCloudBroadcast() {
+        cloudBroadcastHandler.removeCallbacks(cloudBroadcastTick);
+        cloudBroadcastSequence = 0;
+        if (playerMode && WatchPartyCloudService.isHost(this)
+                && !WatchPartyCloudService.roomId(this).isEmpty())
+            cloudBroadcastHandler.post(cloudBroadcastTick);
+    }
+
+    private void stopCloudBroadcast() {
+        cloudBroadcastHandler.removeCallbacks(cloudBroadcastTick);
+    }
+
+    private void installCloudWatchPartyOverlay() {
+        if (!playerMode || playerStage == null
+                || WatchPartyCloudService.roomId(this).isEmpty()) return;
+        if (cloudOverlayButton == null || cloudOverlayButton.getParent() != playerStage) {
+            cloudOverlayButton = button("CHAT");
+            cloudOverlayButton.setTextSize(10);
+            cloudOverlayButton.setAllCaps(false);
+            cloudOverlayButton.setBackground(rounded(0xDD17243A, 0xAAFFFFFF, 24));
+            FrameLayout.LayoutParams buttonLp = new FrameLayout.LayoutParams(dp(58), dp(42), Gravity.TOP | Gravity.END);
+            buttonLp.topMargin = dp(116);
+            buttonLp.rightMargin = dp(14);
+            playerStage.addView(cloudOverlayButton, buttonLp);
+            cloudOverlayButton.setOnTouchListener(new View.OnTouchListener() {
+                float downX, downY;
+                int startLeft, startTop;
+                boolean dragged;
+                @Override public boolean onTouch(View view, MotionEvent event) {
+                    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
+                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                        downX = event.getRawX(); downY = event.getRawY();
+                        startLeft = view.getLeft(); startTop = view.getTop(); dragged = false;
+                        return true;
+                    }
+                    if (event.getAction() == MotionEvent.ACTION_MOVE) {
+                        float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
+                        if (Math.abs(dx) + Math.abs(dy) > dp(8)) dragged = true;
+                        if (dragged) {
+                            lp.gravity = Gravity.TOP | Gravity.LEFT;
+                            lp.leftMargin = Math.max(0, Math.min(playerStage.getWidth() - view.getWidth(), startLeft + (int) dx));
+                            lp.topMargin = Math.max(0, Math.min(playerStage.getHeight() - view.getHeight(), startTop + (int) dy));
+                            view.setLayoutParams(lp);
+                        }
+                        return true;
+                    }
+                    if (event.getAction() == MotionEvent.ACTION_UP) {
+                        if (!dragged) showCloudWatchPartyChat();
+                        return true;
+                    }
+                    return true;
+                }
+            });
+            cloudOverlayToast = text("", 12, Color.WHITE, true);
+            cloudOverlayToast.setPadding(dp(12), dp(9), dp(12), dp(9));
+            cloudOverlayToast.setBackground(rounded(0xDD080D18, 0x66FFFFFF, 12));
+            cloudOverlayToast.setMaxWidth(dp(280));
+            cloudOverlayToast.setVisibility(View.GONE);
+            FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+            toastLp.topMargin = dp(164);
+            toastLp.rightMargin = dp(14);
+            playerStage.addView(cloudOverlayToast, toastLp);
+        }
+        cloudOverlayHandler.removeCallbacks(cloudOverlayPoll);
+        cloudOverlayHandler.post(cloudOverlayPoll);
+    }
+
+    private void showCloudOverlayToast(String message) {
+        if (cloudOverlayToast == null || !playerMode) return;
+        String shortMessage = message.length() > 110 ? message.substring(0, 107) + "…" : message;
+        cloudOverlayToast.setText(shortMessage);
+        cloudOverlayToast.setVisibility(View.VISIBLE);
+        cloudOverlayHandler.removeCallbacks(hideCloudOverlayToast);
+        cloudOverlayHandler.postDelayed(hideCloudOverlayToast, 5000);
+    }
+
+    private final Runnable hideCloudOverlayToast = () -> {
+        if (cloudOverlayToast != null) cloudOverlayToast.setVisibility(View.GONE);
+    };
+
+    private void showCloudWatchPartyChat() {
+        LinearLayout panel = column();
+        panel.setPadding(dp(12), dp(8), dp(12), dp(4));
+        TextView history = text("Loading Watch Party chat…", 13, Color.WHITE, false);
+        history.setPadding(dp(10), dp(10), dp(10), dp(10));
+        history.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
+        panel.addView(history);
+        EditText message = new EditText(this);
+        message.setSingleLine(true);
+        message.setHint("Message the Watch Party");
+        panel.addView(message, top(10));
+        new AlertDialog.Builder(this).setTitle("Watch Party chat").setView(panel)
+                .setPositiveButton("SEND", (dialog, which) -> {
+                    String value = message.getText().toString();
+                    worker.execute(() -> {
+                        try { WatchPartyCloudService.sendChat(this, value); }
+                        catch (Exception error) {
+                            runOnUiThread(() -> Toast.makeText(this, "Chat send failed: " + error.getMessage(), Toast.LENGTH_SHORT).show());
+                        }
+                    });
+                }).setNegativeButton("CLOSE", null).show();
+        worker.execute(() -> {
+            try {
+                org.json.JSONArray messages = WatchPartyCloudService.fetchChat(this);
+                StringBuilder transcript = new StringBuilder();
+                for (int i = Math.max(0, messages.length() - 25); i < messages.length(); i++) {
+                    org.json.JSONObject item = messages.optJSONObject(i);
+                    if (item == null) continue;
+                    if (transcript.length() > 0) transcript.append("\\n");
+                    transcript.append(item.optString("username", "Guest")).append(": ")
+                            .append(item.optString("message", ""));
+                }
+                String result = transcript.length() == 0 ? "No messages yet." : transcript.toString();
+                runOnUiThread(() -> history.setText(result));
+            } catch (Exception error) {
+                runOnUiThread(() -> history.setText("Chat unavailable: " + error.getMessage()));
+            }
+        });
     }
 
     private View createAnalogStick(String label, boolean left) {
