@@ -2287,5 +2287,16 @@ public final class MainActivity extends Activity {
         return super.onGenericMotionEvent(event);
     }
 
-    @Override protected void onDestroy() { chatHandler.removeCallbacks(chatPoll); sessionHandler.removeCallbacks(sessionStatusPoll); nativeStopRemotePlay(); nativeStopDecoder(); nativeReleaseSurface(); super.onDestroy(); worker.shutdownNow(); }
+    @Override protected void onDestroy() {
+        chatHandler.removeCallbacks(chatPoll);
+        sessionHandler.removeCallbacks(sessionStatusPoll);
+        cloudOverlayHandler.removeCallbacks(cloudOverlayPoll);
+        cloudOverlayHandler.removeCallbacks(hideCloudOverlayToast);
+        cloudBroadcastHandler.removeCallbacks(cloudBroadcastTick);
+        nativeStopRemotePlay();
+        nativeStopDecoder();
+        nativeReleaseSurface();
+        super.onDestroy();
+        worker.shutdownNow();
+    }
 }
