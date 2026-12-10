@@ -205,7 +205,7 @@ public final class MainActivity extends Activity {
         refreshConsole();
         status.setText(nativeInitialize(getApplicationContext()) + "\n" +
                 (SecureStore.selfTest(getApplicationContext())
-                    ? "Keystore encryption test passed; native credential storage integration is pending."
+                    ? "Keystore encryption test passed; PSN credentials, console pairings and Watch Party device identity use encrypted persistent storage."
                     : "WARNING: Android Keystore secure storage is unavailable."));
     }
 

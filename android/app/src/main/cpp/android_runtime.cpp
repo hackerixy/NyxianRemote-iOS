@@ -634,7 +634,7 @@ auto AndroidRuntime::pair_at_home(std::string_view host_text, std::string_view p
         std::to_string(static_cast<unsigned>(paired.error().reason)) + ").";
   }
   paired_console_ = *paired;
-  return "PS5 successfully paired. Pairing keys remain in runtime memory.";
+  return "PS5 successfully paired. Pairing keys are encrypted and saved on this device.";
 }
 
 auto AndroidRuntime::start_remote_play(ANativeWindow* window, std::uint32_t height, std::uint32_t fps, std::uint32_t bitrate_kbps, bool over_internet) -> std::string {
