@@ -230,6 +230,13 @@ final class WatchPartyCloudService {
         authValidated = true;
     }
 
+    static String accessToken(Context context) throws Exception {
+        byte[] token = SecureStore.get(context, TOKEN_KEY);
+        if (token == null || token.length == 0) throw new Exception("Watch Party sign-in expired.");
+        try { return new String(token, StandardCharsets.UTF_8); }
+        finally { java.util.Arrays.fill(token, (byte) 0); }
+    }
+
     private static byte[] readAll(InputStream stream) throws Exception {
         try (InputStream in = stream; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];

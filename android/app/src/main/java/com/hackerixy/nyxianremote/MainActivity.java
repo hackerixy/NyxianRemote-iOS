@@ -139,6 +139,8 @@ public final class MainActivity extends Activity {
             }
             worker.execute(() -> {
                 try {
+                    WatchPartyRtcService rtc = watchPartyRtc;
+                    if (rtc != null) rtc.pushFrame(frame);
                     WatchPartyCloudService.publishFrame(MainActivity.this, frame, ++cloudBroadcastSequence);
                 } catch (Exception ignored) {
                     // Keep the Remote Play session alive if cloud sharing is offline.
@@ -175,6 +177,7 @@ public final class MainActivity extends Activity {
     private final Runnable hidePlayerHud = () -> { if (playerMode) setPlayerHudVisible(false); };
     private ScaleGestureDetector playerScaleDetector;
     private TextView status, consoleTitle, consoleDetails, consoleBadge, qrDetails, watchPartyDetails;
+    private WatchPartyRtcService watchPartyRtc;
     private TextureView streamSurface;
     private Surface activeStreamSurface;
     private String playerVisualFilter = "Original";
@@ -1441,6 +1444,52 @@ public final class MainActivity extends Activity {
         streamSurface.setLayoutParams(lp);
     }
 
+    private void startCloudRtc(String roomId, boolean host, TextView info,
+                                ImageView fallback, org.webrtc.SurfaceViewRenderer renderer) {
+        WatchPartyRtcService previous = watchPartyRtc;
+        if (previous != null) previous.disconnect();
+        watchPartyRtc = null;
+        worker.execute(() -> {
+            try {
+                String token = WatchPartyCloudService.accessToken(this);
+                WatchPartyRtcService rtc = new WatchPartyRtcService(this, roomId, token, host,
+                        new WatchPartyRtcService.Listener() {
+                            @Override public void onState(String state) {
+                                runOnUiThread(() -> {
+                                    if (info != null) info.setText(state);
+                                    if (state.contains("failed") || state.contains("error")) {
+                                        renderer.setVisibility(View.GONE);
+                                        fallback.setVisibility(View.VISIBLE);
+                                    }
+                                });
+                            }
+                            @Override public void onRemoteTrack(org.webrtc.VideoTrack track) {
+                                runOnUiThread(() -> {
+                                    renderer.setVisibility(View.VISIBLE);
+                                    fallback.setVisibility(View.GONE);
+                                    WatchPartyRtcService active = watchPartyRtc;
+                                    if (active != null) active.renderTrack(track, renderer);
+                                });
+                            }
+                            @Override public void onControlMessage(org.json.JSONObject message) {
+                                runOnUiThread(() -> {
+                                    if (info != null && "control_request".equals(message.optString("type")))
+                                        info.setText("Guest requested controller access.");
+                                });
+                            }
+                        });
+                runOnUiThread(() -> {
+                    if (isFinishing()) { rtc.disconnect(); return; }
+                    watchPartyRtc = rtc;
+                    rtc.attachRenderer(renderer);
+                    info.setText("Watch Party signaling starting…");
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> info.setText("WebRTC unavailable: " + error.getMessage()));
+            }
+        });
+    }
+
     private void showPlayerWatchParty() {
         // Full-screen iOS-style Watch Party lobby instead of the old compact alert dialog.
         Dialog dialog = new Dialog(this);
@@ -1571,13 +1620,18 @@ public final class MainActivity extends Activity {
         cloudCode.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
         page.addView(cloudCode, top(10));
 
+        FrameLayout cloudVideoContainer = new FrameLayout(this);
+        cloudVideoContainer.setBackground(rounded(0xFF05070C, 0xFF293B5B, 12));
         ImageView cloudVideoPreview = new ImageView(this);
-        cloudVideoPreview.setBackground(rounded(0xFF05070C, 0xFF293B5B, 12));
         cloudVideoPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        cloudVideoPreview.setContentDescription("Live Watch Party gameplay video");
+        cloudVideoPreview.setContentDescription("JPEG fallback preview");
+        cloudVideoContainer.addView(cloudVideoPreview, new FrameLayout.LayoutParams(-1, -1));
+        org.webrtc.SurfaceViewRenderer rtcRenderer = new org.webrtc.SurfaceViewRenderer(this);
+        rtcRenderer.setVisibility(View.GONE);
+        cloudVideoContainer.addView(rtcRenderer, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout.LayoutParams cloudVideoLp = new LinearLayout.LayoutParams(-1, dp(190));
         cloudVideoLp.topMargin = dp(12);
-        page.addView(cloudVideoPreview, cloudVideoLp);
+        page.addView(cloudVideoContainer, cloudVideoLp);
 
         TextView cloudChatLog = text("Cloud chat is not connected.", 13, Color.WHITE, false);
         cloudChatLog.setMinHeight(dp(100));
@@ -1611,6 +1665,8 @@ public final class MainActivity extends Activity {
                 }
                 worker.execute(() -> {
                     try {
+                        WatchPartyRtcService rtc = watchPartyRtc;
+                        if (rtc != null) rtc.pushFrame(frame);
                         WatchPartyCloudService.publishFrame(this, frame, ++cloudFrameSequence[0]);
                     } catch (Exception error) {
                         runOnUiThread(() -> {
@@ -1687,6 +1743,7 @@ public final class MainActivity extends Activity {
                     cloudHandler.removeCallbacks(cloudPoll[0]);
                     cloudHandler.post(cloudPoll[0]);
                     cloudFrameSequence[0] = 0;
+                    startCloudRtc(WatchPartyCloudService.roomId(this), true, info, cloudVideoPreview, rtcRenderer);
                     cloudHandler.removeCallbacks(cloudVideoPoll[0]);
                     cloudHandler.post(cloudVideoPoll[0]);
                 });
@@ -1707,6 +1764,7 @@ public final class MainActivity extends Activity {
                     cloudHandler.removeCallbacks(cloudPoll[0]);
                     cloudHandler.post(cloudPoll[0]);
                     cloudFrameSequence[0] = 0;
+                    startCloudRtc(WatchPartyCloudService.roomId(this), false, info, cloudVideoPreview, rtcRenderer);
                     cloudHandler.removeCallbacks(cloudVideoPoll[0]);
                     cloudHandler.post(cloudVideoPoll[0]);
                 });

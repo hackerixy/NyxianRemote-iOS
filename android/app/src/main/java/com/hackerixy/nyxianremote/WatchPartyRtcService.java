@@ -293,7 +293,6 @@ final class WatchPartyRtcService {
             u.put(index*strideU+col/2,(byte)Math.max(0,Math.min(255,((-38*r-74*g+112*b+128)>>8)+128)));
             v.put(index*strideV+col/2,(byte)Math.max(0,Math.min(255,((112*r-94*g-18*b+128)>>8)+128)));
         }
-        buffer.retain();
         VideoFrame frame = new VideoFrame(buffer, 0, System.nanoTime());
         videoSource.getCapturerObserver().onFrameCaptured(frame);
         frame.release();
