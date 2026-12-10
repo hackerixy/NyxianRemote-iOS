@@ -48,6 +48,7 @@ import com.google.zxing.WriterException;
 import com.google.zxing.qrcode.QRCodeWriter;
 
 public final class MainActivity extends Activity {
+    private static boolean runtimeInitialized = false;
     static { System.loadLibrary("nyxian_discovery"); }
     private static native String nativeDiscover();
     static { System.loadLibrary("nyxian_decoder"); }
@@ -129,8 +130,12 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
         var prefs = getSharedPreferences("nyxian", MODE_PRIVATE);
-        // Native Chiaki stores are runtime-only for now; clear the session flag on restart.
-        prefs.edit().putBoolean("paired", false).apply();
+        // Native Chiaki stores are runtime-only for now; clear the session flag
+        // once per process, not on configuration changes such as rotation.
+        if (!runtimeInitialized) {
+            prefs.edit().putBoolean("paired", false).apply();
+            runtimeInitialized = true;
+        }
         savedIp = prefs.getString("ip", "");
         savedName = prefs.getString("name", "My PlayStation 5");
         connectionMode = prefs.getString("connection_mode", "local");
@@ -138,7 +143,7 @@ public final class MainActivity extends Activity {
         refreshConsole();
         status.setText(nativeInitialize() + "\n" +
                 (SecureStore.selfTest(getApplicationContext())
-                    ? "Android Keystore encryption is available."
+                    ? "Keystore encryption test passed; native credential storage integration is pending."
                     : "WARNING: Android Keystore secure storage is unavailable."));
     }
 
@@ -287,7 +292,7 @@ public final class MainActivity extends Activity {
                         ? "Connect to your paired PS5 through PlayStation Network from anywhere."
                         : "Sign in with PlayStation Network to pair your PS5 for internet play.")
                     : (getSharedPreferences("nyxian", MODE_PRIVATE).getBoolean("paired", false)
-                        ? "PS5 registration is saved on this Android device."
+                        ? "PS5 is paired for this app session."
                         : "Pair your PS5 before starting Remote Play."));
         };
         localTile.setOnClickListener(v -> { connectionMode = "local"; getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("connection_mode", connectionMode).apply(); updateModeStyle.run(); });
