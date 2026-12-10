@@ -2062,7 +2062,15 @@ public final class MainActivity extends Activity {
         dialog.setOnDismissListener(d -> {
             cloudHandler.removeCallbacks(cloudPoll[0]);
             WatchPartyRtcService activeRtc = watchPartyRtc;
-            if (activeRtc != null) activeRtc.detachRenderer(rtcRenderer);
+            if (activeRtc != null) {
+                activeRtc.detachRenderer(rtcRenderer);
+                if (!WatchPartyCloudService.isHost(this)) {
+                    watchPartyRtc = null;
+                    activeRtc.disconnect();
+                    watchPartyGuestControlGranted = false;
+                    watchPartyGuestButtons = 0;
+                }
+            }
             try { rtcRenderer.release(); } catch (Exception ignored) {}
             cloudHandler.removeCallbacks(cloudVideoPoll[0]);
             if (playerMode && !WatchPartyCloudService.roomId(this).isEmpty()) {
@@ -2090,6 +2098,9 @@ public final class MainActivity extends Activity {
                 watchPartyControlStatus.setText(watchPartyGuestControlGranted
                         ? "Controller access is active." : "View only. Request controller access from the host.");
             }
+        } else if (!WatchPartyCloudService.roomId(this).isEmpty()) {
+            startCloudRtc(WatchPartyCloudService.roomId(this), WatchPartyCloudService.isHost(this),
+                    info, cloudVideoPreview, rtcRenderer);
         }
         if (!WatchPartyCloudService.roomId(this).isEmpty()) { cloudHandler.post(cloudPoll[0]); cloudHandler.post(cloudVideoPoll[0]); }
         if (dialog.getWindow() != null) {
