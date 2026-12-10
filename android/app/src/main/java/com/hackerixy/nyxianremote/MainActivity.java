@@ -1548,6 +1548,9 @@ public final class MainActivity extends Activity {
                     .setNeutralButton("Player 2 co-op", (d, w) -> {
                         if (!player2SeatReady) {
                             watchPartyGuestControlRequested = false;
+                            org.json.JSONObject denied = new org.json.JSONObject();
+                            try { denied.put("type", "control_denied"); } catch (Exception ignored) {}
+                            rtc.sendControl(denied);
                             Toast.makeText(this, "Connect Player 2 on the PS5 before granting co-op.", Toast.LENGTH_LONG).show();
                         } else grantWatchPartyController(rtc, "coop");
                     })
@@ -1557,6 +1560,12 @@ public final class MainActivity extends Activity {
                         try { denied.put("type", "control_denied"); } catch (Exception ignored) {}
                         rtc.sendControl(denied);
                         if (watchPartyControlStatus != null) watchPartyControlStatus.setText("Controller request denied. Host controls remain active.");
+                    })
+                    .setOnCancelListener(d -> {
+                        watchPartyGuestControlRequested = false;
+                        org.json.JSONObject denied = new org.json.JSONObject();
+                        try { denied.put("type", "control_denied"); } catch (Exception ignored) {}
+                        rtc.sendControl(denied);
                     }).show();
         } else if ("control_granted".equals(type) && !host) {
             watchPartyGuestControlGranted = true;
@@ -1924,6 +1933,7 @@ public final class MainActivity extends Activity {
         watchPartyControlStatus = text("Join a room to enable controller options.", 11, 0xFFB8C8E5, false);
         watchPartyControlPanel.addView(watchPartyControlStatus);
         watchPartyRequestButton = button("REQUEST CONTROLLER");
+        watchPartyRequestButton.setEnabled(false);
         watchPartyRequestButton.setOnClickListener(v -> {
             WatchPartyRtcService rtc = watchPartyRtc;
             if (rtc == null || watchPartyRtcHost || !watchPartyRequestButton.isEnabled()) return;
@@ -1956,6 +1966,7 @@ public final class MainActivity extends Activity {
         watchPartyGuestPadPanel.addView(guestFace, top(2));
         watchPartyGuestPadPanel.setVisibility(View.GONE);
         watchPartyControlPanel.addView(watchPartyGuestPadPanel);
+        watchPartyControlPanel.setVisibility(View.GONE);
         page.addView(watchPartyControlPanel, top(10));
 
         Button cloudSend = button("SEND CLOUD MESSAGE");
