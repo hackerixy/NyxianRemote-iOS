@@ -1493,6 +1493,134 @@ public final class MainActivity extends Activity {
         }));
         page.addView(stop, top(8));
 
+        // Cloud room/chat uses the same WatchUsParty API as the iOS client.
+        TextView cloudHeading = text("CLOUD WATCH PARTY", 12, 0xFF8FB4FF, true);
+        cloudHeading.setLetterSpacing(0.12f);
+        page.addView(cloudHeading, top(22));
+        TextView cloudNote = text("Create or join an invite-code room. Cloud chat is shared with iOS; cloud video publishing is a separate integration still in progress.", 12, 0xFF9AA8C2, false);
+        page.addView(cloudNote, top(7));
+
+        EditText cloudCode = new EditText(this);
+        cloudCode.setSingleLine(true);
+        cloudCode.setHint("Watch Party invite code");
+        cloudCode.setTextColor(Color.WHITE);
+        cloudCode.setHintTextColor(0xFF8190AA);
+        cloudCode.setPadding(dp(14), dp(8), dp(14), dp(8));
+        cloudCode.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
+        page.addView(cloudCode, top(10));
+
+        TextView cloudChatLog = text("Cloud chat is not connected.", 13, Color.WHITE, false);
+        cloudChatLog.setMinHeight(dp(100));
+        cloudChatLog.setPadding(dp(12), dp(12), dp(12), dp(12));
+        cloudChatLog.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
+        page.addView(cloudChatLog, top(10));
+
+        EditText cloudMessage = new EditText(this);
+        cloudMessage.setSingleLine(true);
+        cloudMessage.setHint("Send a Watch Party message");
+        cloudMessage.setTextColor(Color.WHITE);
+        cloudMessage.setHintTextColor(0xFF8190AA);
+        cloudMessage.setPadding(dp(14), dp(8), dp(14), dp(8));
+        cloudMessage.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
+        page.addView(cloudMessage, top(8));
+
+        Handler cloudHandler = new Handler(Looper.getMainLooper());
+        Runnable[] cloudPoll = new Runnable[1];
+        cloudPoll[0] = () -> {
+            if (!dialog.isShowing() || WatchPartyCloudService.roomId(this).isEmpty()) return;
+            worker.execute(() -> {
+                try {
+                    org.json.JSONArray messages = WatchPartyCloudService.fetchChat(this);
+                    StringBuilder transcript = new StringBuilder();
+                    for (int i = Math.max(0, messages.length() - 30); i < messages.length(); i++) {
+                        org.json.JSONObject item = messages.optJSONObject(i);
+                        if (item == null) continue;
+                        String username = item.optString("username", "Guest");
+                        String message = item.optString("message", "");
+                        if (!message.isEmpty()) {
+                            if (transcript.length() > 0) transcript.append("\\n");
+                            transcript.append(username).append(": ").append(message);
+                        }
+                    }
+                    String rendered = transcript.length() == 0 ? "No cloud messages yet." : transcript.toString();
+                    runOnUiThread(() -> {
+                        if (dialog.isShowing()) cloudChatLog.setText(rendered);
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> {
+                        if (dialog.isShowing()) cloudChatLog.setText("Cloud chat: " + error.getMessage());
+                    });
+                } finally {
+                    if (dialog.isShowing()) cloudHandler.postDelayed(cloudPoll[0], 2000);
+                }
+            });
+        };
+
+        Button cloudCreate = button("CREATE CLOUD ROOM");
+        cloudCreate.setOnClickListener(v -> worker.execute(() -> {
+            try {
+                org.json.JSONObject room = WatchPartyCloudService.createRoom(this);
+                String codeText = room.optString("inviteCode", WatchPartyCloudService.inviteCode(this));
+                runOnUiThread(() -> {
+                    cloudCode.setText(codeText);
+                    info.setText("Cloud room created. Invite code: " + codeText);
+                    cloudChatLog.setText("Cloud room connected. Loading chat…");
+                    cloudHandler.removeCallbacks(cloudPoll[0]);
+                    cloudHandler.post(cloudPoll[0]);
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> info.setText("Cloud room failed: " + error.getMessage()));
+            }
+        }));
+        page.addView(cloudCreate, top(10));
+
+        Button cloudJoin = button("JOIN CLOUD ROOM");
+        cloudJoin.setOnClickListener(v -> worker.execute(() -> {
+            try {
+                org.json.JSONObject room = WatchPartyCloudService.joinRoom(this, cloudCode.getText().toString());
+                runOnUiThread(() -> {
+                    info.setText("Joined cloud Watch Party.");
+                    cloudChatLog.setText("Connected. Loading chat…");
+                    cloudHandler.removeCallbacks(cloudPoll[0]);
+                    cloudHandler.post(cloudPoll[0]);
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> info.setText("Could not join cloud room: " + error.getMessage()));
+            }
+        }));
+        page.addView(cloudJoin, top(8));
+
+        Button cloudSend = button("SEND CLOUD MESSAGE");
+        cloudSend.setOnClickListener(v -> {
+            String message = cloudMessage.getText().toString();
+            worker.execute(() -> {
+                try {
+                    WatchPartyCloudService.sendChat(this, message);
+                    runOnUiThread(() -> cloudMessage.setText(""));
+                    cloudHandler.removeCallbacks(cloudPoll[0]);
+                    cloudHandler.post(cloudPoll[0]);
+                } catch (Exception error) {
+                    runOnUiThread(() -> info.setText("Message not sent: " + error.getMessage()));
+                }
+            });
+        });
+        page.addView(cloudSend, top(8));
+
+        Button cloudLeave = button("LEAVE CLOUD ROOM");
+        cloudLeave.setOnClickListener(v -> worker.execute(() -> {
+            try {
+                WatchPartyCloudService.leaveRoom(this);
+                cloudHandler.removeCallbacks(cloudPoll[0]);
+                runOnUiThread(() -> {
+                    cloudChatLog.setText("Cloud room disconnected.");
+                    info.setText("Left cloud Watch Party.");
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> info.setText("Could not leave cloud room: " + error.getMessage()));
+            }
+        }));
+        page.addView(cloudLeave, top(8));
+
         TextView footer = text("PRIVATE INVITE  •  PEER-TO-PEER STREAM  •  PLAYER 2 SUPPORT", 10, 0xFF74839D, true);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(18), 0, dp(8));
@@ -1511,7 +1639,9 @@ public final class MainActivity extends Activity {
                         android.view.WindowManager.LayoutParams.MATCH_PARENT);
             }
         });
+        dialog.setOnDismissListener(d -> cloudHandler.removeCallbacks(cloudPoll[0]));
         dialog.show();
+        if (!WatchPartyCloudService.roomId(this).isEmpty()) cloudHandler.post(cloudPoll[0]);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
             dialog.getWindow().setLayout(
