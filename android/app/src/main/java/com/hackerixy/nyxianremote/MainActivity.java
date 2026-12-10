@@ -1551,6 +1551,10 @@ public final class MainActivity extends Activity {
         hudHandler.removeCallbacks(hidePlayerHud);
         controllerButtons = 0; leftX = leftY = rightX = rightY = 0; touchL2 = touchR2 = 0;
         nativeSendControllerState(0, 0, 0, 0, 0, 0, 0, 0);
+        player2SeatReady = false;
+        player2Prompted = false;
+        nextGamepadSeat = 0;
+        gamepadSeats.clear();
         playerMode = false;
         sessionHandler.removeCallbacks(sessionStatusPoll);
         getWindow().getDecorView().setSystemUiVisibility(0);
