@@ -110,7 +110,11 @@ public final class MainActivity extends Activity {
                             String message = latest.optString("message", "");
                             if (!id.isEmpty() && !id.equals(lastCloudOverlayMessageId)) {
                                 lastCloudOverlayMessageId = id;
-                                runOnUiThread(() -> showCloudOverlayToast(username + ": " + message));
+                                String localUsername = getSharedPreferences(
+                                        "nyxian_watch_party", MODE_PRIVATE)
+                                        .getString("watchparty_guest_username", "");
+                                if (!username.equals(localUsername))
+                                    runOnUiThread(() -> showCloudOverlayToast(username + ": " + message));
                             }
                         }
                     }
@@ -1674,6 +1678,7 @@ public final class MainActivity extends Activity {
         cloudCreate.setOnClickListener(v -> worker.execute(() -> {
             try {
                 org.json.JSONObject room = WatchPartyCloudService.createRoom(this);
+                lastCloudOverlayMessageId = "";
                 String codeText = room.optString("inviteCode", WatchPartyCloudService.inviteCode(this));
                 runOnUiThread(() -> {
                     cloudCode.setText(codeText);
@@ -1695,6 +1700,7 @@ public final class MainActivity extends Activity {
         cloudJoin.setOnClickListener(v -> worker.execute(() -> {
             try {
                 org.json.JSONObject room = WatchPartyCloudService.joinRoom(this, cloudCode.getText().toString());
+                lastCloudOverlayMessageId = "";
                 runOnUiThread(() -> {
                     info.setText("Joined cloud Watch Party.");
                     cloudChatLog.setText("Connected. Loading chat…");
