@@ -27,6 +27,7 @@ final class WatchPartyCloudService {
     private static final String CODE_KEY = "invite_code";
     private static final String GUEST_KEY = "watchparty_guest_key";
     private static final String USER_KEY = "watchparty_guest_username";
+    private static volatile boolean authValidated = false;
 
     private WatchPartyCloudService() {}
 
@@ -175,6 +176,7 @@ final class WatchPartyCloudService {
             InputStream stream = status >= 200 && status < 300
                     ? connection.getInputStream() : connection.getErrorStream();
             byte[] response = stream == null ? new byte[0] : readAll(stream);
+            if (status == HttpURLConnection.HTTP_UNAUTHORIZED && auth) authValidated = false;
             if (status < 200 || status >= 300) {
                 String detail = new String(response, StandardCharsets.UTF_8);
                 throw new Exception(detail.isEmpty()
@@ -187,6 +189,7 @@ final class WatchPartyCloudService {
     }
 
     private static void ensureAuth(Context context) throws Exception {
+        if (authValidated) return;
         byte[] saved = SecureStore.get(context, TOKEN_KEY);
         if (saved != null && saved.length > 0) {
             try {
@@ -199,7 +202,7 @@ final class WatchPartyCloudService {
                         "Bearer " + new String(saved, StandardCharsets.UTF_8));
                 int status = check.getResponseCode();
                 check.disconnect();
-                if (status == 200) return;
+                if (status == 200) { authValidated = true; return; }
             } catch (Exception ignored) {
                 // Obtain a fresh guest token below.
             } finally {
@@ -225,6 +228,7 @@ final class WatchPartyCloudService {
         boolean savedToken = SecureStore.put(context, TOKEN_KEY, tokenBytes);
         java.util.Arrays.fill(tokenBytes, (byte) 0);
         if (!savedToken) throw new Exception("Could not securely save the Watch Party session.");
+        authValidated = true;
     }
 
     private static byte[] readAll(InputStream stream) throws Exception {
