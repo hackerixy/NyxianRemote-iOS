@@ -38,6 +38,8 @@ final class WatchPartyRtcService {
     private PeerConnection peer;
     private VideoSource videoSource;
     private VideoTrack localTrack;
+    private VideoTrack remoteTrack;
+    private SurfaceViewRenderer attachedRenderer;
     private DataChannel controlChannel;
     private Socket socket;
     private String roomId;
@@ -126,8 +128,8 @@ final class WatchPartyRtcService {
             addIce(candidate);
         });
         socket.on("rtc:hangup", args -> {
+            resetPeer();
             state("Viewer disconnected");
-            if (controlChannel != null) controlChannel.close();
         });
         socket.on("server:error", args -> {
             String message = args != null && args.length > 0 && args[0] instanceof JSONObject
@@ -138,7 +140,7 @@ final class WatchPartyRtcService {
         socket.on(Socket.EVENT_CONNECT_ERROR, args -> state("Signaling connection error"));
     }
 
-    private void preparePeer() {
+    private synchronized void preparePeer() {
         if (peer != null || factory == null || closed.get()) return;
         PeerConnection.RTCConfiguration config = new PeerConnection.RTCConfiguration(Arrays.asList(
                 PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
@@ -149,7 +151,10 @@ final class WatchPartyRtcService {
             @Override public void onIceConnectionChange(PeerConnection.IceConnectionState state) {
                 if (state == PeerConnection.IceConnectionState.CONNECTED
                         || state == PeerConnection.IceConnectionState.COMPLETED) state("WebRTC video connected");
-                else if (state == PeerConnection.IceConnectionState.FAILED) state("WebRTC connection failed; JPEG fallback remains available");
+                else if (state == PeerConnection.IceConnectionState.DISCONNECTED)
+                    state("WebRTC connection disconnected; waiting for recovery");
+                else if (state == PeerConnection.IceConnectionState.FAILED)
+                    state("WebRTC connection failed; JPEG fallback remains available");
             }
             @Override public void onStandardizedIceConnectionChange(PeerConnection.IceConnectionState state) {}
             @Override public void onConnectionChange(PeerConnection.PeerConnectionState state) {}
@@ -269,7 +274,7 @@ final class WatchPartyRtcService {
         pendingIce.clear();
     }
 
-    void pushFrame(Bitmap bitmap) {
+    synchronized void pushFrame(Bitmap bitmap) {
         if (!host || bitmap == null || videoSource == null || closed.get()) return;
         int width = Math.min(1280, bitmap.getWidth());
         int height = Math.min(720, bitmap.getHeight());
@@ -299,8 +304,13 @@ final class WatchPartyRtcService {
         if (scaled != bitmap) scaled.recycle();
     }
 
+    boolean isControlChannelOpen() {
+        return !closed.get() && controlChannel != null
+                && controlChannel.state() == DataChannel.State.OPEN;
+    }
+
     void sendControl(JSONObject message) {
-        if (controlChannel == null || controlChannel.state() != DataChannel.State.OPEN) return;
+        if (!isControlChannelOpen()) return;
         byte[] bytes = message.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         controlChannel.send(new DataChannel.Buffer(ByteBuffer.wrap(bytes), false));
     }
@@ -312,8 +322,23 @@ final class WatchPartyRtcService {
         renderer.setMirror(false);
     }
 
-    void renderTrack(VideoTrack track, SurfaceViewRenderer renderer) {
-        if (track != null && renderer != null) track.addSink(renderer);
+    synchronized void renderTrack(VideoTrack track, SurfaceViewRenderer renderer) {
+        if (track == null || renderer == null) return;
+        if (attachedRenderer == renderer && remoteTrack == track) return;
+        if (remoteTrack != null && attachedRenderer != null) remoteTrack.removeSink(attachedRenderer);
+        remoteTrack = track;
+        attachedRenderer = renderer;
+        track.addSink(renderer);
+    }
+
+    void attachCurrentTrack(SurfaceViewRenderer renderer) {
+        if (remoteTrack != null && renderer != null) renderTrack(remoteTrack, renderer);
+    }
+
+    synchronized void detachRenderer(SurfaceViewRenderer renderer) {
+        if (renderer == null || attachedRenderer != renderer) return;
+        if (remoteTrack != null) remoteTrack.removeSink(renderer);
+        attachedRenderer = null;
     }
 
     void disconnect() {
@@ -323,11 +348,8 @@ final class WatchPartyRtcService {
                 JSONObject payload = new JSONObject(); payload.put("partyId", roomId); socket.emit("rtc:hangup", payload);
             }
         } catch (Exception ignored) {}
-        if (controlChannel != null) controlChannel.close();
-        if (peer != null) peer.close();
+        resetPeer();
         if (socket != null) { socket.disconnect(); socket.close(); }
-        if (localTrack != null) localTrack.dispose();
-        if (videoSource != null) videoSource.dispose();
         if (factory != null) factory.dispose();
         if (egl != null) egl.release();
         pendingIce.clear();

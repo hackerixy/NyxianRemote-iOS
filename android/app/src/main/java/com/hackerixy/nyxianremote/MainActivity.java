@@ -43,6 +43,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.UUID;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.WriterException;
@@ -138,12 +139,27 @@ public final class MainActivity extends Activity {
                 cloudBroadcastHandler.postDelayed(this, 300);
                 return;
             }
-            worker.execute(() -> {
+            cloudFrameWorker.execute(() -> {
                 try {
                     WatchPartyRtcService rtc = watchPartyRtc;
                     if (rtc != null) rtc.pushFrame(frame);
-                    if (++cloudRtcFrameCounter % 3 == 0)
-                        WatchPartyCloudService.publishFrame(MainActivity.this, frame, ++cloudBroadcastSequence);
+                    if (++cloudRtcFrameCounter % 3 == 0
+                            && cloudRelayBusy.compareAndSet(false, true)) {
+                        Bitmap relayFrame = frame.copy(Bitmap.Config.ARGB_8888, false);
+                        if (relayFrame != null) {
+                            cloudRelayWorker.execute(() -> {
+                                try {
+                                    WatchPartyCloudService.publishFrame(MainActivity.this,
+                                            relayFrame, ++cloudBroadcastSequence);
+                                } catch (Exception ignored) {
+                                    // The WebRTC video path remains independent of the JPEG fallback.
+                                } finally {
+                                    relayFrame.recycle();
+                                    cloudRelayBusy.set(false);
+                                }
+                            });
+                        } else cloudRelayBusy.set(false);
+                    }
                 } catch (Exception ignored) {
                     // Keep the Remote Play session alive if cloud sharing is offline.
                 } finally {
@@ -162,6 +178,9 @@ public final class MainActivity extends Activity {
     private String lastChatLine = "";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService cloudFrameWorker = Executors.newSingleThreadExecutor();
+    private final ExecutorService cloudRelayWorker = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean cloudRelayBusy = new AtomicBoolean(false);
     private LinearLayout root, videoContainer;
     private View homeView;
     private FrameLayout playerStage;
@@ -1499,10 +1518,14 @@ public final class MainActivity extends Activity {
                                         renderer.setVisibility(View.GONE);
                                         fallback.setVisibility(View.VISIBLE);
                                     }
-                                    if (host && (state.contains("Viewer disconnected")
-                                            || state.contains("Signaling disconnected") || state.contains("failed"))) revokeWatchPartyController(watchPartyRtc);
-                                    if (!host && (state.contains("Viewer disconnected")
-                                            || state.contains("Signaling disconnected") || state.contains("failed"))) {
+                                    boolean controlTransportLost = state.contains("Viewer disconnected")
+                                            || state.contains("Signaling disconnected")
+                                            || state.contains("Waiting for controller channel")
+                                            || state.contains("WebRTC connection disconnected")
+                                            || state.contains("failed");
+                                    if (host && controlTransportLost && watchPartyGuestControlGranted)
+                                        revokeWatchPartyController(watchPartyRtc);
+                                    if (!host && controlTransportLost) {
                                         watchPartyGuestControlGranted = false;
                                         watchPartyGuestButtons = 0;
                                         if (watchPartyGuestPadPanel != null) watchPartyGuestPadPanel.setVisibility(View.GONE);
@@ -1537,8 +1560,8 @@ public final class MainActivity extends Activity {
     private void handleWatchPartyControlMessage(org.json.JSONObject message, boolean host,
                                                  WatchPartyRtcService rtc, TextView info) {
         String type = message.optString("type", "");
-        if ("control_request".equals(type) && host && !watchPartyGuestControlRequested
-                && !watchPartyGuestControlGranted) {
+        if ("control_request".equals(type) && host && rtc != null && rtc.isControlChannelOpen()
+                && !watchPartyGuestControlRequested && !watchPartyGuestControlGranted) {
             watchPartyGuestControlRequested = true;
             if (watchPartyControlStatus != null) watchPartyControlStatus.setText("Guest requested controller access.");
             new AlertDialog.Builder(this)
@@ -1567,7 +1590,7 @@ public final class MainActivity extends Activity {
                         try { denied.put("type", "control_denied"); } catch (Exception ignored) {}
                         rtc.sendControl(denied);
                     }).show();
-        } else if ("control_granted".equals(type) && !host) {
+        } else if ("control_granted".equals(type) && !host && rtc != null && rtc.isControlChannelOpen()) {
             watchPartyGuestControlGranted = true;
             watchPartyGuestButtons = 0;
             if (watchPartyControlStatus != null) watchPartyControlStatus.setText(
@@ -1590,7 +1613,8 @@ public final class MainActivity extends Activity {
                 watchPartyRequestButton.setEnabled(true);
             }
             if (watchPartyGuestPadPanel != null) watchPartyGuestPadPanel.setVisibility(View.GONE);
-        } else if ("controller".equals(type) && host && watchPartyGuestControlGranted) {
+        } else if ("controller".equals(type) && host && watchPartyGuestControlGranted
+                && rtc != null && rtc.isControlChannelOpen()) {
             int buttons = Math.max(0, message.optInt("buttons", 0));
             int l2 = Math.max(0, Math.min(255, message.optInt("l2", 0)));
             int r2 = Math.max(0, Math.min(255, message.optInt("r2", 0)));
@@ -1603,6 +1627,11 @@ public final class MainActivity extends Activity {
     }
 
     private void grantWatchPartyController(WatchPartyRtcService rtc, String mode) {
+        if (rtc == null || !rtc.isControlChannelOpen()) {
+            watchPartyGuestControlRequested = false;
+            if (watchPartyControlStatus != null) watchPartyControlStatus.setText("Guest disconnected before approval. Host controls remain active.");
+            return;
+        }
         watchPartyGuestControlRequested = false;
         watchPartyGuestControlGranted = true;
         watchPartyControlSeat = "coop".equals(mode) ? 1 : 0;
@@ -2033,6 +2062,16 @@ public final class MainActivity extends Activity {
         });
         dialog.setOnDismissListener(d -> {
             cloudHandler.removeCallbacks(cloudPoll[0]);
+            WatchPartyRtcService activeRtc = watchPartyRtc;
+            if (activeRtc != null) {
+                activeRtc.detachRenderer(rtcRenderer);
+                if (!WatchPartyCloudService.isHost(this)) {
+                    watchPartyRtc = null;
+                    activeRtc.disconnect();
+                    watchPartyGuestControlGranted = false;
+                    watchPartyGuestButtons = 0;
+                }
+            }
             try { rtcRenderer.release(); } catch (Exception ignored) {}
             cloudHandler.removeCallbacks(cloudVideoPoll[0]);
             if (playerMode && !WatchPartyCloudService.roomId(this).isEmpty()) {
@@ -2041,6 +2080,29 @@ public final class MainActivity extends Activity {
             }
         });
         dialog.show();
+        WatchPartyRtcService activeRtc = watchPartyRtc;
+        if (activeRtc != null) {
+            activeRtc.attachRenderer(rtcRenderer);
+            activeRtc.attachCurrentTrack(rtcRenderer);
+            watchPartyControlPanel.setVisibility(View.VISIBLE);
+            if (watchPartyRtcHost) {
+                watchPartyRequestButton.setVisibility(View.GONE);
+                watchPartyGuestPadPanel.setVisibility(View.GONE);
+                watchPartyRevokeButton.setVisibility(watchPartyGuestControlGranted ? View.VISIBLE : View.GONE);
+                watchPartyControlStatus.setText(watchPartyGuestControlGranted
+                        ? "Guest currently has controller access." : "Host controls are active.");
+            } else {
+                watchPartyRequestButton.setVisibility(View.VISIBLE);
+                watchPartyRequestButton.setEnabled(activeRtc.isControlChannelOpen() && !watchPartyGuestControlGranted);
+                watchPartyRequestButton.setText(watchPartyGuestControlGranted ? "CONTROL GRANTED" : "REQUEST CONTROLLER");
+                watchPartyGuestPadPanel.setVisibility(watchPartyGuestControlGranted ? View.VISIBLE : View.GONE);
+                watchPartyControlStatus.setText(watchPartyGuestControlGranted
+                        ? "Controller access is active." : "View only. Request controller access from the host.");
+            }
+        } else if (!WatchPartyCloudService.roomId(this).isEmpty()) {
+            startCloudRtc(WatchPartyCloudService.roomId(this), WatchPartyCloudService.isHost(this),
+                    info, cloudVideoPreview, rtcRenderer);
+        }
         if (!WatchPartyCloudService.roomId(this).isEmpty()) { cloudHandler.post(cloudPoll[0]); cloudHandler.post(cloudVideoPoll[0]); }
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
@@ -2579,6 +2641,8 @@ public final class MainActivity extends Activity {
         nativeStopDecoder();
         nativeReleaseSurface();
         super.onDestroy();
+        cloudFrameWorker.shutdownNow();
+        cloudRelayWorker.shutdownNow();
         worker.shutdownNow();
     }
 }
