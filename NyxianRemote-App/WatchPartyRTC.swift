@@ -285,6 +285,10 @@ final class WatchPartyRTC: NSObject, ObservableObject {
                 guestHasControl = false
                 activeControlMode = "handoff"
             }
+        case "control_denied":
+            if !host {
+                connectionState = "The host declined controller access."
+            }
         case "controller":
             guard host, guestHasControl else { return }
             let buttons = UInt32(clamping: payload["buttons"] as? Int ?? 0)
