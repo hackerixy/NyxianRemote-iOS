@@ -341,6 +341,38 @@ final class WatchPartyRtcService {
         attachedRenderer = null;
     }
 
+    private synchronized void resetPeer() {
+        if (attachedRenderer != null && remoteTrack != null) {
+            remoteTrack.removeSink(attachedRenderer);
+        }
+        attachedRenderer = null;
+        if (controlChannel != null) {
+            try { controlChannel.unregisterObserver(); } catch (Exception ignored) {}
+            try { controlChannel.close(); } catch (Exception ignored) {}
+            try { controlChannel.dispose(); } catch (Exception ignored) {}
+        }
+        controlChannel = null;
+        if (peer != null) {
+            try { peer.close(); } catch (Exception ignored) {}
+            try { peer.dispose(); } catch (Exception ignored) {}
+        }
+        peer = null;
+        if (remoteTrack != null) {
+            try { remoteTrack.dispose(); } catch (Exception ignored) {}
+        }
+        remoteTrack = null;
+        if (localTrack != null) {
+            try { localTrack.dispose(); } catch (Exception ignored) {}
+        }
+        localTrack = null;
+        if (videoSource != null) {
+            try { videoSource.dispose(); } catch (Exception ignored) {}
+        }
+        videoSource = null;
+        pendingIce.clear();
+        makingOffer = false;
+    }
+
     void disconnect() {
         if (!closed.compareAndSet(false, true)) return;
         try {
