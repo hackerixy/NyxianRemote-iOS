@@ -1379,75 +1379,144 @@ public final class MainActivity extends Activity {
     }
 
     private void showPlayerWatchParty() {
-        LinearLayout panel = column();
-        panel.setPadding(dp(12), dp(8), dp(12), dp(4));
-        TextView info = text("Create a secure Watch Party invite, exchange the guest reply and verification code, then assign a Player 2 seat if needed.", 13, Color.WHITE, false);
-        panel.addView(info);
+        // Full-screen iOS-style Watch Party lobby instead of the old compact alert dialog.
+        Dialog dialog = new Dialog(this);
+        LinearLayout page = column();
+        page.setBackgroundColor(0xFF090E1C);
+        page.setPadding(dp(20), dp(18), dp(20), dp(18));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        TextView brand = text("NYXIAN WATCH PARTY", 13, 0xFF8FB4FF, true);
+        brand.setLetterSpacing(0.12f);
+        header.addView(brand, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        Button close = button("CLOSE");
+        close.setOnClickListener(v -> dialog.dismiss());
+        header.addView(close, new LinearLayout.LayoutParams(dp(84), dp(42)));
+        page.addView(header);
+
+        TextView headline = text("Play together.\nShare the session.", 29, Color.WHITE, true);
+        headline.setPadding(0, dp(12), 0, dp(6));
+        page.addView(headline);
+        TextView subtitle = text("Create a secure invite, verify your guest, then connect them as Player 2 when the PS5 is ready.", 14, 0xFF9AA8C2, false);
+        page.addView(subtitle, top(2));
+
+        TextView info = text("Ready when Remote Play is connected.", 14, 0xFFE7EDFA, true);
+        info.setPadding(dp(14), dp(14), dp(14), dp(14));
+        info.setBackground(rounded(0xFF151F33, 0xFF293B5B, 14));
+        page.addView(info, top(18));
+
         EditText reply = new EditText(this);
         reply.setHint("Paste guest reply text");
         reply.setMinLines(2);
         reply.setGravity(Gravity.TOP);
-        panel.addView(reply, top(8));
+        reply.setTextColor(Color.WHITE);
+        reply.setHintTextColor(0xFF8190AA);
+        reply.setPadding(dp(14), dp(10), dp(14), dp(10));
+        reply.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
+        page.addView(reply, top(16));
+
         EditText code = new EditText(this);
         code.setHint("4-digit verification code");
         code.setSingleLine(true);
         code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        panel.addView(code, top(8));
+        code.setTextColor(Color.WHITE);
+        code.setHintTextColor(0xFF8190AA);
+        code.setPadding(dp(14), dp(8), dp(14), dp(8));
+        code.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
+        page.addView(code, top(10));
+
         EditText guest = new EditText(this);
-        guest.setHint("Guest PSN Account ID (for Player 2)");
+        guest.setHint("Guest PSN Account ID (Player 2)");
         guest.setSingleLine(true);
         guest.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        panel.addView(guest, top(8));
-        Runnable runStart = () -> worker.execute(() -> {
+        guest.setTextColor(Color.WHITE);
+        guest.setHintTextColor(0xFF8190AA);
+        guest.setPadding(dp(14), dp(8), dp(14), dp(8));
+        guest.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
+        page.addView(guest, top(10));
+
+        Runnable startParty = () -> worker.execute(() -> {
             String result = nativeStartWatchParty();
             runOnUiThread(() -> info.setText(result));
         });
         Button start = button("START WATCH PARTY");
-        start.setOnClickListener(v -> runStart.run());
-        panel.addView(start, top(8));
+        start.setOnClickListener(v -> startParty.run());
+        page.addView(start, top(16));
+
         Button invite = button("CREATE GUEST INVITE");
         invite.setOnClickListener(v -> worker.execute(() -> {
             String result = nativeInviteWatchPartyGuest();
-            String text = nativeWatchPartyText();
-            runOnUiThread(() -> info.setText(result + "\\n\\n" + text));
+            String inviteText = nativeWatchPartyText();
+            runOnUiThread(() -> info.setText(result + "\\n\\n" + inviteText));
         }));
-        panel.addView(invite, top(6));
+        page.addView(invite, top(8));
+
         Button copy = button("COPY INVITE / CODE");
         copy.setOnClickListener(v -> worker.execute(() -> {
-            String text = nativeWatchPartyText();
+            String inviteText = nativeWatchPartyText();
             runOnUiThread(() -> {
                 android.content.ClipboardManager cb = (android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-                cb.setPrimaryClip(android.content.ClipData.newPlainText("Nyxian Watch Party", text));
+                cb.setPrimaryClip(android.content.ClipData.newPlainText("Nyxian Watch Party", inviteText));
                 Toast.makeText(this, "Watch Party invite copied.", Toast.LENGTH_SHORT).show();
             });
         }));
-        panel.addView(copy, top(6));
+        page.addView(copy, top(8));
+
         Button accept = button("ACCEPT GUEST REPLY");
         accept.setOnClickListener(v -> worker.execute(() -> {
             String result = nativeAcceptWatchPartyReply(reply.getText().toString().trim());
             runOnUiThread(() -> info.setText(result));
         }));
-        panel.addView(accept, top(6));
+        page.addView(accept, top(8));
+
         Button verify = button("VERIFY GUEST");
         verify.setOnClickListener(v -> worker.execute(() -> {
             String result = nativeVerifyWatchPartyGuest(code.getText().toString().trim());
             runOnUiThread(() -> info.setText(result));
         }));
-        panel.addView(verify, top(6));
+        page.addView(verify, top(8));
+
         Button seat = button("ASSIGN PLAYER 2 SEAT");
         seat.setOnClickListener(v -> worker.execute(() -> {
             String result = nativeGiveWatchPartyGuestSeat(guest.getText().toString().trim());
             runOnUiThread(() -> info.setText(result));
         }));
-        panel.addView(seat, top(6));
-        Button stop = button("STOP WATCH PARTY");
+        page.addView(seat, top(8));
+
+        Button stop = button("END WATCH PARTY");
         stop.setOnClickListener(v -> worker.execute(() -> {
             String result = nativeStopWatchParty();
             runOnUiThread(() -> info.setText(result));
         }));
-        panel.addView(stop, top(6));
-        new AlertDialog.Builder(this).setTitle("NYXIAN WATCH PARTY").setView(panel)
-                .setNegativeButton("CLOSE", null).show();
+        page.addView(stop, top(8));
+
+        TextView footer = text("PRIVATE INVITE  •  PEER-TO-PEER STREAM  •  PLAYER 2 SUPPORT", 10, 0xFF74839D, true);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(0, dp(18), 0, dp(8));
+        page.addView(footer);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(0xFF090E1C);
+        scroll.addView(page);
+        dialog.setContentView(scroll);
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+                dialog.getWindow().setLayout(
+                        android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                        android.view.WindowManager.LayoutParams.MATCH_PARENT);
+            }
+        });
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(
+                    android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                    android.view.WindowManager.LayoutParams.MATCH_PARENT);
+        }
     }
 
     private View createAnalogStick(String label, boolean left) {
