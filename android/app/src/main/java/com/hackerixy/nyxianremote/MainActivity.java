@@ -223,8 +223,14 @@ public final class MainActivity extends Activity {
     private static final int CARD = Color.rgb(22, 27, 43);
     private static final int ACCENT = Color.rgb(70, 120, 255);
 
+    private void markStartupStage(String stage) {
+        getSharedPreferences("nyxian_startup_diagnostics", MODE_PRIVATE)
+                .edit().putString("stage", stage).commit();
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        markStartupStage("MainActivity.onCreate entered");
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
@@ -238,8 +244,11 @@ public final class MainActivity extends Activity {
         savedIp = prefs.getString("ip", "");
         savedName = prefs.getString("name", "My PlayStation 5");
         connectionMode = prefs.getString("connection_mode", "local");
+        markStartupStage("Building full MainActivity UI");
         buildUI();
+        markStartupStage("MainActivity UI built; refreshing console");
         refreshConsole();
+        markStartupStage("Console refreshed; completing startup");
         // Keep the Java home screen independent from native engine startup.
         // The previous automatic startup could terminate the entire process if
         // Chiaki/native code hit a fatal signal (which Java cannot catch).
@@ -250,6 +259,12 @@ public final class MainActivity extends Activity {
             initializeRuntimeButton.setVisibility(View.VISIBLE);
             initializeRuntimeButton.setEnabled(true);
         }
+        markStartupStage("MainActivity.onCreate completed");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        markStartupStage("MainActivity resumed successfully");
     }
 
     private void initializeNativeRuntime() {
