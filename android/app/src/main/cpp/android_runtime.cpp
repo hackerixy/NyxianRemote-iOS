@@ -983,6 +983,9 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeSignInWithQr(
   if (!chars) return env->NewStringUTF("Could not read sign-in request.");
   const std::string correlation{chars};
   env->ReleaseStringUTFChars(correlation_id, chars);
+  JavaVM* vm = nullptr;
+  if (env->GetJavaVM(&vm) != JNI_OK || !vm)
+    return env->NewStringUTF("Could not attach the PlayStation sign-in callback to Android.");
   jclass activity_class = env->GetObjectClass(activity);
   jmethodID callback = env->GetMethodID(activity_class, "onQrState",
       "(ILjava/lang/String;Ljava/lang/String;)V");
@@ -990,15 +993,37 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeSignInWithQr(
     env->DeleteLocalRef(activity_class);
     return env->NewStringUTF("QR sign-in UI callback is unavailable.");
   }
-  const auto result = nyxian::android::initialize_runtime().sign_in_with_qr(
-      correlation, [env, activity, callback](int step, std::string url, std::string code) {
-        jstring jurl = env->NewStringUTF(url.c_str());
-        jstring jcode = env->NewStringUTF(code.c_str());
-        env->CallVoidMethod(activity, callback, static_cast<jint>(step), jurl, jcode);
-        env->DeleteLocalRef(jurl);
-        env->DeleteLocalRef(jcode);
-      });
+  jobject activity_global = env->NewGlobalRef(activity);
   env->DeleteLocalRef(activity_class);
+  if (!activity_global)
+    return env->NewStringUTF("Could not retain the PlayStation sign-in screen.");
+
+  const auto result = nyxian::android::initialize_runtime().sign_in_with_qr(
+      correlation, [vm, activity_global, callback](int step, std::string url, std::string code) {
+        // Chiaki may report QR progress from an internal worker thread. JNIEnv is
+        // thread-local, so never capture the caller's JNIEnv or local Activity ref.
+        JNIEnv* callback_env = nullptr;
+        bool attached_here = false;
+        const jint state = vm->GetEnv(reinterpret_cast<void**>(&callback_env), JNI_VERSION_1_6);
+        if (state == JNI_EDETACHED) {
+          if (vm->AttachCurrentThread(&callback_env, nullptr) != JNI_OK) return;
+          attached_here = true;
+        } else if (state != JNI_OK || !callback_env) {
+          return;
+        }
+
+        jstring jurl = callback_env->NewStringUTF(url.c_str());
+        jstring jcode = callback_env->NewStringUTF(code.c_str());
+        if (jurl && jcode) {
+          callback_env->CallVoidMethod(activity_global, callback,
+              static_cast<jint>(step), jurl, jcode);
+          if (callback_env->ExceptionCheck()) callback_env->ExceptionClear();
+        }
+        if (jurl) callback_env->DeleteLocalRef(jurl);
+        if (jcode) callback_env->DeleteLocalRef(jcode);
+        if (attached_here) vm->DetachCurrentThread();
+      });
+  env->DeleteGlobalRef(activity_global);
   return env->NewStringUTF(result.c_str());
 }
 
