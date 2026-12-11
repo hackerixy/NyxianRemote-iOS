@@ -28,6 +28,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <exception>
 #include <map>
 #include <mutex>
 #include <span>
@@ -880,10 +881,17 @@ auto initialize_runtime() -> AndroidRuntime& {
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_hackerixy_nyxianremote_MainActivity_nativeInitialize(
     JNIEnv* env, jclass, jobject context) {
-  if (!nyxian::android::keystore::initialize(env, context))
-    return env->NewStringUTF("Android Keystore bridge initialization failed.");
-  const auto& status = nyxian::android::initialize_runtime().status();
-  return env->NewStringUTF(status.c_str());
+  try {
+    if (!nyxian::android::keystore::initialize(env, context))
+      return env->NewStringUTF("Android Keystore bridge initialization failed.");
+    const auto& status = nyxian::android::initialize_runtime().status();
+    return env->NewStringUTF(status.c_str());
+  } catch (const std::exception& error) {
+    const std::string message = std::string("Chiaki-ng native startup exception: ") + error.what();
+    return env->NewStringUTF(message.c_str());
+  } catch (...) {
+    return env->NewStringUTF("Chiaki-ng native startup failed with an unknown exception.");
+  }
 }
 
 
