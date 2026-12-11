@@ -18,7 +18,8 @@ constexpr std::int64_t kInputTimeoutUs = 0;
 constexpr std::uint32_t kCodecConfigFlag = AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG;
 }
 
-AndroidMediaSink::AndroidMediaSink(ANativeWindow* window) : window_(window) {
+AndroidMediaSink::AndroidMediaSink(ANativeWindow* window, bool audio_enabled)
+    : window_(window), audio_enabled_(audio_enabled) {
   if (window_) ANativeWindow_acquire(window_);
 }
 
@@ -343,6 +344,8 @@ auto AndroidMediaSink::audio_callback(AAudioStream* stream, void* user_data,
 
 auto AndroidMediaSink::on_audio(const libchiaking::media::AudioUnit& unit)
     -> libchiaking::media::AudioResult {
+  if (!audio_enabled_)
+    return {libchiaking::media::AudioVerdict::accepted, 0};
   std::lock_guard lock(audio_mutex_);
   if (unit.kind == libchiaking::media::AudioUnit::Kind::format ||
       !audio_decoder_ || !audio_format_ || *audio_format_ != unit.format ||
