@@ -653,13 +653,93 @@ public final class MainActivity extends Activity {
     }
 
     private void showPairingOptionsDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("Pair PlayStation")
-                .setMessage("Choose how you want to pair your PS5.")
-                .setPositiveButton("Sign in with PSN QR", (dialog, which) -> startPsnQrSignIn())
-                .setNegativeButton("Enter 8-digit code", (dialog, which) -> showPairingPinDialog())
-                .setNeutralButton("Cancel", null)
-                .show();
+        Dialog dialog = new Dialog(this);
+        LinearLayout page = column();
+        page.setBackgroundColor(BG);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(16), dp(16), dp(12));
+        TextView heading = text("PAIR CONSOLE", 18, Color.WHITE, true);
+        heading.setLetterSpacing(0.10f);
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        Button close = button("Close");
+        close.setMinHeight(dp(40));
+        close.setOnClickListener(v -> dialog.dismiss());
+        header.addView(close);
+        page.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        LinearLayout content = column();
+        content.setPadding(dp(20), dp(8), dp(20), dp(30));
+        scroll.addView(content);
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        TextView title = text("Connect your PlayStation", 27, Color.WHITE, true);
+        content.addView(title);
+        content.addView(text("Pair through your PlayStation Network account, or register locally with the code shown on your PS5.", 13, 0xFF9DA8C0, false), top(8));
+
+        LinearLayout console = settingsSection(content, "YOUR CONSOLE");
+        console.addView(text(savedName == null || savedName.isEmpty() ? "PlayStation 5" : savedName,
+                17, Color.WHITE, true), top(10));
+        console.addView(text(savedIp.isEmpty() ? "No local IP address saved. PSN pairing can still find a registered console."
+                : "IP address: " + savedIp, 12, 0xFF9DA8C0, false), top(6));
+        Button editConsole = button(savedIp.isEmpty() ? "Add Console Address" : "Edit Console Address");
+        editConsole.setOnClickListener(v -> { dialog.dismiss(); showEditConsoleDialog(); });
+        console.addView(editConsole, top(12));
+
+        LinearLayout psn = settingsSection(content, "PAIR WITHOUT A CONSOLE PIN");
+        psn.addView(text("Sign in securely with PlayStation's QR approval. Nyxian will list the PS5 consoles registered to your account and attempt internet pairing automatically.", 12, 0xFF9DA8C0, false), top(8));
+        Button qr = button("▦  Pair with PlayStation Account");
+        qr.setMinHeight(dp(52));
+        qr.setOnClickListener(v -> { dialog.dismiss(); startPsnQrSignIn(); });
+        psn.addView(qr, top(14));
+
+        LinearLayout local = settingsSection(content, "LOCAL REGISTRATION");
+        local.addView(text("Use this when your PS5 is on the same network. First sign in with PSN above, then enter the current 8-digit registration code displayed on the console.", 12, 0xFF9DA8C0, false), top(8));
+        EditText pin = new EditText(this);
+        pin.setSingleLine(true);
+        pin.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        pin.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});
+        pin.setHint("8-digit PS5 registration code");
+        pin.setTextColor(Color.WHITE);
+        pin.setHintTextColor(0xFF8490AA);
+        pin.setTextSize(17);
+        pin.setLetterSpacing(0.12f);
+        pin.setPadding(dp(14), dp(14), dp(14), dp(14));
+        pin.setBackground(rounded(0xFF111827, 0xFF303B54, 13));
+        local.addView(pin, top(12));
+        Button localPair = button("Pair Locally");
+        localPair.setMinHeight(dp(52));
+        localPair.setOnClickListener(v -> {
+            String code = pin.getText().toString().trim();
+            if (savedIp.isEmpty()) {
+                Toast.makeText(this, "Add or discover your PS5 address first.", Toast.LENGTH_LONG).show();
+                dialog.dismiss();
+                showEditConsoleDialog();
+                return;
+            }
+            if (!code.matches("[0-9]{8}")) {
+                Toast.makeText(this, "Enter the current 8-digit code shown on your PS5.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (pairingPinInput == null) pairingPinInput = new EditText(this);
+            pairingPinInput.setText(code);
+            dialog.dismiss();
+            pairConsole();
+        });
+        local.addView(localPair, top(12));
+
+        TextView note = text("QR pairing requires the PS5 to be registered to the same PSN account with Remote Play enabled. Local registration requires the PS5 to be awake and showing its current code.", 11, 0xFF75819A, false);
+        content.addView(note, top(18));
+
+        dialog.setContentView(page);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
     }
 
     private void showPairingPinDialog() {
