@@ -264,15 +264,15 @@ public final class MainActivity extends Activity {
             } catch (Throwable error) {
                 keystoreReady = false;
             }
-            startupMessage = runtimeMessage + "\\n" + (keystoreReady
+            startupMessage = runtimeMessage + "\n" + (keystoreReady
                     ? "Keystore encryption test passed; PSN credentials, console pairings and Watch Party device identity use encrypted persistent storage."
                     : "WARNING: Android Keystore secure storage is unavailable.");
             ready = true;
         } catch (Throwable error) {
             String detail = error.getMessage();
             if (detail == null || detail.trim().isEmpty()) detail = error.getClass().getSimpleName();
-            startupMessage = "Remote Play runtime could not start.\\n" + detail
-                    + "\\nPlease keep this screen open and share this error if it persists.";
+            startupMessage = "Remote Play runtime could not start.\n" + detail
+                    + "\nPlease keep this screen open and share this error if it persists.";
         }
         final boolean initialized = ready;
         final String message = startupMessage;
@@ -1956,7 +1956,7 @@ public final class MainActivity extends Activity {
                         String username = item.optString("username", "Guest");
                         String message = item.optString("message", "");
                         if (!message.isEmpty()) {
-                            if (transcript.length() > 0) transcript.append("\\n");
+                            if (transcript.length() > 0) transcript.append("\n");
                             transcript.append(username).append(": ").append(message);
                         }
                     }
@@ -2284,7 +2284,7 @@ public final class MainActivity extends Activity {
                 for (int i = Math.max(0, messages.length() - 25); i < messages.length(); i++) {
                     org.json.JSONObject item = messages.optJSONObject(i);
                     if (item == null) continue;
-                    if (transcript.length() > 0) transcript.append("\\n");
+                    if (transcript.length() > 0) transcript.append("\n");
                     transcript.append(item.optString("username", "Guest")).append(": ")
                             .append(item.optString("message", ""));
                 }
