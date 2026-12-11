@@ -68,7 +68,7 @@ public final class MainActivity extends Activity {
     private native int nativeQueueVideoFrame(byte[] frame, boolean render);
     private native void nativeStopDecoder();
     private native void nativeReleaseSurface();
-    private native String nativeStartRemotePlay(Surface surface, int height, int fps, int bitrateKbps, boolean overInternet);
+    private native String nativeStartRemotePlay(Surface surface, int height, int fps, int bitrateKbps, boolean overInternet, boolean audioEnabled, boolean reconnectAfterDrop);
     private native String nativeStopRemotePlay();
     private native String nativeSessionStatus();
     private native boolean nativeSendControllerState(int seat, int buttons, int leftX, int leftY, int rightX, int rightY, int l2, int r2);
@@ -1321,8 +1321,8 @@ public final class MainActivity extends Activity {
 
         LinearLayout audio = settingsSection(content, "DECODING & AUDIO");
         audio.addView(text("Hardware H.264 decoding is used by the current Android video path.", 12, 0xFF9DA8C0, false), top(8));
-        addSettingsSwitchRow(audio, "Stream audio", "Enable audio with the Remote Play stream", "audio_enabled", true);
-        addSettingsSliderRow(audio, "Audio output buffer", "Lower values reduce delay but may crackle", "audio_buffer_ms", 5, 100, 5, " ms");
+        addSettingsSwitchRow(audio, "Stream audio", "Enable or mute Remote Play audio", "audio_enabled", true);
+        audio.addView(text("Audio uses Android's low-latency AAudio output path. Buffer sizing is managed by the system in this build.", 11, 0xFF9DA8C0, false), top(8));
 
         LinearLayout controllers = settingsSection(content, "CONTROLLERS");
         controllers.addView(text("Touch controls and standard Android gamepads are supported. Adaptive triggers, streamed haptics and gyro forwarding are not currently exposed.", 12, 0xFF9DA8C0, false), top(8));
@@ -2605,8 +2605,11 @@ public final class MainActivity extends Activity {
         int height=prefs.getInt("resolution",1080), fps=prefs.getInt("fps",60), bitrateKbps=prefs.getInt("bitrate",20000);
         playerDisplayMode=prefs.getString("screen_mode","Native Aspect"); playerVisualFilter=prefs.getString("visual_filter","Original");
         playerStatsVisible=prefs.getBoolean("show_stats",true); twoControllerMode=prefs.getBoolean("two_controllers",false);
+        boolean audioEnabled = prefs.getBoolean("audio_enabled", true);
+        boolean reconnectAfterDrop = prefs.getBoolean("reconnect", true);
         worker.execute(() -> {
-            String result = nativeStartRemotePlay(surface, height, fps, bitrateKbps, "remote".equals(connectionMode));
+            String result = nativeStartRemotePlay(surface, height, fps, bitrateKbps,
+                    "remote".equals(connectionMode), audioEnabled, reconnectAfterDrop);
             runOnUiThread(() -> {
                 if (playerStatus != null) playerStatus.setText(result);
                 if (status != null) status.setText(result);
