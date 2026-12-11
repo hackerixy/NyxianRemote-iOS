@@ -370,6 +370,17 @@ public final class MainActivity extends Activity {
         header.addView(remote, remoteLp);
         View headerSpacer = new View(this);
         header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1));
+        Button settingsShortcut = button("⚙");
+        settingsShortcut.setTextSize(19);
+        settingsShortcut.setMinWidth(dp(42));
+        settingsShortcut.setMinimumWidth(dp(42));
+        settingsShortcut.setWidth(dp(42));
+        settingsShortcut.setHeight(dp(42));
+        settingsShortcut.setContentDescription("Open Settings");
+        settingsShortcut.setBackground(rounded(0x1AFFFFFF, 0x22FFFFFF, 24));
+        settingsShortcut.setOnClickListener(v -> showStreamingSettingsDialog());
+        header.addView(settingsShortcut);
+
         Button addConsole = button("+");
         addConsole.setTextSize(20);
         addConsole.setMinWidth(dp(42));
@@ -378,7 +389,9 @@ public final class MainActivity extends Activity {
         addConsole.setHeight(dp(42));
         addConsole.setBackground(rounded(0x1AFFFFFF, 0x22FFFFFF, 24));
         addConsole.setOnClickListener(v -> showEditConsoleDialog());
-        header.addView(addConsole);
+        LinearLayout.LayoutParams addConsoleLp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        addConsoleLp.leftMargin = dp(8);
+        header.addView(addConsole, addConsoleLp);
         root.addView(header);
 
         // iOS hero.
