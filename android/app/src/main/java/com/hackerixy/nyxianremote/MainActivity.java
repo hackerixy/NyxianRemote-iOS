@@ -51,9 +51,8 @@ import com.google.zxing.qrcode.QRCodeWriter;
 
 public final class MainActivity extends Activity {
     private static boolean runtimeInitialized = false;
-    // Preserve the proven Android load order before Activity/UI construction.
-    static { System.loadLibrary("nyxian_discovery"); }
-    static { System.loadLibrary("nyxian_decoder"); }
+    // Load native libraries after the first UI frame. A linker/ABI failure
+    // must be reported on-screen instead of aborting Activity class loading.
     private volatile boolean nativeReady = false;
     private volatile String nativeStartupError = "Native runtime is still initializing.";
     private static native String nativeDiscover();
@@ -252,6 +251,10 @@ public final class MainActivity extends Activity {
         String startupMessage;
         boolean ready = false;
         try {
+            // Preserve dependency order, but keep linker failures inside the
+            // guarded worker path so they can be shown in the UI.
+            System.loadLibrary("nyxian_discovery");
+            System.loadLibrary("nyxian_decoder");
             String runtimeMessage = nativeInitialize(getApplicationContext());
             if (runtimeMessage == null || runtimeMessage.trim().isEmpty()) {
                 throw new IllegalStateException("Native runtime returned an empty initialization result.");
