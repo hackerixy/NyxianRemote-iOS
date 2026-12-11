@@ -627,14 +627,70 @@ auto AndroidRuntime::sign_in_with_qr(
   }
   auto result = engine_->users().sign_in_with_qr(
       *device_id_, correlation_id, {},
-      [observer = std::move(observer)](const libchiaking::users::QrSignInState& qr) {
+      [observer](const libchiaking::users::QrSignInState& qr) {
         if (observer) observer(static_cast<int>(qr.step()),
             std::string(qr.approval_url()), std::string(qr.user_code()));
       },
       libchiaking::users::QrSignInOptions{}.device_name("Nyxian Remote"));
-  if (!result) return "PSN sign-in failed. Please try again.";
+  if (!result) {
+    const auto& failure = result.error();
+    std::string message = "PlayStation QR sign-in failed";
+    if (!failure.step().empty()) message += " at " + std::string(failure.step());
+    message += ": " + std::string(failure.cause()) + " [" + std::string(failure.name());
+    if (failure.http_status() != 0)
+      message += ", HTTP " + std::to_string(failure.http_status());
+    message += "].";
+    if (observer) observer(4, {}, message);
+    return message;
+  }
+
   signed_in_user_ = *result;
-  return "PSN account signed in successfully.";
+  if (observer) observer(5, {}, "Signed in. Checking PS5 consoles on this account…");
+
+  auto account_consoles = engine_->consoles().consoles_on_account(
+      *signed_in_user_, libchiaking::consoles::Generation::ps5,
+      libchiaking::platform::StopToken{});
+  if (!account_consoles) {
+    const auto& failure = account_consoles.error();
+    std::string message = "PSN sign-in succeeded, but PS5 account lookup failed.";
+    if (failure.http_status != 0)
+      message += " PlayStation HTTP status: " + std::to_string(failure.http_status) + ".";
+    if (observer) observer(4, {}, message);
+    return message;
+  }
+
+  const auto selected = std::find_if(account_consoles->begin(), account_consoles->end(),
+      [](const libchiaking::consoles::AccountConsole& console) {
+        return console.remote_play_enabled();
+      });
+  if (selected == account_consoles->end()) {
+    const std::string message = account_consoles->empty()
+        ? "No PS5 is registered to this PlayStation Network account."
+        : "No PS5 with Remote Play enabled was found. Enable Remote Play on your console.";
+    if (observer) observer(4, {}, message);
+    return message;
+  }
+
+  if (observer) observer(6, {}, "PS5 found. Pairing securely through PlayStation Network…");
+  auto paired = engine_->consoles().pair_over_the_internet(
+      *signed_in_user_, *selected, nullptr, libchiaking::platform::StopToken{});
+  if (!paired) {
+    const auto& failure = paired.error();
+    std::string message = "PSN sign-in and console discovery succeeded, but internet pairing failed (Chiaki error "
+        + std::to_string(static_cast<unsigned>(failure.reason)) + ").";
+    if (failure.http_status)
+      message += " HTTP " + std::to_string(*failure.http_status) + ".";
+    if (failure.ps_reason)
+      message += " PlayStation reason " + std::to_string(*failure.ps_reason) + ".";
+    if (observer) observer(4, {}, message);
+    return message;
+  }
+
+  paired_console_ = *paired;
+  if (observer) observer(7, {}, "PlayStation Network pairing completed successfully.");
+  const std::string console_name = paired_console_->name();
+  return "PS5 successfully paired through PlayStation Network"
+      + (console_name.empty() ? std::string(".") : ": " + console_name + ".");
 }
 
 
