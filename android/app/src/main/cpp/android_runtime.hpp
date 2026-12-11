@@ -30,6 +30,7 @@ class AndroidRuntime {
   auto operator=(const AndroidRuntime&) -> AndroidRuntime& = delete;
 
   auto status() const -> const std::string& { return status_; }
+  auto has_paired_console() const noexcept -> bool { return static_cast<bool>(paired_console_); }
   auto sign_in_with_qr(std::string_view correlation_id,
       std::function<void(int, std::string, std::string)> observer) -> std::string;
   auto pair_at_home(std::string_view host, std::string_view pin) -> std::string;
