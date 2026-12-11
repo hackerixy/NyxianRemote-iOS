@@ -951,6 +951,13 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeInitialize(
 }
 
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeHasPairedConsole(
+    JNIEnv*, jobject) {
+  return nyxian::android::initialize_runtime().has_paired_console()
+      ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_hackerixy_nyxianremote_MainActivity_nativePairAtHome(
     JNIEnv* env, jobject, jstring host, jstring pin) {
