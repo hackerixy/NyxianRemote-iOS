@@ -260,7 +260,9 @@ public final class MainActivity extends Activity {
                 throw new IllegalStateException("Native runtime returned an empty initialization result.");
             }
             if (runtimeMessage.startsWith("Android Keystore bridge initialization failed.")
-                    || runtimeMessage.startsWith("Chiaki-ng startup failed:")) {
+                    || runtimeMessage.startsWith("Chiaki-ng startup failed:")
+                    || runtimeMessage.startsWith("Chiaki-ng native startup exception:")
+                    || runtimeMessage.startsWith("Chiaki-ng native startup failed")) {
                 throw new IllegalStateException(runtimeMessage);
             }
             boolean keystoreReady;
