@@ -10,10 +10,6 @@
         android:supportsRtl="true">
         <activity
             android:name=".MainActivity"
-            android:exported="false"
-            android:screenOrientation="unspecified" />
-        <activity
-            android:name=".LaunchActivity"
             android:exported="true"
             android:screenOrientation="unspecified">
             <intent-filter>
