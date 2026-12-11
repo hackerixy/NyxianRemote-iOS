@@ -200,6 +200,7 @@ public final class MainActivity extends Activity {
     private final Runnable hidePlayerHud = () -> { if (playerMode) setPlayerHudVisible(false); };
     private ScaleGestureDetector playerScaleDetector;
     private TextView status, consoleTitle, consoleDetails, consoleBadge, qrDetails, watchPartyDetails;
+    private Button initializeRuntimeButton;
     private WatchPartyRtcService watchPartyRtc;
     private boolean watchPartyRtcHost = false;
     private boolean watchPartyGuestControlGranted = false;
@@ -239,17 +240,16 @@ public final class MainActivity extends Activity {
         connectionMode = prefs.getString("connection_mode", "local");
         buildUI();
         refreshConsole();
-        setInteractiveEnabled(root, false);
-        status.setText("Home screen ready. Preparing secure Remote Play runtime…");
-        // Do not start native library loading in parallel with the first Activity
-        // layout/draw. A fatal linker/native initialization failure can otherwise
-        // terminate the process before Android has presented even one UI frame.
-        // Post from the attached root and wait briefly so the home screen is visible.
-        root.post(() -> root.postDelayed(() -> {
-            if (!isFinishing() && !isDestroyed()) {
-                worker.execute(() -> initializeNativeRuntime());
-            }
-        }, 1200));
+        // Keep the Java home screen independent from native engine startup.
+        // The previous automatic startup could terminate the entire process if
+        // Chiaki/native code hit a fatal signal (which Java cannot catch).
+        // Users can still browse settings and console setup before opting in.
+        setInteractiveEnabled(root, true);
+        status.setText("Home screen ready. Remote Play engine has not been started.");
+        if (initializeRuntimeButton != null) {
+            initializeRuntimeButton.setVisibility(View.VISIBLE);
+            initializeRuntimeButton.setEnabled(true);
+        }
     }
 
     private void initializeNativeRuntime() {
@@ -293,7 +293,15 @@ public final class MainActivity extends Activity {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             status.setText(message);
-            setInteractiveEnabled(root, initialized);
+            // A failed engine must not disable the whole Java UI; allow retry
+            // and keep console editing/settings available.
+            setInteractiveEnabled(root, true);
+            if (initializeRuntimeButton != null) {
+                initializeRuntimeButton.setVisibility(initialized ? View.GONE : View.VISIBLE);
+                initializeRuntimeButton.setEnabled(!initialized);
+                initializeRuntimeButton.setText(initialized
+                        ? "ENGINE READY" : "RETRY ENGINE STARTUP");
+            }
             if (initialized) refreshConsole();
         });
     }
@@ -538,6 +546,18 @@ public final class MainActivity extends Activity {
         statusTextLp.leftMargin = dp(12);
         statusCard.addView(status, statusTextLp);
         network.addView(statusCard, top(12));
+        initializeRuntimeButton = button("START REMOTE PLAY ENGINE");
+        initializeRuntimeButton.setTextSize(13);
+        initializeRuntimeButton.setMinHeight(dp(46));
+        initializeRuntimeButton.setBackground(rounded(0xFF2866D9, 0xFF2866D9, 13));
+        initializeRuntimeButton.setOnClickListener(v -> {
+            if (nativeReady) return;
+            initializeRuntimeButton.setEnabled(false);
+            initializeRuntimeButton.setText("STARTING ENGINE…");
+            status.setText("Loading native libraries and starting Chiaki-ng…");
+            worker.execute(() -> initializeNativeRuntime());
+        });
+        network.addView(initializeRuntimeButton, top(12));
         root.addView(network, top(22));
 
         LinearLayout engine = column();
