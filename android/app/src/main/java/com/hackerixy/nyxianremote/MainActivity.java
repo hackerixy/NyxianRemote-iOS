@@ -588,7 +588,8 @@ public final class MainActivity extends Activity {
         // and duplicate controller row at the bottom of the Android home screen.
         streamSurface = new TextureView(this);
         streamSurface.setOpaque(true);
-        streamSurface.setBackgroundColor(Color.BLACK);
+        // TextureView does not support background drawables. The playerStage
+        // FrameLayout supplies the black video backdrop when the surface is attached.
         streamSurface.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
                 if (activeStreamSurface != null) activeStreamSurface.release();
