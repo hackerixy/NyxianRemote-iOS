@@ -51,9 +51,9 @@ import com.google.zxing.qrcode.QRCodeWriter;
 
 public final class MainActivity extends Activity {
     private static boolean runtimeInitialized = false;
-    static { System.loadLibrary("nyxian_discovery"); }
+    private volatile boolean nativeReady = false;
+    private volatile String nativeStartupError = "Native runtime is still initializing.";
     private static native String nativeDiscover();
-    static { System.loadLibrary("nyxian_decoder"); }
     private static native String nativeInitialize(Context context);
     private native String nativeSignInWithQr(String correlationId);
     private native String nativePairAtHome(String host, String pin);
@@ -237,10 +237,72 @@ public final class MainActivity extends Activity {
         connectionMode = prefs.getString("connection_mode", "local");
         buildUI();
         refreshConsole();
-        status.setText(nativeInitialize(getApplicationContext()) + "\n" +
-                (SecureStore.selfTest(getApplicationContext())
+        setInteractiveEnabled(root, false);
+        status.setText("Preparing secure Remote Play runtime…");
+        // Loading large native libraries and constructing Chiaki's networking,
+        // crypto and storage providers can take several seconds. Never do this
+        // on the Android main thread: an ANR here looked like a startup crash.
+        worker.execute(() -> initializeNativeRuntime());
+    }
+
+    private void initializeNativeRuntime() {
+        String startupMessage;
+        boolean ready = false;
+        try {
+            System.loadLibrary("nyxian_discovery");
+            System.loadLibrary("nyxian_decoder");
+            String runtimeMessage = nativeInitialize(getApplicationContext());
+            if (runtimeMessage == null || runtimeMessage.trim().isEmpty()) {
+                throw new IllegalStateException("Native runtime returned an empty initialization result.");
+            }
+            if (runtimeMessage.startsWith("Android Keystore bridge initialization failed.")) {
+                throw new IllegalStateException(runtimeMessage);
+            }
+            boolean keystoreReady;
+            try {
+                keystoreReady = SecureStore.selfTest(getApplicationContext());
+            } catch (Throwable error) {
+                keystoreReady = false;
+            }
+            startupMessage = runtimeMessage + "\\n" + (keystoreReady
                     ? "Keystore encryption test passed; PSN credentials, console pairings and Watch Party device identity use encrypted persistent storage."
-                    : "WARNING: Android Keystore secure storage is unavailable."));
+                    : "WARNING: Android Keystore secure storage is unavailable.");
+            ready = true;
+        } catch (Throwable error) {
+            String detail = error.getMessage();
+            if (detail == null || detail.trim().isEmpty()) detail = error.getClass().getSimpleName();
+            startupMessage = "Remote Play runtime could not start.\\n" + detail
+                    + "\\nPlease keep this screen open and share this error if it persists.";
+        }
+        final boolean initialized = ready;
+        final String message = startupMessage;
+        nativeReady = initialized;
+        nativeStartupError = initialized ? "" : message;
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            status.setText(message);
+            setInteractiveEnabled(root, initialized);
+            if (initialized) refreshConsole();
+        });
+    }
+
+    private void setInteractiveEnabled(View view, boolean enabled) {
+        if (view == null) return;
+        view.setEnabled(enabled);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                setInteractiveEnabled(group.getChildAt(i), enabled);
+            }
+        }
+    }
+
+    private boolean requireNativeRuntime() {
+        if (nativeReady) return true;
+        String message = nativeStartupError;
+        if (message == null || message.isEmpty()) message = "Remote Play runtime is still initializing.";
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        return false;
     }
 
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
@@ -484,13 +546,13 @@ public final class MainActivity extends Activity {
             @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
                 if (activeStreamSurface != null) activeStreamSurface.release();
                 activeStreamSurface = new Surface(texture);
-                nativeSetSurface(activeStreamSurface);
+                if (nativeReady) nativeSetSurface(activeStreamSurface);
             }
             @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {
-                if (activeStreamSurface != null) nativeSetSurface(activeStreamSurface);
+                if (nativeReady && activeStreamSurface != null) nativeSetSurface(activeStreamSurface);
             }
             @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
-                nativeReleaseSurface();
+                if (nativeReady) nativeReleaseSurface();
                 if (activeStreamSurface != null) { activeStreamSurface.release(); activeStreamSurface = null; }
                 return true;
             }
@@ -849,6 +911,7 @@ public final class MainActivity extends Activity {
     }
 
     private void startConnection() {
+        if (!requireNativeRuntime()) return;
         // Match the iOS launch flow: pairing is checked first, then local-network
         // console availability. Once valid, Start opens the immersive player.
         boolean paired = getSharedPreferences("nyxian", MODE_PRIVATE).getBoolean("paired", false);
@@ -2391,6 +2454,7 @@ public final class MainActivity extends Activity {
     };
 
     private void pairConsole() {
+        if (!requireNativeRuntime()) return;
         String host = savedIp.trim();
         String pin = pairingPinInput == null ? "" : pairingPinInput.getText().toString().trim();
         if (host.isEmpty()) { Toast.makeText(this, "Enter or discover your PS5 IP first.", Toast.LENGTH_LONG).show(); return; }
@@ -2410,6 +2474,7 @@ public final class MainActivity extends Activity {
     }
 
     private void startPsnQrSignIn() {
+        if (!requireNativeRuntime()) return;
         qrImage = new ImageView(this);
         qrImage.setAdjustViewBounds(true);
         qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -2637,9 +2702,11 @@ public final class MainActivity extends Activity {
         if (rtc != null && watchPartyRtcHost) revokeWatchPartyController(rtc);
         watchPartyRtc = null;
         if (rtc != null) rtc.disconnect();
-        nativeStopRemotePlay();
-        nativeStopDecoder();
-        nativeReleaseSurface();
+        if (nativeReady) {
+            try { nativeStopRemotePlay(); } catch (Throwable ignored) {}
+            try { nativeStopDecoder(); } catch (Throwable ignored) {}
+            try { nativeReleaseSurface(); } catch (Throwable ignored) {}
+        }
         super.onDestroy();
         cloudFrameWorker.shutdownNow();
         cloudRelayWorker.shutdownNow();
