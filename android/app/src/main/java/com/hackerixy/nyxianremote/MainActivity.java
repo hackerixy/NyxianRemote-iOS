@@ -27,6 +27,8 @@ import android.view.ScaleGestureDetector;
 import android.content.pm.ActivityInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -35,6 +37,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.Spinner;
+import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.ArrayAdapter;
 import android.widget.FrameLayout;
 import android.os.Handler;
@@ -50,7 +54,7 @@ import com.google.zxing.WriterException;
 import com.google.zxing.qrcode.QRCodeWriter;
 
 public final class MainActivity extends Activity {
-    private static boolean runtimeInitialized = false;
+    private native boolean nativeHasPairedConsole();
     // Load native libraries after the first UI frame. A linker/ABI failure
     // must be reported on-screen instead of aborting Activity class loading.
     private volatile boolean nativeReady = false;
@@ -215,6 +219,8 @@ public final class MainActivity extends Activity {
     private Surface activeStreamSurface;
     private String playerVisualFilter = "Original";
     private ImageView qrImage;
+    private Button qrOpenButton;
+    private Dialog qrDialog;
     private EditText ipInput, pairingPinInput, watchReplyInput, watchCodeInput, watchGuestAccountInput;
     private String savedIp = "";
     private String savedName = "My PlayStation 5";
@@ -228,12 +234,6 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
         var prefs = getSharedPreferences("nyxian", MODE_PRIVATE);
-        // Native Chiaki stores are runtime-only for now; clear the session flag
-        // once per process, not on configuration changes such as rotation.
-        if (!runtimeInitialized) {
-            prefs.edit().putBoolean("paired", false).apply();
-            runtimeInitialized = true;
-        }
         savedIp = prefs.getString("ip", "");
         savedName = prefs.getString("name", "My PlayStation 5");
         connectionMode = prefs.getString("connection_mode", "local");
@@ -266,6 +266,15 @@ public final class MainActivity extends Activity {
                     || runtimeMessage.startsWith("Chiaki-ng native startup failed")) {
                 throw new IllegalStateException(runtimeMessage);
             }
+            boolean restoredPairing = nativeHasPairedConsole();
+            android.content.SharedPreferences.Editor pairingPrefs =
+                    getSharedPreferences("nyxian", MODE_PRIVATE).edit()
+                            .putBoolean("paired", restoredPairing);
+            if (restoredPairing && savedIp.isEmpty()) {
+                pairingPrefs.putString("connection_mode", "remote");
+                connectionMode = "remote";
+            }
+            pairingPrefs.apply();
             boolean keystoreReady;
             try {
                 keystoreReady = SecureStore.selfTest(getApplicationContext());
@@ -906,7 +915,15 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = dp(margin); return p;
     }
     private void refreshConsole() {
-        if (savedIp.isEmpty()) {
+        boolean paired = getSharedPreferences("nyxian", MODE_PRIVATE).getBoolean("paired", false);
+        if (savedIp.isEmpty() && paired) {
+            consoleTitle.setText(savedName == null || savedName.isEmpty() ? "PlayStation 5" : savedName);
+            consoleDetails.setText("Paired through PlayStation Network");
+            if (consoleBadge != null) {
+                consoleBadge.setText("PAIRED");
+                consoleBadge.setTextColor(0xFF5BE28B);
+            }
+        } else if (savedIp.isEmpty()) {
             consoleTitle.setText("No console added");
             consoleDetails.setText("Find your PS5 or add your console address.");
             if (consoleBadge != null) { consoleBadge.setText("NOT ADDED"); consoleBadge.setTextColor(0xFFFFC46B); }
@@ -914,7 +931,6 @@ public final class MainActivity extends Activity {
             consoleTitle.setText(savedName);
             consoleDetails.setText("IP address: " + savedIp);
             if (consoleBadge != null) {
-                boolean paired = getSharedPreferences("nyxian", MODE_PRIVATE).getBoolean("paired", false);
                 consoleBadge.setText(paired ? "PAIRED" : "SAVED");
                 consoleBadge.setTextColor(paired ? 0xFF5BE28B : 0xFFFFD21F);
             }
@@ -1249,33 +1265,218 @@ public final class MainActivity extends Activity {
     }
 
     private void showStreamingSettingsDialog() {
+        Dialog dialog = new Dialog(this);
+        LinearLayout page = column();
+        page.setBackgroundColor(BG);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(16), dp(16), dp(12));
+        TextView heading = text("SETTINGS", 19, Color.WHITE, true);
+        heading.setLetterSpacing(0.12f);
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        Button close = button("Done");
+        close.setMinHeight(dp(40));
+        close.setOnClickListener(v -> dialog.dismiss());
+        header.addView(close);
+        page.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setClipToPadding(false);
+        LinearLayout content = column();
+        content.setPadding(dp(18), dp(8), dp(18), dp(30));
+        scroll.addView(content);
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout profiles = settingsSection(content, "STREAM PROFILES");
+        profiles.addView(text("Save, load and manage your own combinations of stream settings.", 12, 0xFF9DA8C0, false), top(8));
+        Button manageProfiles = button("Manage Stream Profiles");
+        manageProfiles.setOnClickListener(v -> showStreamProfileManager());
+        profiles.addView(manageProfiles, top(12));
+
+        LinearLayout device = settingsSection(content, "DEVICE DISPLAY");
+        addSettingsChoiceRow(device, "Orientation", "Rotate automatically or lock the player", "orientation",
+                new String[]{"Auto", "Portrait", "Landscape"});
+
+        LinearLayout video = settingsSection(content, "VIDEO & FRAME RATE");
+        addSettingsChoiceRow(video, "Resolution", "Requested PS5 stream resolution", "resolution_label",
+                new String[]{"360p", "540p", "720p", "1080p"});
+        addSettingsChoiceRow(video, "Frame rate", "Native stream frame rate", "fps_label",
+                new String[]{"30 FPS", "60 FPS"});
+        addSettingsSliderRow(video, "Video bitrate", "Request range: 2–100 Mbps", "bitrate", 2000, 100000, 1000, " Mbps");
+
+        LinearLayout display = settingsSection(content, "DISPLAY");
+        addSettingsChoiceRow(display, "Screen scaling", "Fit, fill or stretch the video", "screen_mode",
+                new String[]{"Native Aspect", "Fill", "Stretch"});
+        addSettingsSwitchRow(display, "Pinch to zoom", "Pinch and drag to crop or reposition", "pinch_zoom", true);
+        addSettingsChoiceRow(display, "Visual filter", "16 display filters; output-only processing", "visual_filter",
+                new String[]{"Original", "Vivid", "Monochrome", "Noir", "Sepia", "Warm", "Cool", "Cinema",
+                        "Vintage", "Arcade", "Night", "Bright", "Soft", "High Contrast", "Emerald", "Crimson"});
+
+        LinearLayout network = settingsSection(content, "NETWORK & LATENCY");
+        addSettingsChoiceRow(network, "Network profile", "Choose the latency / smoothness preset", "performance",
+                new String[]{"Low Latency", "Balanced", "Smooth"});
+        addSettingsSwitchRow(network, "Reconnect after a stream drop", "Automatically retry after interruptions", "reconnect", true);
+
+        LinearLayout audio = settingsSection(content, "DECODING & AUDIO");
+        audio.addView(text("Hardware H.264 decoding is used by the current Android video path.", 12, 0xFF9DA8C0, false), top(8));
+        addSettingsSwitchRow(audio, "Stream audio", "Enable audio with the Remote Play stream", "audio_enabled", true);
+        addSettingsSliderRow(audio, "Audio output buffer", "Lower values reduce delay but may crackle", "audio_buffer_ms", 5, 100, 5, " ms");
+
+        LinearLayout controllers = settingsSection(content, "CONTROLLERS");
+        controllers.addView(text("Touch controls and standard Android gamepads are supported. Adaptive triggers, streamed haptics and gyro forwarding are not currently exposed.", 12, 0xFF9DA8C0, false), top(8));
+        addSettingsChoiceRow(controllers, "Controller mode", "Single player or local co-op", "controller_mode",
+                new String[]{"One controller", "Two controllers (local co-op)"});
+        addSettingsSwitchRow(controllers, "Show touch controls", "Show the on-screen controller during play", "show_controls", true);
+        addSettingsSliderRow(controllers, "Touch control opacity", "Adjust on-screen control transparency", "controls_opacity", 35, 100, 5, "%");
+
+        LinearLayout hud = settingsSection(content, "IN-STREAM HUD");
+        addSettingsSwitchRow(hud, "Performance overlay", "Show stream performance information", "show_stats", true);
+
+        LinearLayout advanced = settingsSection(content, "EXPERIMENTAL DISPLAY");
+        advanced.addView(text("90/120 FPS generation, HDR10/Dolby Vision, 2D-to-3D conversion and native 4K output are not supported by the current Android streaming engine. Unsupported options are not shown as active controls.", 12, 0xFF9DA8C0, false), top(8));
+
+        TextView footer = text("NYXIAN REMOTE • SETTINGS", 10, 0xFF65708A, true);
+        footer.setGravity(Gravity.CENTER);
+        content.addView(footer, top(24));
+
+        dialog.setContentView(page);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+    }
+
+    private LinearLayout settingsSection(LinearLayout parent, String title) {
+        LinearLayout section = card();
+        section.setPadding(dp(16), dp(16), dp(16), dp(16));
+        section.addView(sectionHeading(title));
+        parent.addView(section, top(14));
+        return section;
+    }
+
+    private void addSettingsChoiceRow(LinearLayout section, String title, String detail,
+                                      String key, String[] choices) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(13), 0, dp(13));
+        LinearLayout labels = column();
+        labels.addView(text(title, 14, Color.WHITE, true));
+        labels.addView(text(detail, 11, 0xFF9DA8C0, false), top(4));
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView value = text(settingsValue(key), 12, 0xFF79A7FF, true);
+        value.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        row.addView(value);
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(v -> chooseSetting(title, choices, key, () -> value.setText(settingsValue(key))));
+        section.addView(row);
+        addSettingsDivider(section);
+    }
+
+    private void addSettingsSwitchRow(LinearLayout section, String title, String detail,
+                                      String key, boolean defaultValue) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), 0, dp(10));
+        LinearLayout labels = column();
+        labels.addView(text(title, 14, Color.WHITE, true));
+        labels.addView(text(detail, 11, 0xFF9DA8C0, false), top(4));
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(getSharedPreferences("nyxian", MODE_PRIVATE).getBoolean(key, defaultValue));
+        toggle.setOnCheckedChangeListener((buttonView, checked) -> {
+            getSharedPreferences("nyxian", MODE_PRIVATE).edit().putBoolean(key, checked).apply();
+            if ("show_stats".equals(key)) {
+                playerStatsVisible = checked;
+                if (playerStats != null) playerStats.setVisibility(checked && playerHudVisible ? View.VISIBLE : View.GONE);
+            } else if ("show_controls".equals(key) && playerControls != null) {
+                playerControls.setVisibility(checked ? View.VISIBLE : View.GONE);
+            }
+        });
+        row.addView(toggle);
+        section.addView(row);
+        addSettingsDivider(section);
+    }
+
+    private void addSettingsSliderRow(LinearLayout section, String title, String detail,
+                                      String key, int min, int max, int step, String suffix) {
+        LinearLayout block = column();
+        block.setPadding(0, dp(12), 0, dp(12));
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        topRow.addView(text(title, 14, Color.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView value = text(settingsSliderValue(key, suffix), 13, 0xFF79A7FF, true);
+        topRow.addView(value);
+        block.addView(topRow);
+        block.addView(text(detail, 11, 0xFF9DA8C0, false), top(4));
+        SeekBar slider = new SeekBar(this);
+        int current = settingsSliderCurrent(key, min);
+        slider.setMax((max - min) / step);
+        slider.setProgress(Math.max(0, Math.min(slider.getMax(), (current - min) / step)));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int selected = min + progress * step;
+                value.setText(settingsSliderFormat(key, selected, suffix));
+                if (fromUser) saveSettingsSlider(key, selected);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        block.addView(slider, top(4));
+        section.addView(block);
+        addSettingsDivider(section);
+    }
+
+    private int settingsSliderCurrent(String key, int fallback) {
         android.content.SharedPreferences p = getSharedPreferences("nyxian", MODE_PRIVATE);
-        String activeProfile = p.getString("active_stream_profile", "");
-        String[] sections = {"PROFILE  •  " + (activeProfile.isEmpty() ? "Default settings" : activeProfile),
-                "Stream preset", "Device display", "Resolution", "Frame rate", "Video bitrate", "Screen scaling",
-                "Pinch to zoom", "Visual filter", "Network profile", "Reconnect", "Stream audio", "Audio buffer",
-                "Controller mode", "Touch controls", "Touch opacity", "Performance overlay", "Experimental display"};
-        new AlertDialog.Builder(this).setTitle("Streaming Settings").setItems(sections, (d, which) -> {
-            if (which == 0) { showStreamProfileManager(); return; }
-            int item = which - 1;
-            if (item == 0) chooseSetting("Stream preset", new String[]{"Low Latency", "Balanced", "Smooth"}, "stream_profile");
-            else if (item == 1) chooseSetting("Orientation", new String[]{"Auto", "Portrait", "Landscape"}, "orientation");
-            else if (item == 2) chooseSetting("Resolution", new String[]{"360p", "540p", "720p", "1080p"}, "resolution_label");
-            else if (item == 3) chooseSetting("Frame rate", new String[]{"30 FPS", "60 FPS"}, "fps_label");
-            else if (item == 4) chooseSetting("Video bitrate", new String[]{"2 Mbps", "5 Mbps", "10 Mbps", "20 Mbps", "40 Mbps", "60 Mbps", "80 Mbps", "100 Mbps"}, "bitrate_label");
-            else if (item == 5) chooseSetting("Screen scaling", new String[]{"Native Aspect", "Fill", "Stretch"}, "screen_mode");
-            else if (item == 6) toggleSetting("Pinch to zoom", "pinch_zoom", true);
-            else if (item == 7) chooseSetting("Visual filter", new String[]{"Original","Vivid","Monochrome","Noir","Sepia","Warm","Cool","Cinema","Vintage","Arcade","Night","Bright","Soft","High Contrast","Emerald","Crimson"}, "visual_filter");
-            else if (item == 8) chooseSetting("Network profile", new String[]{"Low Latency", "Balanced", "Smooth"}, "performance");
-            else if (item == 9) toggleSetting("Reconnect after a stream drop", "reconnect", true);
-            else if (item == 10) toggleSetting("Stream audio", "audio_enabled", true);
-            else if (item == 11) chooseSetting("Audio output buffer", new String[]{"5 ms","10 ms","20 ms","40 ms","60 ms","80 ms","100 ms"}, "audio_buffer_label");
-            else if (item == 12) chooseSetting("Controller mode", new String[]{"One controller", "Two controllers (local co-op)"}, "controller_mode");
-            else if (item == 13) toggleSetting("Show touch controls", "show_controls", true);
-            else if (item == 14) chooseSetting("Touch control opacity", new String[]{"35%","50%","65%","80%","85%","100%"}, "opacity_label");
-            else if (item == 15) toggleSetting("Show performance overlay", "show_stats", true);
-            else new AlertDialog.Builder(this).setTitle("Experimental display").setMessage("90/120 FPS generation, HDR10/Dolby Vision, 2D-to-3D and native 4K output are not supported by the current Android streaming engine.").setPositiveButton("OK", null).show();
-        }).setNegativeButton("CLOSE", null).show();
+        if ("controls_opacity".equals(key)) return Math.round(p.getFloat(key, 0.85f) * 100);
+        return p.getInt(key, "bitrate".equals(key) ? 20000 : "audio_buffer_ms".equals(key) ? 20 : fallback);
+    }
+
+    private String settingsSliderValue(String key, String suffix) {
+        return settingsSliderFormat(key, settingsSliderCurrent(key, "bitrate".equals(key) ? 20000 : 85), suffix);
+    }
+
+    private String settingsSliderFormat(String key, int value, String suffix) {
+        return "bitrate".equals(key) ? String.format(java.util.Locale.US, "%.1f%s", value / 1000.0, suffix)
+                : value + suffix;
+    }
+
+    private void saveSettingsSlider(String key, int value) {
+        android.content.SharedPreferences.Editor edit = getSharedPreferences("nyxian", MODE_PRIVATE).edit();
+        if ("controls_opacity".equals(key)) {
+            edit.putFloat(key, value / 100f).putString("opacity_label", value + "%");
+            if (playerControls != null) playerControls.setAlpha(value / 100f);
+        } else if ("bitrate".equals(key)) {
+            edit.putInt(key, value).putString("bitrate_label", (value / 1000) + " Mbps");
+        } else if ("audio_buffer_ms".equals(key)) {
+            edit.putInt(key, value).putString("audio_buffer_label", value + " ms");
+        }
+        edit.apply();
+    }
+
+    private String settingsValue(String key) {
+        android.content.SharedPreferences p = getSharedPreferences("nyxian", MODE_PRIVATE);
+        if ("resolution_label".equals(key)) return p.getInt("resolution", 1080) + "p";
+        if ("fps_label".equals(key)) return p.getInt("fps", 60) + " FPS";
+        if ("bitrate_label".equals(key)) return (p.getInt("bitrate", 20000) / 1000) + " Mbps";
+        if ("audio_buffer_label".equals(key)) return p.getInt("audio_buffer_ms", 20) + " ms";
+        if ("opacity_label".equals(key)) return Math.round(p.getFloat("controls_opacity", 0.85f) * 100) + "%";
+        if ("controller_mode".equals(key)) return p.getBoolean("two_controllers", false) ? "Two controllers" : "One controller";
+        if ("orientation".equals(key)) return p.getString(key, "Auto");
+        if ("screen_mode".equals(key)) return p.getString(key, "Native Aspect");
+        if ("visual_filter".equals(key)) return p.getString(key, "Original");
+        if ("performance".equals(key) || "stream_profile".equals(key)) return p.getString(key, "Balanced");
+        return p.getString(key, "");
+    }
+
+    private void addSettingsDivider(LinearLayout section) {
+        View divider = new View(this);
+        divider.setBackgroundColor(0x22FFFFFF);
+        section.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
     }
 
     private static final String[] PROFILE_SETTING_KEYS = {
@@ -1380,6 +1581,10 @@ public final class MainActivity extends Activity {
         }
     }
     private void chooseSetting(String title, String[] choices, String key) {
+        chooseSetting(title, choices, key, null);
+    }
+
+    private void chooseSetting(String title, String[] choices, String key, Runnable afterChange) {
         android.content.SharedPreferences p=getSharedPreferences("nyxian",MODE_PRIVATE);
         String current=p.getString(key, choices[0]);
         if ("resolution_label".equals(key)) current=p.getInt("resolution",1080)+"p";
@@ -1404,6 +1609,7 @@ public final class MainActivity extends Activity {
                 Toast.makeText(this, choices[w] + " settings saved for the next session.", Toast.LENGTH_SHORT).show();
             }
             if (playerMode) { applyPlayerDisplayMode(); applyPlayerVisualFilter(); }
+            if (afterChange != null) afterChange.run();
             d.dismiss();
         }).setNegativeButton("CLOSE",null).show();
     }
@@ -2489,20 +2695,43 @@ public final class MainActivity extends Activity {
         qrImage = new ImageView(this);
         qrImage.setAdjustViewBounds(true);
         qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        qrDetails = text("Requesting a sign-in code from PlayStation Network…", 14, Color.WHITE, false);
+        qrImage.setBackgroundColor(Color.WHITE);
+        qrImage.setPadding(dp(10), dp(10), dp(10), dp(10));
+        qrImage.setVisibility(View.GONE);
+        qrDetails = text("Preparing secure PlayStation sign-in…", 14, Color.WHITE, false);
+        qrOpenButton = button("Open PlayStation approval");
+        qrOpenButton.setVisibility(View.GONE);
         LinearLayout content = column();
         content.setPadding(dp(18), dp(8), dp(18), dp(8));
         content.addView(qrImage, new LinearLayout.LayoutParams(-1, dp(230)));
         content.addView(qrDetails, top(10));
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Sign in to PlayStation")
+        content.addView(qrOpenButton, top(10));
+        qrDialog = new AlertDialog.Builder(this).setTitle("Pair PlayStation with PSN")
                 .setView(content).setNegativeButton("Cancel", (d, w) -> d.dismiss()).create();
-        dialog.show();
-        status.setText("Waiting for PlayStation Network sign-in code…");
+        qrDialog.setOnDismissListener(d -> {
+            qrImage = null;
+            qrDetails = null;
+            qrOpenButton = null;
+        });
+        qrDialog.show();
+        status.setText("Starting PlayStation Network sign-in and console pairing…");
         worker.execute(() -> {
             String result = nativeSignInWithQr(UUID.randomUUID().toString());
             runOnUiThread(() -> {
-                status.setText(result);
-                if (qrDetails != null && !isFinishing()) {
+                boolean success = result != null
+                        && result.toLowerCase(java.util.Locale.ROOT).contains("successfully paired");
+                if (success) {
+                    android.content.SharedPreferences.Editor edit =
+                            getSharedPreferences("nyxian", MODE_PRIVATE).edit().putBoolean("paired", true);
+                    if (savedIp.isEmpty()) {
+                        connectionMode = "remote";
+                        edit.putString("connection_mode", "remote");
+                    }
+                    edit.apply();
+                    refreshConsole();
+                }
+                status.setText(result == null ? "PlayStation pairing returned no result." : result);
+                if (qrDetails != null && qrDialog != null && qrDialog.isShowing()) {
                     qrDetails.setText(qrDetails.getText() + "\n\n" + result);
                 }
             });
@@ -2511,10 +2740,14 @@ public final class MainActivity extends Activity {
 
     public void onQrState(int step, String approvalUrl, String userCode) {
         runOnUiThread(() -> {
-            if (isFinishing() || qrDetails == null) return;
+            if (isFinishing() || qrDetails == null || qrDialog == null || !qrDialog.isShowing()) return;
             if (step == 0) {
                 qrDetails.setText("Preparing secure PlayStation sign-in…");
             } else if (step == 1) {
+                if (approvalUrl == null || approvalUrl.trim().isEmpty()) {
+                    qrDetails.setText("PlayStation did not return an approval URL.");
+                    return;
+                }
                 try {
                     int size = dp(220);
                     var matrix = new QRCodeWriter().encode(approvalUrl, BarcodeFormat.QR_CODE, size, size);
@@ -2525,21 +2758,45 @@ public final class MainActivity extends Activity {
                         }
                     }
                     qrImage.setImageBitmap(bitmap);
-                    qrDetails.setText("Scan the QR code with your phone camera.\n\nApproval code: "
+                    qrImage.setVisibility(View.VISIBLE);
+                    qrOpenButton.setVisibility(View.VISIBLE);
+                    qrOpenButton.setOnClickListener(v -> {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(approvalUrl)));
+                        } catch (Exception error) {
+                            Toast.makeText(this, "No browser is available to open the PlayStation approval page.", Toast.LENGTH_LONG).show();
+                        }
+                    });
+                    qrDetails.setText("Scan this code with another device, or open the approval page below.\n\nApproval code: "
                             + userCode + "\n\nWaiting for approval…");
-                    status.setText("Waiting for PSN approval.");
+                    status.setText("Waiting for PlayStation approval.");
                 } catch (WriterException error) {
-                    qrDetails.setText("Open this approval address:\n" + approvalUrl
+                    qrDetails.setText("Could not render the QR code. Use the approval button below.\n\n" + approvalUrl
                             + "\n\nCode: " + userCode);
+                    qrOpenButton.setVisibility(View.VISIBLE);
+                    qrOpenButton.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(approvalUrl))));
                 }
             } else if (step == 2) {
                 qrDetails.setText("Approved. Completing PlayStation sign-in…");
-                status.setText("PSN approved. Signing in…");
+                status.setText("PlayStation approved. Signing in…");
             } else if (step == 3) {
-                qrDetails.setText("PlayStation account signed in.");
-                status.setText("PlayStation account signed in.");
+                qrDetails.setText("Signed in. Checking your registered PS5 consoles…");
+                status.setText("PlayStation account signed in. Finding your PS5…");
             } else if (step == 4) {
-                qrDetails.setText("PlayStation sign-in failed. Please try again.");
+                qrDetails.setText(userCode == null || userCode.isEmpty()
+                        ? "PlayStation sign-in or console pairing failed. See the detailed result below."
+                        : userCode);
+            } else if (step == 5) {
+                qrDetails.setText("Signed in. Checking PS5 consoles registered to this account…");
+            } else if (step == 6) {
+                qrDetails.setText("PS5 found. Pairing securely through PlayStation Network…");
+                status.setText("Pairing with your PS5 through PlayStation Network…");
+            } else if (step == 7) {
+                qrDetails.setText("PlayStation Network pairing completed successfully.");
+                getSharedPreferences("nyxian", MODE_PRIVATE).edit().putBoolean("paired", true)
+                        .putString("connection_mode", savedIp.isEmpty() ? "remote" : connectionMode).apply();
+                if (savedIp.isEmpty()) connectionMode = "remote";
+                refreshConsole();
             }
         });
     }
