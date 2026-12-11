@@ -240,11 +240,16 @@ public final class MainActivity extends Activity {
         buildUI();
         refreshConsole();
         setInteractiveEnabled(root, false);
-        status.setText("Preparing secure Remote Play runtime…");
-        // Loading large native libraries and constructing Chiaki's networking,
-        // crypto and storage providers can take several seconds. Never do this
-        // on the Android main thread: an ANR here looked like a startup crash.
-        worker.execute(() -> initializeNativeRuntime());
+        status.setText("Home screen ready. Preparing secure Remote Play runtime…");
+        // Do not start native library loading in parallel with the first Activity
+        // layout/draw. A fatal linker/native initialization failure can otherwise
+        // terminate the process before Android has presented even one UI frame.
+        // Post from the attached root and wait briefly so the home screen is visible.
+        root.post(() -> root.postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                worker.execute(() -> initializeNativeRuntime());
+            }
+        }, 1200));
     }
 
     private void initializeNativeRuntime() {
