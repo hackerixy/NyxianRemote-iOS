@@ -2893,10 +2893,21 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Enter a valid IPv4 address.", Toast.LENGTH_SHORT).show(); return;
         }
         savedIp = ip; savedName = name;
-        getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("ip", ip).putString("name", name).putBoolean("paired", false).apply();
+        android.content.SharedPreferences preferences = getSharedPreferences("nyxian", MODE_PRIVATE);
+        // Saving or discovering a local address must not erase an existing PSN
+        // pairing. The native engine is authoritative once it has initialized.
+        boolean paired = preferences.getBoolean("paired", false);
+        if (nativeReady) {
+            try { paired = nativeHasPairedConsole(); } catch (Throwable ignored) {}
+        }
+        preferences.edit().putString("ip", ip).putString("name", name)
+                .putBoolean("paired", paired).apply();
         View focused = getCurrentFocus();
         if (focused != null) ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focused.getWindowToken(), 0);
-        refreshConsole(); status.setText("Console saved. Sign in to PSN, pair this PS5, then start Remote Play.");
+        refreshConsole();
+        status.setText(paired
+                ? "Console address saved. Your PlayStation Network pairing is preserved."
+                : "Console saved. Sign in to PSN, pair this PS5, then start Remote Play.");
     }
 
 
