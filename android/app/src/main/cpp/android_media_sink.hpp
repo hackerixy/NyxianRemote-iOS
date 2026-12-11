@@ -24,7 +24,7 @@ namespace nyxian::android {
 /// as a dropped frame so Chiaki-ng can request recovery.
 class AndroidMediaSink final : public libchiaking::media::MediaSink {
  public:
-  explicit AndroidMediaSink(ANativeWindow* window);
+  explicit AndroidMediaSink(ANativeWindow* window, bool audio_enabled = true);
   ~AndroidMediaSink() override;
 
   AndroidMediaSink(const AndroidMediaSink&) = delete;
@@ -57,6 +57,7 @@ class AndroidMediaSink final : public libchiaking::media::MediaSink {
 
   std::mutex mutex_;
   ANativeWindow* window_{};
+  bool audio_enabled_{true};
   AMediaCodec* codec_{};
   std::uint32_t fps_{60};
   std::uint32_t width_{};
