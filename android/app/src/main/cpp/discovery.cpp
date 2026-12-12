@@ -55,7 +55,7 @@ bool parse(const std::string& response, std::string& name, std::string& id) {
     return version == kProtocol && lower(type) == "ps5" && !id.empty();
 }
 bool sendSearch(int fd, const sockaddr_in& address) {
-    static constexpr char packet[] = "SRCH * HTTP/1.1\ndevice-discovery-protocol-version:00030010\n";
+    static constexpr char packet[] = "SRCH * HTTP/1.1\r\ndevice-discovery-protocol-version:00030010\r\n\r\n";
     return sendto(fd, packet, sizeof(packet) - 1, 0,
                   reinterpret_cast<const sockaddr*>(&address), sizeof(address))
         == static_cast<ssize_t>(sizeof(packet) - 1);
