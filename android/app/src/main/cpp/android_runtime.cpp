@@ -1248,6 +1248,18 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeFindMyPs5(
   }
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeSelectPsnConsole(
+    JNIEnv* env, jobject, jstring device_uid) {
+  if (!device_uid) return JNI_FALSE;
+  const char* chars = env->GetStringUTFChars(device_uid, nullptr);
+  if (!chars) return JNI_FALSE;
+  const std::string value{chars};
+  env->ReleaseStringUTFChars(device_uid, chars);
+  return nyxian::android::initialize_runtime().select_psn_console(value)
+      ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_hackerixy_nyxianremote_MainActivity_nativePairAtHome(
     JNIEnv* env, jobject, jstring host, jstring pin) {
