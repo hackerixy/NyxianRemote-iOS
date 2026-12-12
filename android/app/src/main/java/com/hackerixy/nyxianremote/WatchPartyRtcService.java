@@ -179,6 +179,15 @@ final class WatchPartyRtcService {
         });
     }
 
+    private void publishRemoteTrack(VideoTrack track) {
+        if (track == null || closed.get()) return;
+        // Store the track before notifying the Activity. ICE can deliver a
+        // track before the Activity has assigned this service to watchPartyRtc;
+        // keeping it here lets attachCurrentTrack recover that callback race.
+        remoteTrack = track;
+        if (listener != null) listener.onRemoteTrack(track);
+    }
+
     private boolean isCurrentRoom(JSONObject payload) {
         String eventRoom = payload.optString("partyId", roomId);
         return roomId != null && roomId.equals(eventRoom);
@@ -219,19 +228,18 @@ final class WatchPartyRtcService {
             }
             @Override public void onIceCandidatesRemoved(IceCandidate[] candidates) {}
             @Override public void onAddStream(MediaStream stream) {
-                if (!stream.videoTracks.isEmpty() && listener != null)
-                    listener.onRemoteTrack(stream.videoTracks.get(0));
+                if (!stream.videoTracks.isEmpty()) publishRemoteTrack(stream.videoTracks.get(0));
             }
-            @Override public void onRemoveStream(MediaStream stream) {}
+            @Override public void onRemoveStream(MediaStream stream) { remoteTrack = null; peerConnected = false; }
             @Override public void onDataChannel(DataChannel channel) { attachChannel(channel); }
             @Override public void onRenegotiationNeeded() {}
             @Override public void onAddTrack(RtpReceiver receiver, MediaStream[] streams) {
-                if (receiver.track() instanceof VideoTrack && listener != null)
-                    listener.onRemoteTrack((VideoTrack) receiver.track());
+                if (receiver.track() instanceof VideoTrack)
+                    publishRemoteTrack((VideoTrack) receiver.track());
             }
             @Override public void onTrack(RtpTransceiver transceiver) {
-                if (transceiver.getReceiver().track() instanceof VideoTrack && listener != null)
-                    listener.onRemoteTrack((VideoTrack) transceiver.getReceiver().track());
+                if (transceiver.getReceiver().track() instanceof VideoTrack)
+                    publishRemoteTrack((VideoTrack) transceiver.getReceiver().track());
             }
         });
         if (peer == null) { state("Could not create WebRTC connection"); return; }
