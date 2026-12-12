@@ -1289,9 +1289,6 @@ public final class MainActivity extends Activity {
         playerStage.addOnLayoutChangeListener((v, layoutLeft, layoutTop, layoutRight, layoutBottom, oldLeft, oldTop, oldRight, oldBottom) -> applyPlayerDisplayMode());
         applyPlayerDisplayMode();
         applyPlayerVisualFilter();
-        String savedOrientation=playerPrefs.getString("orientation","Auto");
-        setRequestedOrientation("Portrait".equals(savedOrientation)?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:
-                "Landscape".equals(savedOrientation)?ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         setPlayerHudVisible(true);
         scheduleHudHide();
     }
