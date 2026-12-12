@@ -3,6 +3,8 @@ package com.hackerixy.nyxianremote;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
 
 import org.json.JSONObject;
 import org.webrtc.*;
@@ -44,6 +46,9 @@ final class WatchPartyRtcService {
     private Socket socket;
     private String roomId;
     private boolean makingOffer;
+    private boolean joinedRoom;
+    private boolean viewerPresent;
+    private final Handler signalingHandler = new Handler(Looper.getMainLooper());
 
     WatchPartyRtcService(Context context, String roomId, String token, boolean host, Listener listener) {
         this.context = context.getApplicationContext();
@@ -88,13 +93,23 @@ final class WatchPartyRtcService {
             state("Connected to signaling");
             JSONObject payload = new JSONObject();
             try { payload.put("partyId", roomId); } catch (Exception ignored) {}
+            AtomicBoolean ackResolved = new AtomicBoolean(false);
+            Runnable ackTimeout = () -> {
+                if (ackResolved.compareAndSet(false, true))
+                    state("Joining the Watch Party signaling room timed out. Check the network and retry.");
+            };
+            signalingHandler.postDelayed(ackTimeout, 8000);
             socket.emit("party:join", new Object[]{payload}, ack -> {
+                if (!ackResolved.compareAndSet(false, true)) return;
+                signalingHandler.removeCallbacks(ackTimeout);
                 boolean ok = ack != null && ack.length > 0 && ack[0] instanceof JSONObject
                         && ((JSONObject) ack[0]).optBoolean("ok", false);
-                if (!ok) { state("Could not join live signal room"); return; }
+                if (!ok) { state("Could not join live signal room. The invite may have expired."); return; }
+                joinedRoom = true;
                 if (host) {
                     preparePeer();
-                    state("Signaling ready — waiting for viewer…");
+                    if (viewerPresent) makeOffer();
+                    else state("Signaling ready — waiting for viewer…");
                 }
             });
         });
@@ -102,18 +117,28 @@ final class WatchPartyRtcService {
             if (!host || args == null || args.length == 0 || !(args[0] instanceof JSONObject)) return;
             JSONObject value = (JSONObject) args[0];
             if (value.optInt("activeCount", 0) >= 2) {
+                viewerPresent = true;
                 preparePeer();
-                makeOffer();
-            } else state("Signaling ready — waiting for viewer…");
+                if (joinedRoom) makeOffer();
+                else state("Viewer joined — waiting for signaling room confirmation…");
+            } else {
+                viewerPresent = false;
+                state("Signaling ready — waiting for viewer…");
+            }
         });
         socket.on("rtc:offer", args -> {
             if (host || args == null || args.length == 0 || !(args[0] instanceof JSONObject)) return;
-            receiveOffer(((JSONObject) args[0]).optString("sdp", ""));
+            JSONObject payload = (JSONObject) args[0];
+            if (!isCurrentRoom(payload)) return;
+            receiveOffer(payload.optString("sdp", ""));
         });
         socket.on("rtc:answer", args -> {
             if (!host || peer == null || args == null || args.length == 0
                     || !(args[0] instanceof JSONObject)) return;
-            String sdp = ((JSONObject) args[0]).optString("sdp", "");
+            JSONObject payload = (JSONObject) args[0];
+            if (!isCurrentRoom(payload)) return;
+            String sdp = payload.optString("sdp", "");
+            if (sdp.isEmpty()) { state("Viewer sent an empty WebRTC answer."); return; }
             peer.setRemoteDescription(new SdpObserverAdapter() {
                 @Override public void onSetSuccess() { flushIce(); state("Negotiating secure video…"); }
                 @Override public void onSetFailure(String error) { state("Could not apply viewer answer: " + error); }
@@ -121,14 +146,19 @@ final class WatchPartyRtcService {
         });
         socket.on("rtc:ice", args -> {
             if (args == null || args.length == 0 || !(args[0] instanceof JSONObject)) return;
-            JSONObject value = ((JSONObject) args[0]).optJSONObject("candidate");
+            JSONObject payload = (JSONObject) args[0];
+            if (!isCurrentRoom(payload)) return;
+            JSONObject value = payload.optJSONObject("candidate");
             if (value == null) return;
+            String candidateText = value.optString("candidate", "");
+            if (candidateText.isEmpty()) return;
             IceCandidate candidate = new IceCandidate(value.optString("sdpMid", null),
-                    value.optInt("sdpMLineIndex", 0), value.optString("candidate", ""));
+                    value.optInt("sdpMLineIndex", 0), candidateText);
             addIce(candidate);
         });
         socket.on("rtc:hangup", args -> {
             resetPeer();
+            viewerPresent = false;
             state("Viewer disconnected");
         });
         socket.on("server:error", args -> {
@@ -136,15 +166,26 @@ final class WatchPartyRtcService {
                     ? ((JSONObject) args[0]).optString("message", "Signaling rejected") : "Signaling rejected";
             state(message);
         });
-        socket.on(Socket.EVENT_DISCONNECT, args -> state("Signaling disconnected — reconnecting…"));
-        socket.on(Socket.EVENT_CONNECT_ERROR, args -> state("Signaling connection error"));
+        socket.on(Socket.EVENT_DISCONNECT, args -> {
+            joinedRoom = false;
+            state("Signaling disconnected — reconnecting…");
+        });
+        socket.on(Socket.EVENT_CONNECT_ERROR, args -> {
+            String detail = args != null && args.length > 0 ? String.valueOf(args[0]) : "network unavailable";
+            state("Signaling connection error: " + detail);
+        });
     }
 
+    private boolean isCurrentRoom(JSONObject payload) {
+        String eventRoom = payload.optString("partyId", roomId);
+        return roomId != null && roomId.equals(eventRoom);
+    }
     private synchronized void preparePeer() {
         if (peer != null || factory == null || closed.get()) return;
         PeerConnection.RTCConfiguration config = new PeerConnection.RTCConfiguration(Arrays.asList(
                 PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
-                PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer()));
+                PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
+                PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()));
         config.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN;
         peer = factory.createPeerConnection(config, new PeerConnection.Observer() {
             @Override public void onSignalingChange(PeerConnection.SignalingState state) {}
@@ -152,9 +193,9 @@ final class WatchPartyRtcService {
                 if (state == PeerConnection.IceConnectionState.CONNECTED
                         || state == PeerConnection.IceConnectionState.COMPLETED) state("WebRTC video connected");
                 else if (state == PeerConnection.IceConnectionState.DISCONNECTED)
-                    state("WebRTC connection disconnected; waiting for recovery");
+                    state("WebRTC connection disconnected; JPEG relay fallback is active while recovery is attempted");
                 else if (state == PeerConnection.IceConnectionState.FAILED)
-                    state("WebRTC connection failed; JPEG fallback remains available");
+                    state("WebRTC connection failed; JPEG relay fallback remains available");
             }
             @Override public void onStandardizedIceConnectionChange(PeerConnection.IceConnectionState state) {}
             @Override public void onConnectionChange(PeerConnection.PeerConnectionState state) {}
@@ -169,7 +210,7 @@ final class WatchPartyRtcService {
                     value.put("sdpMLineIndex", candidate.sdpMLineIndex);
                     item.put("partyId", roomId);
                     item.put("candidate", value);
-                    socket.emit("rtc:ice", item);
+                    if (socket != null && socket.connected()) socket.emit("rtc:ice", item);
                 } catch (Exception ignored) {}
             }
             @Override public void onIceCandidatesRemoved(IceCandidate[] candidates) {}
@@ -263,12 +304,12 @@ final class WatchPartyRtcService {
         }, new SessionDescription(SessionDescription.Type.OFFER, sdp));
     }
 
-    private void addIce(IceCandidate candidate) {
+    private synchronized void addIce(IceCandidate candidate) {
         if (peer == null || peer.getRemoteDescription() == null) pendingIce.add(candidate);
         else peer.addIceCandidate(candidate);
     }
 
-    private void flushIce() {
+    private synchronized void flushIce() {
         if (peer == null || peer.getRemoteDescription() == null) return;
         for (IceCandidate candidate : pendingIce) peer.addIceCandidate(candidate);
         pendingIce.clear();
@@ -371,9 +412,12 @@ final class WatchPartyRtcService {
         videoSource = null;
         pendingIce.clear();
         makingOffer = false;
+        joinedRoom = false;
+        viewerPresent = false;
     }
 
     void disconnect() {
+        signalingHandler.removeCallbacksAndMessages(null);
         if (!closed.compareAndSet(false, true)) return;
         try {
             if (socket != null && roomId != null) {
