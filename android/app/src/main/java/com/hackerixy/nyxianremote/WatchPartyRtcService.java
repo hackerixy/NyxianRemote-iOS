@@ -48,6 +48,7 @@ final class WatchPartyRtcService {
     private boolean makingOffer;
     private boolean joinedRoom;
     private boolean viewerPresent;
+    private volatile boolean peerConnected;
     private final Handler signalingHandler = new Handler(Looper.getMainLooper());
 
     WatchPartyRtcService(Context context, String roomId, String token, boolean host, Listener listener) {
@@ -192,8 +193,9 @@ final class WatchPartyRtcService {
         peer = factory.createPeerConnection(config, new PeerConnection.Observer() {
             @Override public void onSignalingChange(PeerConnection.SignalingState state) {}
             @Override public void onIceConnectionChange(PeerConnection.IceConnectionState state) {
-                if (state == PeerConnection.IceConnectionState.CONNECTED
-                        || state == PeerConnection.IceConnectionState.COMPLETED) state("WebRTC video connected");
+                peerConnected = state == PeerConnection.IceConnectionState.CONNECTED
+                        || state == PeerConnection.IceConnectionState.COMPLETED;
+                if (peerConnected) state("WebRTC video connected");
                 else if (state == PeerConnection.IceConnectionState.DISCONNECTED)
                     state("WebRTC connection disconnected; JPEG relay fallback is active while recovery is attempted");
                 else if (state == PeerConnection.IceConnectionState.FAILED)
@@ -352,6 +354,10 @@ final class WatchPartyRtcService {
                 && controlChannel.state() == DataChannel.State.OPEN;
     }
 
+    boolean isConnected() {
+        return !closed.get() && peerConnected;
+    }
+
     void sendControl(JSONObject message) {
         if (!isControlChannelOpen()) return;
         byte[] bytes = message.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
@@ -414,6 +420,7 @@ final class WatchPartyRtcService {
         videoSource = null;
         pendingIce.clear();
         makingOffer = false;
+        peerConnected = false;
         joinedRoom = false;
         viewerPresent = false;
     }
