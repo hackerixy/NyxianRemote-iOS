@@ -168,7 +168,9 @@ final class WatchPartyRtcService {
         });
         socket.on(Socket.EVENT_DISCONNECT, args -> {
             joinedRoom = false;
-            state("Signaling disconnected — reconnecting…");
+            viewerPresent = false;
+            resetPeer();
+            state("Signaling disconnected — reconnecting and rebuilding the peer connection…");
         });
         socket.on(Socket.EVENT_CONNECT_ERROR, args -> {
             String detail = args != null && args.length > 0 ? String.valueOf(args[0]) : "network unavailable";
