@@ -2562,6 +2562,84 @@ public final class MainActivity extends Activity {
             });
         };
 
+        LinearLayout player2SetupPanel = column();
+        player2SetupPanel.setPadding(dp(12), dp(12), dp(12), dp(12));
+        player2SetupPanel.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
+        TextView player2Heading = text("CONTROLLER MODE", 11, 0xFF8FB4FF, true);
+        player2SetupPanel.addView(player2Heading);
+        watchPartyControllerModeSpinner = new Spinner(this);
+        ArrayAdapter<String> controllerModes = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item,
+                new String[]{"Pass Player 1", "2-Player Co-op"});
+        controllerModes.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        watchPartyControllerModeSpinner.setAdapter(controllerModes);
+        watchPartyControllerModeSpinner.setSelection(twoControllerMode ? 1 : 0);
+        player2SetupPanel.addView(watchPartyControllerModeSpinner, top(8));
+        watchPartyPlayer2AccountInput = new EditText(this);
+        watchPartyPlayer2AccountInput.setSingleLine(true);
+        watchPartyPlayer2AccountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        watchPartyPlayer2AccountInput.setHint("Second PSN account ID");
+        watchPartyPlayer2AccountInput.setTextColor(Color.WHITE);
+        watchPartyPlayer2AccountInput.setHintTextColor(0xFF8190AA);
+        watchPartyPlayer2AccountInput.setPadding(dp(12), dp(8), dp(12), dp(8));
+        watchPartyPlayer2AccountInput.setBackground(rounded(0xFF0B1220, 0xFF293B5B, 10));
+        player2SetupPanel.addView(watchPartyPlayer2AccountInput, top(8));
+        Button addPlayer2 = button("ADD PLAYER 2 TO PS5");
+        addPlayer2.setOnClickListener(v -> {
+            String account = watchPartyPlayer2AccountInput.getText().toString().trim();
+            if (account.isEmpty()) {
+                watchPartyPlayer2Status.setText("Enter the second PSN account ID first.");
+                return;
+            }
+            player2SeatReady = false;
+            watchPartyPlayer2Status.setText("Requesting Player 2 seat from the PS5…");
+            worker.execute(() -> {
+                String result = nativeAddLocalPlayer(account);
+                runOnUiThread(() -> {
+                    watchPartyPlayer2Status.setText(result + " Waiting for PS5 confirmation…");
+                    if (result.startsWith("Player 2 join requested.")) monitorPlayer2SeatReady();
+                    else Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+                });
+            });
+        });
+        player2SetupPanel.addView(addPlayer2, top(8));
+        LinearLayout pinRow = new LinearLayout(this);
+        pinRow.setGravity(Gravity.CENTER_VERTICAL);
+        watchPartyPlayer2PinInput = new EditText(this);
+        watchPartyPlayer2PinInput.setSingleLine(true);
+        watchPartyPlayer2PinInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        watchPartyPlayer2PinInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
+        watchPartyPlayer2PinInput.setHint("PS5 profile PIN (4 digits)");
+        watchPartyPlayer2PinInput.setTextColor(Color.WHITE);
+        watchPartyPlayer2PinInput.setHintTextColor(0xFF8190AA);
+        watchPartyPlayer2PinInput.setPadding(dp(12), dp(8), dp(12), dp(8));
+        watchPartyPlayer2PinInput.setBackground(rounded(0xFF0B1220, 0xFF293B5B, 10));
+        pinRow.addView(watchPartyPlayer2PinInput, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        Button submitPlayer2Pin = button("SUBMIT PIN");
+        submitPlayer2Pin.setOnClickListener(v -> {
+            String pin = watchPartyPlayer2PinInput.getText().toString().trim();
+            worker.execute(() -> {
+                String result = nativeEnterSeatPasscode(1, pin);
+                runOnUiThread(() -> {
+                    watchPartyPlayer2PinInput.setText("");
+                    watchPartyPlayer2Status.setText(result);
+                    monitorPlayer2SeatReady();
+                });
+            });
+        });
+        LinearLayout.LayoutParams pinButtonLp = new LinearLayout.LayoutParams(-2, dp(48));
+        pinButtonLp.leftMargin = dp(8);
+        pinRow.addView(submitPlayer2Pin, pinButtonLp);
+        player2SetupPanel.addView(pinRow, top(8));
+        watchPartyPlayer2Status = text(player2SeatReady
+                ? "Player 2 is connected to the PS5."
+                : "Player 2 is not ready. Add the second PSN account and complete the PS5 prompt.", 10, 0xFFFFC66D, false);
+        player2SetupPanel.addView(watchPartyPlayer2Status, top(8));
+        player2SetupPanel.setVisibility(!WatchPartyCloudService.roomId(this).isEmpty()
+                && WatchPartyCloudService.isHost(this) ? View.VISIBLE : View.GONE);
+        page.addView(player2SetupPanel, top(10));
+
         Button cloudCreate = button("CREATE CLOUD ROOM");
         cloudCreate.setOnClickListener(v -> cloudApiWorker.execute(() -> {
             try {
@@ -2698,83 +2776,7 @@ public final class MainActivity extends Activity {
         watchPartyControlPanel.setVisibility(View.GONE);
         page.addView(watchPartyControlPanel, top(10));
 
-        LinearLayout player2SetupPanel = column();
-        player2SetupPanel.setPadding(dp(12), dp(12), dp(12), dp(12));
-        player2SetupPanel.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
-        TextView player2Heading = text("CONTROLLER MODE", 11, 0xFF8FB4FF, true);
-        player2SetupPanel.addView(player2Heading);
-        watchPartyControllerModeSpinner = new Spinner(this);
-        ArrayAdapter<String> controllerModes = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item,
-                new String[]{"Pass Player 1", "2-Player Co-op"});
-        controllerModes.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        watchPartyControllerModeSpinner.setAdapter(controllerModes);
-        watchPartyControllerModeSpinner.setSelection(twoControllerMode ? 1 : 0);
-        player2SetupPanel.addView(watchPartyControllerModeSpinner, top(8));
-        watchPartyPlayer2AccountInput = new EditText(this);
-        watchPartyPlayer2AccountInput.setSingleLine(true);
-        watchPartyPlayer2AccountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        watchPartyPlayer2AccountInput.setHint("Second PSN account ID");
-        watchPartyPlayer2AccountInput.setTextColor(Color.WHITE);
-        watchPartyPlayer2AccountInput.setHintTextColor(0xFF8190AA);
-        watchPartyPlayer2AccountInput.setPadding(dp(12), dp(8), dp(12), dp(8));
-        watchPartyPlayer2AccountInput.setBackground(rounded(0xFF0B1220, 0xFF293B5B, 10));
-        player2SetupPanel.addView(watchPartyPlayer2AccountInput, top(8));
-        Button addPlayer2 = button("ADD PLAYER 2 TO PS5");
-        addPlayer2.setOnClickListener(v -> {
-            String account = watchPartyPlayer2AccountInput.getText().toString().trim();
-            if (account.isEmpty()) {
-                watchPartyPlayer2Status.setText("Enter the second PSN account ID first.");
-                return;
-            }
-            player2SeatReady = false;
-            watchPartyPlayer2Status.setText("Requesting Player 2 seat from the PS5…");
-            worker.execute(() -> {
-                String result = nativeAddLocalPlayer(account);
-                runOnUiThread(() -> {
-                    watchPartyPlayer2Status.setText(result + " Waiting for PS5 confirmation…");
-                    if (result.startsWith("Player 2 join requested.")) monitorPlayer2SeatReady();
-                    else Toast.makeText(this, result, Toast.LENGTH_LONG).show();
-                });
-            });
-        });
-        player2SetupPanel.addView(addPlayer2, top(8));
-        LinearLayout pinRow = new LinearLayout(this);
-        pinRow.setGravity(Gravity.CENTER_VERTICAL);
-        watchPartyPlayer2PinInput = new EditText(this);
-        watchPartyPlayer2PinInput.setSingleLine(true);
-        watchPartyPlayer2PinInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
-                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        watchPartyPlayer2PinInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
-        watchPartyPlayer2PinInput.setHint("PS5 profile PIN (4 digits)");
-        watchPartyPlayer2PinInput.setTextColor(Color.WHITE);
-        watchPartyPlayer2PinInput.setHintTextColor(0xFF8190AA);
-        watchPartyPlayer2PinInput.setPadding(dp(12), dp(8), dp(12), dp(8));
-        watchPartyPlayer2PinInput.setBackground(rounded(0xFF0B1220, 0xFF293B5B, 10));
-        pinRow.addView(watchPartyPlayer2PinInput, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        Button submitPlayer2Pin = button("SUBMIT PIN");
-        submitPlayer2Pin.setOnClickListener(v -> {
-            String pin = watchPartyPlayer2PinInput.getText().toString().trim();
-            worker.execute(() -> {
-                String result = nativeEnterSeatPasscode(1, pin);
-                runOnUiThread(() -> {
-                    watchPartyPlayer2PinInput.setText("");
-                    watchPartyPlayer2Status.setText(result);
-                    monitorPlayer2SeatReady();
-                });
-            });
-        });
-        LinearLayout.LayoutParams pinButtonLp = new LinearLayout.LayoutParams(-2, dp(48));
-        pinButtonLp.leftMargin = dp(8);
-        pinRow.addView(submitPlayer2Pin, pinButtonLp);
-        player2SetupPanel.addView(pinRow, top(8));
-        watchPartyPlayer2Status = text(player2SeatReady
-                ? "Player 2 is connected to the PS5."
-                : "Player 2 is not ready. Add the second PSN account and complete the PS5 prompt.", 10, 0xFFFFC66D, false);
-        player2SetupPanel.addView(watchPartyPlayer2Status, top(8));
-        player2SetupPanel.setVisibility(!WatchPartyCloudService.roomId(this).isEmpty()
-                && WatchPartyCloudService.isHost(this) ? View.VISIBLE : View.GONE);
-        page.addView(player2SetupPanel, top(10));
+
 
         Button cloudSend = button("SEND CLOUD MESSAGE");
         cloudSend.setOnClickListener(v -> {
