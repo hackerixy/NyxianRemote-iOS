@@ -2862,6 +2862,8 @@ public final class MainActivity extends Activity {
         dialog.show();
         if (WatchPartyCloudService.isHost(this)) {
             player2SetupPanel.setVisibility(View.VISIBLE);
+            cloudBroadcastToggle.setVisibility(View.VISIBLE);
+            cloudBroadcastToggle.setText(cloudBroadcastEnabled ? "STOP SHARING" : "START SHARING");
             monitorPlayer2SeatReady();
         }
         WatchPartyRtcService activeRtc = watchPartyRtc;
