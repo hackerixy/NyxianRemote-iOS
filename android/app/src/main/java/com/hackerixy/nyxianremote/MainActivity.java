@@ -388,7 +388,8 @@ public final class MainActivity extends Activity {
     private boolean requireNativeRuntime() {
         if (nativeReady) return true;
         String message = nativeStartupError;
-        if (message == null || message.isEmpty()) message = "Remote Play runtime is still initializing.";
+        if (message == null || message.isEmpty())
+            message = "Tap START REMOTE PLAY ENGINE on the home screen to enable pairing, discovery and Remote Play.";
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
         return false;
     }
@@ -1137,7 +1138,7 @@ public final class MainActivity extends Activity {
     private void discover() {
         if (discoveryInProgress) return;
         if (!nativeReady) {
-            status.setText("Remote Play engine is still starting. Try Find My PS5 again in a moment.");
+            status.setText("Start the Remote Play engine below before searching for your PS5.");
             return;
         }
         discoveryInProgress = true;
