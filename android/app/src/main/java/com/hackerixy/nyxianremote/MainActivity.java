@@ -70,7 +70,7 @@ public final class MainActivity extends Activity {
     private native int nativeQueueVideoFrame(byte[] frame, boolean render);
     private native void nativeStopDecoder();
     private native void nativeReleaseSurface();
-    private native String nativeStartRemotePlay(Surface surface, int height, int fps, int bitrateKbps, boolean overInternet, boolean audioEnabled, boolean reconnectAfterDrop);
+    private native String nativeStartRemotePlay(Surface surface, int height, int fps, int bitrateKbps, boolean overInternet, boolean audioEnabled, boolean reconnectAfterDrop, int audioBufferMs);
     private native String nativeStopRemotePlay();
     private native String nativeSessionStatus();
     private native boolean nativeSendControllerState(int seat, int buttons, int leftX, int leftY, int rightX, int rightY, int l2, int r2);
@@ -1501,7 +1501,8 @@ public final class MainActivity extends Activity {
         LinearLayout audio = settingsSection(content, "DECODING & AUDIO");
         audio.addView(text("Hardware H.264 decoding is used by the current Android video path.", 12, 0xFF9DA8C0, false), top(8));
         addSettingsSwitchRow(audio, "Stream audio", "Enable or mute Remote Play audio", "audio_enabled", true);
-        audio.addView(text("Audio uses Android's low-latency AAudio output path. Buffer sizing is managed by the system in this build.", 11, 0xFF9DA8C0, false), top(8));
+        audio.addView(text("Audio uses Android's low-latency AAudio output path. Tune the output ring target for latency versus stability.", 11, 0xFF9DA8C0, false), top(8));
+        addSettingsSliderRow(audio, "Audio output buffer", "Lower values reduce buffering; raise it if audio crackles on unstable networks.", "audio_buffer_ms", 5, 100, 5, " ms");
 
         LinearLayout controllers = settingsSection(content, "CONTROLLERS");
         controllers.addView(text("Touch controls and standard Android gamepads are supported. Adaptive triggers, streamed haptics and gyro forwarding are not currently exposed.", 12, 0xFF9DA8C0, false), top(8));
@@ -1612,11 +1613,11 @@ public final class MainActivity extends Activity {
     private int settingsSliderCurrent(String key, int fallback) {
         android.content.SharedPreferences p = getSharedPreferences("nyxian", MODE_PRIVATE);
         if ("controls_opacity".equals(key)) return Math.round(p.getFloat(key, 0.85f) * 100);
-        return p.getInt(key, "bitrate".equals(key) ? 20000 : "audio_buffer_ms".equals(key) ? 20 : fallback);
+        return p.getInt(key, "bitrate".equals(key) ? 10000 : "audio_buffer_ms".equals(key) ? 20 : fallback);
     }
 
     private String settingsSliderValue(String key, String suffix) {
-        return settingsSliderFormat(key, settingsSliderCurrent(key, "bitrate".equals(key) ? 20000 : 85), suffix);
+        return settingsSliderFormat(key, settingsSliderCurrent(key, "bitrate".equals(key) ? 10000 : 85), suffix);
     }
 
     private String settingsSliderFormat(String key, int value, String suffix) {
@@ -2871,14 +2872,15 @@ public final class MainActivity extends Activity {
         }
         Surface surface = activeStreamSurface;
         android.content.SharedPreferences prefs=getSharedPreferences("nyxian",MODE_PRIVATE);
-        int height=prefs.getInt("resolution",1080), fps=prefs.getInt("fps",60), bitrateKbps=prefs.getInt("bitrate",20000);
+        int height=prefs.getInt("resolution",1080), fps=prefs.getInt("fps",60), bitrateKbps=prefs.getInt("bitrate",10000);
         playerDisplayMode=prefs.getString("screen_mode","Native Aspect"); playerVisualFilter=prefs.getString("visual_filter","Original");
         playerStatsVisible=prefs.getBoolean("show_stats",true); twoControllerMode=prefs.getBoolean("two_controllers",false);
         boolean audioEnabled = prefs.getBoolean("audio_enabled", true);
         boolean reconnectAfterDrop = prefs.getBoolean("reconnect", true);
+        int audioBufferMs = prefs.getInt("audio_buffer_ms", 20);
         worker.execute(() -> {
             String result = nativeStartRemotePlay(surface, height, fps, bitrateKbps,
-                    "remote".equals(connectionMode), audioEnabled, reconnectAfterDrop);
+                    "remote".equals(connectionMode), audioEnabled, reconnectAfterDrop, audioBufferMs);
             runOnUiThread(() -> {
                 if (playerStatus != null) playerStatus.setText(result);
                 if (status != null) status.setText(result);
