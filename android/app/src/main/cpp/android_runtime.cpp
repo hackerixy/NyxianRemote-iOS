@@ -230,6 +230,8 @@ std::string pairingFailureText(
     }
     message += " (stage: " + std::string(stage) + ")";
   }
+  if (!failure.diagnostic.empty())
+    message += " [PSN detail: " + std::string(failure.diagnostic) + "]";
   if (failure.http_status)
     message += " [HTTP " + std::to_string(*failure.http_status) + "]";
   if (failure.ps_reason)
