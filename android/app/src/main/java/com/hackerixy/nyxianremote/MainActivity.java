@@ -248,6 +248,7 @@ public final class MainActivity extends Activity {
     private final Runnable hidePlayerHud = () -> { if (playerMode) setPlayerHudVisible(false); };
     private ScaleGestureDetector playerScaleDetector;
     private TextView status, consoleTitle, consoleDetails, consoleBadge, qrDetails, watchPartyDetails;
+    private Button initializeRuntimeButton;
     private WatchPartyRtcService watchPartyRtc;
     private boolean watchPartyRtcHost = false;
     private boolean watchPartyGuestControlGranted = false;
@@ -289,9 +290,15 @@ public final class MainActivity extends Activity {
         connectionMode = prefs.getString("connection_mode", "local");
         buildUI();
         refreshConsole();
+        // Keep the Java home screen independent from native engine startup.
+        // Chiaki/native initialization is opt-in because a native crash cannot
+        // be recovered by Java and must not take down the launch UI.
         setInteractiveEnabled(root, true);
-        status.setText("Starting Remote Play engine…");
-        root.postDelayed(() -> worker.execute(this::initializeNativeRuntime), 450);
+        status.setText("Home screen ready. Remote Play engine has not been started.");
+        if (initializeRuntimeButton != null) {
+            initializeRuntimeButton.setVisibility(View.VISIBLE);
+            initializeRuntimeButton.setEnabled(true);
+        }
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
@@ -358,6 +365,11 @@ public final class MainActivity extends Activity {
             // A failed engine must not disable the whole Java UI; allow retry
             // and keep console editing/settings available.
             setInteractiveEnabled(root, true);
+            if (initializeRuntimeButton != null) {
+                initializeRuntimeButton.setText(initialized
+                        ? "REMOTE PLAY ENGINE READY" : "RETRY REMOTE PLAY ENGINE");
+                initializeRuntimeButton.setEnabled(!initialized);
+            }
             if (initialized) refreshConsole();
         });
     }
@@ -617,6 +629,18 @@ public final class MainActivity extends Activity {
         statusTextLp.leftMargin = dp(12);
         statusCard.addView(status, statusTextLp);
         network.addView(statusCard, top(12));
+        initializeRuntimeButton = button("START REMOTE PLAY ENGINE");
+        initializeRuntimeButton.setTextSize(13);
+        initializeRuntimeButton.setMinHeight(dp(46));
+        initializeRuntimeButton.setBackground(rounded(0xFF2866D9, 0xFF2866D9, 13));
+        initializeRuntimeButton.setOnClickListener(v -> {
+            if (nativeReady) return;
+            initializeRuntimeButton.setEnabled(false);
+            initializeRuntimeButton.setText("STARTING ENGINE…");
+            status.setText("Loading native libraries and starting Chiaki-ng…");
+            worker.execute(this::initializeNativeRuntime);
+        });
+        network.addView(initializeRuntimeButton, top(12));
         root.addView(network, top(22));
 
         LinearLayout engine = column();
