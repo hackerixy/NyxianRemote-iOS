@@ -3292,6 +3292,26 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void openPlayStationApproval(String approvalUrl) {
+        try {
+            Uri uri = Uri.parse(approvalUrl == null ? "" : approvalUrl.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                    || !uri.getHost().toLowerCase(java.util.Locale.ROOT).contains("playstation")
+                       && !uri.getHost().toLowerCase(java.util.Locale.ROOT).contains("sonyentertainmentnetwork")) {
+                Toast.makeText(this, "PlayStation returned an invalid approval link.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            if (intent.resolveActivity(getPackageManager()) == null) {
+                Toast.makeText(this, "No browser is available to open the PlayStation approval page.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            startActivity(intent);
+        } catch (Exception error) {
+            Toast.makeText(this, "Could not open the PlayStation approval page.", Toast.LENGTH_LONG).show();
+        }
+    }
+
     public void onQrState(int step, String approvalUrl, String userCode) {
         runOnUiThread(() -> {
             if (isFinishing() || qrDetails == null || qrDialog == null || !qrDialog.isShowing()) return;
@@ -3314,13 +3334,7 @@ public final class MainActivity extends Activity {
                     qrImage.setImageBitmap(bitmap);
                     qrImage.setVisibility(View.VISIBLE);
                     qrOpenButton.setVisibility(View.VISIBLE);
-                    qrOpenButton.setOnClickListener(v -> {
-                        try {
-                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(approvalUrl)));
-                        } catch (Exception error) {
-                            Toast.makeText(this, "No browser is available to open the PlayStation approval page.", Toast.LENGTH_LONG).show();
-                        }
-                    });
+                    qrOpenButton.setOnClickListener(v -> openPlayStationApproval(approvalUrl));
                     qrDetails.setText("Scan this code with another device, or open the approval page below.\n\nApproval code: "
                             + userCode + "\n\nWaiting for approval…");
                     status.setText("Waiting for PlayStation approval.");
@@ -3328,7 +3342,7 @@ public final class MainActivity extends Activity {
                     qrDetails.setText("Could not render the QR code. Use the approval button below.\n\n" + approvalUrl
                             + "\n\nCode: " + userCode);
                     qrOpenButton.setVisibility(View.VISIBLE);
-                    qrOpenButton.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(approvalUrl))));
+                    qrOpenButton.setOnClickListener(v -> openPlayStationApproval(approvalUrl));
                 }
             } else if (step == 2) {
                 qrDetails.setText("Approved. Completing PlayStation sign-in…");
