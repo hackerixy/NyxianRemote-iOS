@@ -3397,7 +3397,8 @@ public final class MainActivity extends Activity {
         return host.equals("playstation.com") || host.endsWith(".playstation.com")
                 || host.equals("sonyentertainmentnetwork.com")
                 || host.endsWith(".sonyentertainmentnetwork.com")
-                || host.equals("sony.com") || host.endsWith(".sony.com");
+                || host.equals("sony.com") || host.endsWith(".sony.com")
+                || host.equals("sony.net") || host.endsWith(".sony.net");
     }
 
     private void openPlayStationApproval(String approvalUrl) {
@@ -3504,8 +3505,9 @@ public final class MainActivity extends Activity {
                     qrImage.setVisibility(View.VISIBLE);
                     qrOpenButton.setVisibility(View.VISIBLE);
                     qrOpenButton.setOnClickListener(v -> openPlayStationApproval(approvalUrl));
-                    qrDetails.setText("Scan this code with another device, or open the approval page below.\n\nApproval code: "
+                    qrDetails.setText("PlayStation sign-in opened inside Nyxian. Complete approval here, or close the browser with X to use the QR code on another device.\n\nApproval code: "
                             + userCode + "\n\nWaiting for approval…");
+                    openPlayStationApproval(approvalUrl);
                     status.setText("Waiting for PlayStation approval.");
                 } catch (WriterException error) {
                     qrDetails.setText("Could not render the QR code. Use the approval button below.\n\n" + approvalUrl
