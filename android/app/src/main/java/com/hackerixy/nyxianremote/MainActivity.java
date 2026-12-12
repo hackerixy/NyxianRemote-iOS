@@ -2502,11 +2502,18 @@ public final class MainActivity extends Activity {
                 // The gameplay broadcast loop is the single host capture path.
                 cloudHandler.postDelayed(cloudVideoPoll[0], 1000);
                 return;
-            } else {
-                if (!cloudVideoPollBusy.compareAndSet(false, true)) {
-                    cloudHandler.postDelayed(cloudVideoPoll[0], 350);
-                    return;
-                }
+            }
+            WatchPartyRtcService activeRtc = watchPartyRtc;
+            if (activeRtc != null && activeRtc.isConnected()) {
+                // Prefer the direct low-latency WebRTC stream; only poll the
+                // cloud JPEG relay while direct ICE connectivity is unavailable.
+                cloudHandler.postDelayed(cloudVideoPoll[0], 1500);
+                return;
+            }
+            if (!cloudVideoPollBusy.compareAndSet(false, true)) {
+                cloudHandler.postDelayed(cloudVideoPoll[0], 500);
+                return;
+            }
                 cloudApiWorker.execute(() -> {
                     try {
                         WatchPartyCloudService.CloudFrame incoming =
@@ -2524,7 +2531,7 @@ public final class MainActivity extends Activity {
                         });
                     } finally {
                         cloudVideoPollBusy.set(false);
-                        if (dialog.isShowing()) cloudHandler.postDelayed(cloudVideoPoll[0], 350);
+                        if (dialog.isShowing()) cloudHandler.postDelayed(cloudVideoPoll[0], 500);
                     }
                 });
             }
