@@ -1016,7 +1016,7 @@ auto AndroidRuntime::find_my_ps5() -> std::string {
     return "PSN_SIGN_IN_REQUIRED";
 
   auto stop_source = std::make_shared<libchiaking::platform::StopSource>();
-  QrDeadlineStop deadline{stop_source, std::chrono::seconds{45}};
+  QrDeadlineStop deadline{stop_source, std::chrono::seconds{60}};
   auto consoles = engine_->consoles().consoles_on_account(
       *signed_in_user_, libchiaking::consoles::Generation::ps5, deadline.token());
   if (!consoles) {
