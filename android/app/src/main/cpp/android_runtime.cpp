@@ -26,6 +26,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <cstring>
 #include <exception>
@@ -33,10 +35,173 @@
 #include <mutex>
 #include <span>
 #include <type_traits>
+#include <thread>
 #include <utility>
 #include <vector>
 
 namespace nyxian::android {
+
+namespace {
+
+class QrDeadlineStop final {
+ public:
+  QrDeadlineStop(std::shared_ptr<libchiaking::platform::StopSource> source,
+                 std::chrono::milliseconds timeout)
+      : source_(std::move(source)),
+        timer_([this, timeout] {
+          const auto deadline = std::chrono::steady_clock::now() + timeout;
+          while (!finished_.load(std::memory_order_acquire) &&
+                 std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds{50});
+          if (!finished_.load(std::memory_order_acquire)) {
+            timed_out_.store(true, std::memory_order_release);
+            source_->request_stop();
+          }
+        }) {}
+
+  ~QrDeadlineStop() { finish(); }
+  QrDeadlineStop(const QrDeadlineStop&) = delete;
+  auto operator=(const QrDeadlineStop&) -> QrDeadlineStop& = delete;
+
+  auto token() const noexcept -> libchiaking::platform::StopToken {
+    return source_->token();
+  }
+  auto timed_out() const noexcept -> bool {
+    return timed_out_.load(std::memory_order_acquire);
+  }
+  auto finish() noexcept -> void {
+    finished_.store(true, std::memory_order_release);
+    if (timer_.joinable()) timer_.join();
+  }
+
+ private:
+  std::shared_ptr<libchiaking::platform::StopSource> source_;
+  std::atomic<bool> finished_{false};
+  std::atomic<bool> timed_out_{false};
+  std::thread timer_;
+};
+
+class AndroidInternetPairingWatcher final
+    : public libchiaking::consoles::PairingWatcher {
+ public:
+  using Observer = std::function<void(int, std::string, std::string)>;
+
+  explicit AndroidInternetPairingWatcher(Observer observer)
+      : observer_(std::move(observer)) {}
+
+  void on_stage(libchiaking::consoles::InternetPairingStage stage) override {
+    int step = 8;
+    std::string message;
+    using Stage = libchiaking::consoles::InternetPairingStage;
+    switch (stage) {
+      case Stage::starting:
+        step = 8; message = "Starting secure PS5 pairing…"; break;
+      case Stage::opening_session:
+        step = 9; message = "Opening a secure PlayStation Network session…"; break;
+      case Stage::waking_console:
+        step = 10; message = "Waking your PS5 through PlayStation Network…"; break;
+      case Stage::connecting:
+        step = 11; message = "Connecting to your PS5…"; break;
+      case Stage::pairing:
+        step = 12; message = "Registering this Android device with your PS5…"; break;
+    }
+    if (observer_) observer_(step, {}, std::move(message));
+  }
+
+  void on_progress(const libchiaking::consoles::PairingProgress& progress) override {
+    int step = 8;
+    std::string message;
+    using Step = libchiaking::consoles::PairingStep;
+    switch (progress.step) {
+      case Step::starting:
+        step = 8; message = "Starting PS5 pairing…"; break;
+      case Step::opening_account_session:
+        step = 9; message = "Opening your PlayStation Network session…"; break;
+      case Step::waking_console:
+        step = 10; message = "Waking your PS5…"; break;
+      case Step::reaching_console:
+        step = 11; message = "Connecting to your PS5…"; break;
+      case Step::sending_request:
+        step = 12; message = "Registering this Android device with your PS5…"; break;
+      case Step::waiting_for_answer:
+        step = 12; message = "Waiting for your PS5 to accept registration…"; break;
+      case Step::saving:
+        step = 13; message = "PS5 accepted. Saving secure pairing keys…"; break;
+    }
+    const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(
+        progress.elapsed).count();
+    message += " (" + std::to_string(seconds) + "s)";
+    if (progress.attempt > 1)
+      message += " • attempt " + std::to_string(progress.attempt);
+    if (observer_) observer_(step, {}, std::move(message));
+  }
+
+ private:
+  Observer observer_;
+};
+
+std::string pairingFailureText(
+    const libchiaking::consoles::PairingFailure& failure) {
+  using Reason = libchiaking::consoles::PairingFailure::Reason;
+  std::string message;
+  switch (failure.reason) {
+    case Reason::address_not_for_generation: message = "The address is not valid for this console generation"; break;
+    case Reason::unreachable: message = "The PS5 could not be reached through PlayStation Network"; break;
+    case Reason::refused: message = "The PS5 refused the registration"; break;
+    case Reason::unreadable_reply: message = "The PS5 reply could not be decrypted"; break;
+    case Reason::malformed: message = "The PS5 returned an invalid registration response"; break;
+    case Reason::timed_out: message = "The PS5 registration timed out"; break;
+    case Reason::cancelled: message = "Registration was cancelled"; break;
+    case Reason::busy: message = "Another pairing or Remote Play session is active"; break;
+    case Reason::not_saved: message = "The PS5 accepted registration, but secure keys could not be saved"; break;
+    case Reason::remote_play_disabled: message = "Remote Play is disabled on the PS5"; break;
+    case Reason::internet_pairing_missing: message = "Internet pairing is unavailable in this build"; break;
+    case Reason::unanswered: message = "PlayStation Network did not authorize the pairing request"; break;
+    case Reason::not_available: message = "The required pairing service is unavailable"; break;
+    case Reason::needs_online_id: message = "The PlayStation account is missing an online ID"; break;
+    case Reason::session_playing: message = "Stop the current Remote Play session before pairing"; break;
+  }
+  if (failure.internet_stage) {
+    using Stage = libchiaking::consoles::InternetPairingStage;
+    const char* stage = "unknown";
+    switch (*failure.internet_stage) {
+      case Stage::starting: stage = "starting"; break;
+      case Stage::opening_session: stage = "opening PSN session"; break;
+      case Stage::waking_console: stage = "waking PS5"; break;
+      case Stage::connecting: stage = "connecting to PS5"; break;
+      case Stage::pairing: stage = "registering device"; break;
+    }
+    message += " (stage: " + std::string(stage) + ")";
+  }
+  if (failure.http_status)
+    message += " [HTTP " + std::to_string(*failure.http_status) + "]";
+  if (failure.ps_reason)
+    message += " [PlayStation reason " + std::to_string(*failure.ps_reason) + "]";
+  if (failure.unanswered) {
+    using U = libchiaking::users::Unanswered::Reason;
+    const char* detail = "network or account error";
+    switch (failure.unanswered->reason) {
+      case U::signed_out: detail = "signed out"; break;
+      case U::sign_in_expired: detail = "PSN sign-in expired"; break;
+      case U::store_access_lapsed: detail = "PSN access token expired"; break;
+      case U::remote_play_access_missing: detail = "Remote Play access missing"; break;
+      case U::cancelled: detail = "request cancelled"; break;
+      case U::rate_limited: detail = "PSN rate limited the request"; break;
+      case U::unavailable: detail = "PSN service unavailable"; break;
+      case U::rejected: detail = "PSN rejected the request"; break;
+      case U::malformed: detail = "PSN response was malformed"; break;
+      case U::old_service_refused: detail = "PlayStation service refused the request"; break;
+    }
+    message += " [PSN: " + std::string(detail);
+    if (failure.unanswered->http_status)
+      message += ", HTTP " + std::to_string(failure.unanswered->http_status);
+    message += "]";
+  }
+  return message;
+}
+
+}  // namespace
+
 
 class AndroidRuntime::AndroidSessionEvents final : public libchiaking::play::SessionEvents {
  public:
@@ -616,23 +781,55 @@ AndroidRuntime::AndroidRuntime() : state_(std::make_unique<State>()) {
   if (!consoles) status_ += " Console storage is unavailable.";
 }
 
+auto AndroidRuntime::cancel_sign_in() noexcept -> void {
+  std::shared_ptr<libchiaking::platform::StopSource> active;
+  {
+    std::lock_guard lock(sign_in_mutex_);
+    active = active_sign_in_stop_;
+  }
+  if (active) active->request_stop();
+}
+
 auto AndroidRuntime::sign_in_with_qr(
     std::string_view correlation_id,
     std::function<void(int, std::string, std::string)> observer) -> std::string {
   if (!engine_) return "Chiaki-ng runtime is unavailable.";
+
+  auto stop_source = std::make_shared<libchiaking::platform::StopSource>();
+  {
+    std::lock_guard lock(sign_in_mutex_);
+    if (active_sign_in_stop_)
+      return "A PlayStation sign-in or registration is already running.";
+    active_sign_in_stop_ = stop_source;
+  }
+  QrDeadlineStop deadline{stop_source, std::chrono::minutes{5}};
+  auto cleanup = [this, stop_source, &deadline](void*) {
+    deadline.finish();
+    std::lock_guard lock(sign_in_mutex_);
+    if (active_sign_in_stop_ == stop_source) active_sign_in_stop_.reset();
+  };
+  std::unique_ptr<void, decltype(cleanup)> cleanup_guard(
+      reinterpret_cast<void*>(1), cleanup);
+
   if (!device_id_) {
     auto generated = libchiaking::users::DeviceId::generate(state_->random);
     if (!generated) return "Secure PSN device ID generation failed.";
     device_id_.emplace(std::move(*generated));
   }
+
+  const auto stop = deadline.token();
   auto result = engine_->users().sign_in_with_qr(
-      *device_id_, correlation_id, {},
+      *device_id_, correlation_id, stop,
       [observer](const libchiaking::users::QrSignInState& qr) {
         if (observer) observer(static_cast<int>(qr.step()),
             std::string(qr.approval_url()), std::string(qr.user_code()));
       },
       libchiaking::users::QrSignInOptions{}.device_name("Nyxian Remote"));
   if (!result) {
+    if (deadline.timed_out())
+      return "PlayStation sign-in timed out after 5 minutes. Check your internet connection and approve a fresh QR code.";
+    if (stop.stop_requested())
+      return "PlayStation sign-in was cancelled.";
     const auto& failure = result.error();
     std::string message = "PlayStation QR sign-in failed";
     if (!failure.step().empty()) message += " at " + std::string(failure.step());
@@ -648,51 +845,83 @@ auto AndroidRuntime::sign_in_with_qr(
   if (observer) observer(5, {}, "Signed in. Checking PS5 consoles on this account…");
 
   auto account_consoles = engine_->consoles().consoles_on_account(
-      *signed_in_user_, libchiaking::consoles::Generation::ps5,
-      libchiaking::platform::StopToken{});
+      *signed_in_user_, libchiaking::consoles::Generation::ps5, stop);
   if (!account_consoles) {
+    if (deadline.timed_out())
+      return "PSN sign-in succeeded, but PS5 account lookup timed out. Check your connection and retry.";
+    if (stop.stop_requested()) return "PS5 account lookup was cancelled.";
     const auto& failure = account_consoles.error();
     std::string message = "PSN sign-in succeeded, but PS5 account lookup failed.";
     if (failure.http_status != 0)
       message += " PlayStation HTTP status: " + std::to_string(failure.http_status) + ".";
+    message += " PSN detail: " + std::to_string(static_cast<unsigned>(failure.reason)) + ".";
     if (observer) observer(4, {}, message);
     return message;
   }
 
-  const auto selected = std::find_if(account_consoles->begin(), account_consoles->end(),
-      [](const libchiaking::consoles::AccountConsole& console) {
-        return console.remote_play_enabled();
-      });
-  if (selected == account_consoles->end()) {
+  std::size_t eligible = 0;
+  std::string last_failure;
+  for (const auto& console : *account_consoles) {
+    if (!console.remote_play_enabled()) continue;
+    ++eligible;
+    if (stop.stop_requested()) break;
+    if (observer) observer(6, {}, "PS5 found. Pairing securely through PlayStation Network…");
+    AndroidInternetPairingWatcher watcher{observer};
+    auto paired = engine_->consoles().pair_over_the_internet(
+        *signed_in_user_, console, &watcher, stop);
+    if (paired) {
+      paired_console_ = *paired;
+      if (observer) observer(7, {}, "PlayStation Network pairing completed successfully.");
+      const std::string console_name = paired_console_->name();
+      return "PS5 successfully paired through PlayStation Network"
+          + (console_name.empty() ? std::string(".") : ": " + console_name + ".");
+    }
+    last_failure = pairingFailureText(paired.error());
+    if (deadline.timed_out() || stop.stop_requested()) break;
+  }
+
+  if (deadline.timed_out())
+    return "PSN sign-in succeeded, but internet registration timed out after 5 minutes. Check that the PS5 is online and retry.";
+  if (stop.stop_requested()) return "Internet registration was cancelled.";
+  if (eligible == 0) {
     const std::string message = account_consoles->empty()
         ? "No PS5 is registered to this PlayStation Network account."
         : "No PS5 with Remote Play enabled was found. Enable Remote Play on your console.";
     if (observer) observer(4, {}, message);
     return message;
   }
-
-  if (observer) observer(6, {}, "PS5 found. Pairing securely through PlayStation Network…");
-  auto paired = engine_->consoles().pair_over_the_internet(
-      *signed_in_user_, *selected, nullptr, libchiaking::platform::StopToken{});
-  if (!paired) {
-    const auto& failure = paired.error();
-    std::string message = "PSN sign-in and console discovery succeeded, but internet pairing failed (Chiaki error "
-        + std::to_string(static_cast<unsigned>(failure.reason)) + ").";
-    if (failure.http_status)
-      message += " HTTP " + std::to_string(*failure.http_status) + ".";
-    if (failure.ps_reason)
-      message += " PlayStation reason " + std::to_string(*failure.ps_reason) + ".";
-    if (observer) observer(4, {}, message);
-    return message;
-  }
-
-  paired_console_ = *paired;
-  if (observer) observer(7, {}, "PlayStation Network pairing completed successfully.");
-  const std::string console_name = paired_console_->name();
-  return "PS5 successfully paired through PlayStation Network"
-      + (console_name.empty() ? std::string(".") : ": " + console_name + ".");
+  const std::string message = "PSN sign-in and console discovery succeeded, but internet registration failed: "
+      + last_failure + ".";
+  if (observer) observer(4, {}, message);
+  return message;
 }
 
+auto AndroidRuntime::find_my_ps5() -> std::string {
+  if (!engine_) return "Chiaki-ng runtime is unavailable.";
+  if (!signed_in_user_ || !signed_in_user_->has_psn_account() ||
+      signed_in_user_->is_off_psn())
+    return "PSN_SIGN_IN_REQUIRED";
+
+  auto stop_source = std::make_shared<libchiaking::platform::StopSource>();
+  QrDeadlineStop deadline{stop_source, std::chrono::seconds{45}};
+  auto consoles = engine_->consoles().consoles_on_account(
+      *signed_in_user_, libchiaking::consoles::Generation::ps5, deadline.token());
+  if (!consoles) {
+    if (deadline.timed_out()) return "PSN_LOOKUP_TIMEOUT";
+    const auto& failure = consoles.error();
+    return "PSN_LOOKUP_FAILED\nHTTP=" + std::to_string(failure.http_status) +
+        "\nREASON=" + std::to_string(static_cast<unsigned>(failure.reason));
+  }
+  if (consoles->empty()) return "NO_PSN_CONSOLE";
+  std::string result = "FOUND_PSN\n";
+  std::size_t index = 0;
+  for (const auto& console : *consoles) {
+    if (index++ > 0) result += "\n";
+    result += "NAME=" + std::string(console.name()) +
+        "\nREMOTE_PLAY=" + (console.remote_play_enabled() ? "1" : "0");
+  }
+  return result;
+}
 
 auto AndroidRuntime::pair_at_home(std::string_view host_text, std::string_view pin_text) -> std::string {
   if (!engine_) return "Chiaki-ng runtime is unavailable.";
