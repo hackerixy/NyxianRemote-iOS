@@ -60,6 +60,8 @@ public final class MainActivity extends Activity {
     private volatile boolean nativeReady = false;
     private volatile String nativeStartupError = "Native runtime is still initializing.";
     private static native String nativeDiscover();
+    private native String nativeFindMyPs5();
+    private native void nativeCancelSignInQr();
     private static native String nativeInitialize(Context context);
     private native String nativeSignInWithQr(String correlationId);
     private native String nativePairAtHome(String host, String pin);
@@ -255,6 +257,11 @@ public final class MainActivity extends Activity {
         super.onResume();
     }
 
+    @Override protected void onDestroy() {
+        if (qrSignInInProgress) nativeCancelSignInQr();
+        super.onDestroy();
+    }
+
     private void initializeNativeRuntime() {
         String startupMessage;
         boolean ready = false;
@@ -347,6 +354,8 @@ public final class MainActivity extends Activity {
     }
     private void pad(View v, int all) { v.setPadding(dp(all), dp(all), dp(all), dp(all)); }
     private String connectionMode = "local";
+    private boolean discoveryInProgress = false;
+    private volatile boolean qrSignInInProgress = false;
 
     private void buildUI() {
         ScrollView scroll = new ScrollView(this);
@@ -502,8 +511,8 @@ public final class MainActivity extends Activity {
         discovery.setBackground(rounded(0x10FFFFFF, 0x18FFFFFF, 18));
         discovery.setElevation(0);
         discovery.addView(sectionHeading("AUTOMATIC DISCOVERY"));
-        discovery.addView(text("Find your PlayStation on the local network.", 13, 0xFF9DA8C0, false), top(10));
-        Button scan = button("⌁  Find PS5");
+        discovery.addView(text("Search your Wi-Fi network first, then check consoles linked to your PSN account.", 13, 0xFF9DA8C0, false), top(10));
+        Button scan = button("⌁  Find My PS5");
         scan.setOnClickListener(v -> discover());
         discovery.addView(scan, top(14));
         root.addView(discovery, top(16));
@@ -1059,19 +1068,74 @@ public final class MainActivity extends Activity {
         startRemotePlay();
     }
     private void discover() {
-        status.setText("Searching your local network for PlayStation 5…");
+        if (discoveryInProgress) return;
+        if (!nativeReady) {
+            status.setText("Remote Play engine is still starting. Try Find My PS5 again in a moment.");
+            return;
+        }
+        discoveryInProgress = true;
+        status.setText("Searching your Wi-Fi network for PlayStation 5…");
         worker.execute(() -> {
-            String result = nativeDiscover();
+            String result;
+            try {
+                result = nativeDiscover();
+                if (result == null) result = "ERROR_EMPTY_RESULT";
+            } catch (Throwable error) {
+                result = "ERROR_DISCOVERY: " + error.getClass().getSimpleName()
+                        + (error.getMessage() == null ? "" : " — " + error.getMessage());
+            }
+            String accountResult = null;
+            if ("NO_CONSOLE_FOUND".equals(result)) {
+                try { accountResult = nativeFindMyPs5(); }
+                catch (Throwable error) { accountResult = "PSN_LOOKUP_FAILED: " + error.getClass().getSimpleName(); }
+            }
+            final String localResult = result;
+            final String psnResult = accountResult;
             runOnUiThread(() -> {
-                if (result.startsWith("FOUND\n")) {
-                    String ip = field(result, "IP"), name = field(result, "NAME");
-                    saveConsole(ip, name.isEmpty() ? "PlayStation 5" : name);
-                    status.setText("Found " + savedName + " at " + savedIp);
-                } else status.setText(result.equals("NO_CONSOLE_FOUND")
-                        ? "No PS5 found. Check that your phone and console are on the same Wi-Fi network."
-                        : "Discovery error: " + result);
+                discoveryInProgress = false;
+                if (isFinishing() || isDestroyed()) return;
+                if (localResult.startsWith("FOUND\n")) {
+                    String ip = field(localResult, "IP");
+                    String name = field(localResult, "NAME");
+                    if (isValidIpv4(ip)) {
+                        saveConsole(ip, name.isEmpty() ? "PlayStation 5" : name);
+                        status.setText("Found " + savedName + " at " + savedIp + ". Local discovery is complete; pairing is a separate step.");
+                    } else status.setText("PS5 replied, but its network address was invalid. Try manual console entry.");
+                } else if (psnResult != null && psnResult.startsWith("FOUND_PSN\n")) {
+                    String name = field(psnResult, "NAME");
+                    boolean remotePlay = "1".equals(field(psnResult, "REMOTE_PLAY"));
+                    status.setText("Found " + (name.isEmpty() ? "your PS5" : name) + " on your PlayStation Network account. "
+                            + (remotePlay ? "Remote Play is enabled. Choose Pair with PlayStation Account to register this Android device."
+                                          : "Remote Play is disabled on the console. Enable it in PS5 settings before pairing."));
+                } else if ("PSN_SIGN_IN_REQUIRED".equals(psnResult)) {
+                    status.setText("No PS5 was found on this Wi-Fi network. Sign in with PlayStation QR to find consoles on your PSN account.");
+                } else if ("NO_PSN_CONSOLE".equals(psnResult)) {
+                    status.setText("No PS5 was found locally or on the signed-in PlayStation Network account.");
+                } else if ("PSN_LOOKUP_TIMEOUT".equals(psnResult)) {
+                    status.setText("Local discovery found no PS5, and PlayStation Network lookup timed out. Check internet and retry.");
+                } else if (psnResult != null && psnResult.startsWith("PSN_LOOKUP_FAILED")) {
+                    status.setText("Local discovery found no PS5. PSN lookup failed: " + psnResult);
+                } else {
+                    status.setText(localResult.equals("NO_CONSOLE_FOUND")
+                            ? "No PS5 found on the local network. Check Wi-Fi, or sign in with PlayStation QR to search your PSN account."
+                            : "Discovery error: " + localResult);
+                }
             });
         });
+    }
+
+    private boolean isValidIpv4(String address) {
+        if (address == null) return false;
+        String[] octets = address.split("\\.", -1);
+        if (octets.length != 4) return false;
+        for (String octet : octets) {
+            if (octet.isEmpty() || octet.length() > 3) return false;
+            try {
+                int value = Integer.parseInt(octet);
+                if (value < 0 || value > 255) return false;
+            } catch (NumberFormatException error) { return false; }
+        }
+        return true;
     }
     // Android now enters the same immersive play experience as iOS immediately
     // after Start: full-screen video, compact top HUD and floating touch controls.
@@ -2897,15 +2961,22 @@ public final class MainActivity extends Activity {
         qrDialog = new AlertDialog.Builder(this).setTitle("Pair PlayStation with PSN")
                 .setView(content).setNegativeButton("Cancel", (d, w) -> d.dismiss()).create();
         qrDialog.setOnDismissListener(d -> {
+            if (qrSignInInProgress) {
+                nativeCancelSignInQr();
+                qrSignInInProgress = false;
+            }
             qrImage = null;
             qrDetails = null;
             qrOpenButton = null;
         });
         qrDialog.show();
         status.setText("Starting PlayStation Network sign-in and console pairing…");
+        if (qrSignInInProgress) return;
+        qrSignInInProgress = true;
         worker.execute(() -> {
             String result = nativeSignInWithQr(UUID.randomUUID().toString());
             runOnUiThread(() -> {
+                qrSignInInProgress = false;
                 boolean success = result != null
                         && result.toLowerCase(java.util.Locale.ROOT).contains("successfully paired");
                 if (success) {
@@ -2985,6 +3056,12 @@ public final class MainActivity extends Activity {
                         .putString("connection_mode", savedIp.isEmpty() ? "remote" : connectionMode).apply();
                 if (savedIp.isEmpty()) connectionMode = "remote";
                 refreshConsole();
+            } else if (step >= 8 && step <= 13) {
+                String progress = userCode == null || userCode.isEmpty()
+                        ? "Registering your Android device with the PS5…"
+                        : userCode;
+                qrDetails.setText(progress);
+                status.setText(progress);
             }
         });
     }
@@ -2994,8 +3071,8 @@ public final class MainActivity extends Activity {
         return "";
     }
     private void saveConsole(String ip, String name) {
-        if (!ip.matches("(?i)^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$")) {
-            Toast.makeText(this, "Enter a valid IPv4 address.", Toast.LENGTH_SHORT).show(); return;
+        if (!isValidIpv4(ip)) {
+            Toast.makeText(this, "Enter a valid IPv4 address with each octet between 0 and 255.", Toast.LENGTH_SHORT).show(); return;
         }
         savedIp = ip; savedName = name;
         android.content.SharedPreferences preferences = getSharedPreferences("nyxian", MODE_PRIVATE);
