@@ -1652,6 +1652,10 @@ std::string accountBase64(AccountId account) {
 }
 }
 
+extern "C" void nyxian_reset_psn_pair_status(void) {
+    setPsnPairState("preparing", "Preparing secure PlayStation Network sign-in…");
+}
+
 extern "C" const char *nyxian_psn_pair_status(void) {
     thread_local std::string snapshot;
     {
