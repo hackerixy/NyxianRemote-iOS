@@ -141,6 +141,23 @@ class AndroidInternetPairingWatcher final
   Observer observer_;
 };
 
+std::string psnUnansweredText(const libchiaking::users::Unanswered& failure) {
+  using Reason = libchiaking::users::Unanswered::Reason;
+  switch (failure.reason) {
+    case Reason::signed_out: return "PlayStation account is signed out";
+    case Reason::sign_in_expired: return "PlayStation sign-in expired; sign in again";
+    case Reason::store_access_lapsed: return "PlayStation account access token expired";
+    case Reason::remote_play_access_missing: return "PlayStation Remote Play access token is missing";
+    case Reason::cancelled: return "PlayStation request was cancelled";
+    case Reason::rate_limited: return "PlayStation rate-limited this account; wait and retry";
+    case Reason::unavailable: return "PlayStation service or network is unavailable";
+    case Reason::rejected: return "PlayStation rejected the request";
+    case Reason::malformed: return "PlayStation returned an unreadable response";
+    case Reason::old_service_refused: return "PlayStation account service refused the session";
+  }
+  return "Unknown PlayStation account/network error";
+}
+
 std::string pairingFailureText(
     const libchiaking::consoles::PairingFailure& failure) {
   using Reason = libchiaking::consoles::PairingFailure::Reason;
@@ -855,7 +872,9 @@ auto AndroidRuntime::sign_in_with_qr(
     std::string message = "PSN sign-in succeeded, but PS5 account lookup failed.";
     if (failure.http_status != 0)
       message += " PlayStation HTTP status: " + std::to_string(failure.http_status) + ".";
-    message += " PSN detail: " + std::to_string(static_cast<unsigned>(failure.reason)) + ".";
+    message += " PSN detail: " + psnUnansweredText(failure) + ".";
+    if (failure.http_status != 0)
+      message += " HTTP " + std::to_string(failure.http_status) + ".";
     if (observer) observer(4, {}, message);
     return message;
   }
@@ -959,7 +978,8 @@ auto AndroidRuntime::find_my_ps5() -> std::string {
     if (deadline.timed_out()) return "PSN_LOOKUP_TIMEOUT";
     const auto& failure = consoles.error();
     return "PSN_LOOKUP_FAILED\nHTTP=" + std::to_string(failure.http_status) +
-        "\nREASON=" + std::to_string(static_cast<unsigned>(failure.reason));
+        "\nREASON=" + std::to_string(static_cast<unsigned>(failure.reason)) +
+        "\nDETAIL=" + psnUnansweredText(failure);
   }
   if (consoles->empty()) return "NO_PSN_CONSOLE";
 
