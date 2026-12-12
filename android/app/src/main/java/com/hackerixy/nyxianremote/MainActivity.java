@@ -2838,6 +2838,10 @@ public final class MainActivity extends Activity {
             }
         });
         dialog.show();
+        if (WatchPartyCloudService.isHost(this)) {
+            player2SetupPanel.setVisibility(View.VISIBLE);
+            monitorPlayer2SeatReady();
+        }
         WatchPartyRtcService activeRtc = watchPartyRtc;
         if (activeRtc != null) {
             activeRtc.attachRenderer(rtcRenderer);
