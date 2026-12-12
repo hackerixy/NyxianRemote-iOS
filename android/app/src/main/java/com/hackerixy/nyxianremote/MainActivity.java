@@ -2534,7 +2534,6 @@ public final class MainActivity extends Activity {
                         if (dialog.isShowing()) cloudHandler.postDelayed(cloudVideoPoll[0], 500);
                     }
                 });
-            }
         };
         Runnable[] cloudPoll = new Runnable[1];
         cloudPoll[0] = () -> {
