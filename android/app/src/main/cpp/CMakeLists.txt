@@ -26,7 +26,9 @@ target_link_libraries(nyxian_discovery PRIVATE log libchiaking_chiaki_ng)
 # more strictly; retain the warning but do not promote it to an error.
 foreach(chiaki_target IN ITEMS libchiaking libchiaking_chiaki_ng)
     if(TARGET ${chiaki_target})
-        target_compile_options(${chiaki_target} PRIVATE -Wno-error=missing-field-initializers)
+        target_compile_options(${chiaki_target} PRIVATE
+            -Wno-error=missing-field-initializers
+            -Wno-error=reorder-init-list)
     endif()
 endforeach()
 
