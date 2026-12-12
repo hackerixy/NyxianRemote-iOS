@@ -7,6 +7,7 @@
 #include <libchiaking/detail/consoles/console.hpp>
 #include <libchiaking/detail/play/session.hpp>
 #include <libchiaking/detail/controllers/controller_state.hpp>
+#include <libchiaking/detail/play/access_code.hpp>
 #include <libchiaking/detail/kakusan/shared_session.hpp>
 #include <libchiaking/platform/runtime/stop_token.hpp>
 #include <string>
@@ -43,6 +44,8 @@ class AndroidRuntime {
   auto session_status() const -> std::string;
   auto send_controller_state(std::size_t seat, const libchiaking::controllers::ControllerState& state) -> bool;
   auto add_local_player(std::string_view account_id) -> std::string;
+  auto enter_seat_passcode(std::size_t seat, std::string_view passcode) -> std::string;
+  auto is_player_seat_ready(std::size_t seat) const -> bool;
   auto start_watch_party() -> std::string;
   auto invite_watch_party_guest() -> std::string;
   auto accept_watch_party_reply(std::string_view reply) -> std::string;
