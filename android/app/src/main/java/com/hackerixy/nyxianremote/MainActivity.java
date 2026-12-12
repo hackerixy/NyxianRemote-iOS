@@ -1613,8 +1613,11 @@ public final class MainActivity extends Activity {
                     try {
                         org.json.JSONObject updated = new org.json.JSONObject(prefs.getString("stream_profiles_v1", "{}"));
                         updated.remove(selected);
-                        prefs.edit().putString("stream_profiles_v1", updated.toString())
-                                .remove("active_stream_profile").apply();
+                        android.content.SharedPreferences.Editor deleteEdit =
+                                prefs.edit().putString("stream_profiles_v1", updated.toString());
+                        if (selected.equals(prefs.getString("active_stream_profile", "")))
+                            deleteEdit.remove("active_stream_profile");
+                        deleteEdit.apply();
                         Toast.makeText(this, "Deleted " + selected, Toast.LENGTH_SHORT).show();
                     } catch (org.json.JSONException error) {
                         Toast.makeText(this, "Could not delete profile.", Toast.LENGTH_SHORT).show();
@@ -1633,13 +1636,44 @@ public final class MainActivity extends Activity {
             org.json.JSONObject profiles = new org.json.JSONObject(prefs.getString("stream_profiles_v1", "{}"));
             org.json.JSONObject snapshot = new org.json.JSONObject();
             Map<String, ?> all = prefs.getAll();
-            for (String key : PROFILE_SETTING_KEYS) if (all.containsKey(key)) snapshot.put(key, all.get(key));
+            for (String key : PROFILE_SETTING_KEYS) {
+                Object value = all.containsKey(key) ? all.get(key) : defaultProfileSetting(key);
+                if (value != null) snapshot.put(key, value);
+            }
             profiles.put(name, snapshot);
             prefs.edit().putString("stream_profiles_v1", profiles.toString())
                     .putString("active_stream_profile", name).apply();
             Toast.makeText(this, "Saved profile: " + name, Toast.LENGTH_SHORT).show();
         } catch (org.json.JSONException error) {
             Toast.makeText(this, "Could not save profile.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private Object defaultProfileSetting(String key) {
+        switch (key) {
+            case "orientation": return "Auto";
+            case "resolution": return 1080;
+            case "resolution_label": return "1080p";
+            case "fps": return 60;
+            case "fps_label": return "60 FPS";
+            case "bitrate": return 20000;
+            case "bitrate_label": return "20 Mbps";
+            case "screen_mode": return "Native Aspect";
+            case "pinch_zoom": return true;
+            case "visual_filter": return "Original";
+            case "stream_profile":
+            case "performance": return "Balanced";
+            case "reconnect":
+            case "audio_enabled":
+            case "show_controls":
+            case "show_stats": return true;
+            case "audio_buffer_ms": return 20;
+            case "audio_buffer_label": return "20 ms";
+            case "controller_mode": return "One controller";
+            case "two_controllers": return false;
+            case "controls_opacity": return 0.85f;
+            case "opacity_label": return "85%";
+            default: return null;
         }
     }
 
