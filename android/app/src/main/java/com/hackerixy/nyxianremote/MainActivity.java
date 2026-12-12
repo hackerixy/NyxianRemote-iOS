@@ -1145,7 +1145,12 @@ public final class MainActivity extends Activity {
                 } else if ("PSN_LOOKUP_TIMEOUT".equals(psnResult)) {
                     status.setText("Local discovery found no PS5, and PlayStation Network lookup timed out. Check internet and retry.");
                 } else if (psnResult != null && psnResult.startsWith("PSN_LOOKUP_FAILED")) {
-                    status.setText("Local discovery found no PS5. PSN lookup failed: " + psnResult);
+                    String detail = field(psnResult, "DETAIL");
+                    String http = field(psnResult, "HTTP");
+                    status.setText("Local discovery found no PS5. PlayStation lookup failed: "
+                            + (detail.isEmpty() ? "unknown PSN/network error" : detail)
+                            + (http.isEmpty() || "0".equals(http) ? "" : " (HTTP " + http + ")")
+                            + ". Check internet, sign-in and retry.");
                 } else {
                     status.setText(localResult.equals("NO_CONSOLE_FOUND")
                             ? "No PS5 found on the local network. Check Wi-Fi, or sign in with PlayStation QR to search your PSN account."
@@ -2533,6 +2538,7 @@ public final class MainActivity extends Activity {
                     cloudCode.setText(codeText);
                     info.setText("Cloud room created. Invite code: " + codeText);
                     player2SetupPanel.setVisibility(View.VISIBLE);
+                    monitorPlayer2SeatReady();
                     cloudChatLog.setText("Cloud room connected. Loading chat…");
                     cloudHandler.removeCallbacks(cloudPoll[0]);
                     cloudHandler.post(cloudPoll[0]);
@@ -3403,7 +3409,8 @@ public final class MainActivity extends Activity {
                                 ? "Player 2 is connected to the PS5. Co-op control can now be approved."
                                 : "Waiting for Player 2 to finish joining on the PS5. Enter the 4-digit profile PIN below if prompted.";
                         if (watchPartyPlayer2Status != null) watchPartyPlayer2Status.setText(message);
-                        if (!ready && !isFinishing() && !isDestroyed())
+                        if (!ready && !isFinishing() && !isDestroyed()
+                                && watchPartyPlayer2Status != null && watchPartyPlayer2Status.isShown())
                             seatReadyHandler.postDelayed(this, 1000);
                     });
                 });
