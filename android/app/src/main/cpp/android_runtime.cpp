@@ -129,6 +129,45 @@ class AndroidInternetPairingWatcher final
       case Step::saving:
         step = 13; message = "PS5 accepted. Saving secure pairing keys…"; break;
     }
+    if (progress.route) {
+      using Route = libchiaking::progress::InternetRoute;
+      const auto& route = *progress.route;
+      const char* purpose = route.purpose == Route::Purpose::control
+          ? "control connection" : "video stream";
+      switch (route.step) {
+        case Route::Step::opening_account_session:
+          message += " Opening PSN route session…"; break;
+        case Route::Step::waiting_for_console:
+          message += " Waiting for the PS5 to join the internet session…"; break;
+        case Route::Step::gathering_candidates:
+          message += " Gathering Android network/NAT candidates…"; break;
+        case Route::Step::exchanging_offers:
+          message += " Exchanging network candidates with the PS5…"; break;
+        case Route::Step::testing_candidates:
+          message += " Testing direct internet routes to the PS5…"; break;
+        case Route::Step::route_chosen:
+          message += " Direct internet route found."; break;
+        case Route::Step::confirming_route:
+          message += " Confirming the selected internet route…"; break;
+        case Route::Step::switching_control:
+          message += " Switching the " + std::string(purpose) + " to the selected route…"; break;
+      }
+      if (route.candidates) {
+        message += " Candidates: local " + std::to_string(route.candidates->local)
+            + ", public " + std::to_string(route.candidates->public_address)
+            + ", guessed-port " + std::to_string(route.candidates->port_guessed) + ".";
+      }
+      if (route.chosen) {
+        const char* kind = "discovered";
+        switch (*route.chosen) {
+          case Route::Kind::local: kind = "local network"; break;
+          case Route::Kind::public_address: kind = "public address"; break;
+          case Route::Kind::port_guessed: kind = "public address with probed port"; break;
+          case Route::Kind::discovered: kind = "discovered address"; break;
+        }
+        message += " Route: " + std::string(kind) + ".";
+      }
+    }
     const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(
         progress.elapsed).count();
     message += " (" + std::to_string(seconds) + "s)";
