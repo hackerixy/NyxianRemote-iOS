@@ -1805,8 +1805,8 @@ public final class MainActivity extends Activity {
             case "resolution_label": return "1080p";
             case "fps": return 60;
             case "fps_label": return "60 FPS";
-            case "bitrate": return 20000;
-            case "bitrate_label": return "20 Mbps";
+            case "bitrate": return 10000;
+            case "bitrate_label": return "10 Mbps";
             case "screen_mode": return "Native Aspect";
             case "pinch_zoom": return true;
             case "visual_filter": return "Original";
@@ -1818,6 +1818,9 @@ public final class MainActivity extends Activity {
             case "show_stats": return true;
             case "audio_buffer_ms": return 20;
             case "audio_buffer_label": return "20 ms";
+            case "display_profile": return "Auto";
+            case "custom_width": return displayMetricsWidth();
+            case "custom_height": return displayMetricsHeight();
             case "controller_mode": return "One controller";
             case "two_controllers": return false;
             case "controls_opacity": return 0.85f;
