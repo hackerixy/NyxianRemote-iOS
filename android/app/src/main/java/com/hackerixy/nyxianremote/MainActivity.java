@@ -244,6 +244,13 @@ public final class MainActivity extends Activity {
         root.postDelayed(() -> worker.execute(this::initializeNativeRuntime), 450);
     }
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (playerMode && playerStage != null) {
+            playerStage.post(this::applyPlayerDisplayMode);
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume();
     }
@@ -1408,7 +1415,7 @@ public final class MainActivity extends Activity {
         LinearLayout display = settingsSection(content, "DISPLAY");
         addSettingsChoiceRow(display, "Screen scaling", "Fit, fill or stretch the video", "screen_mode",
                 new String[]{"Native Aspect", "Fill", "Stretch"});
-        addSettingsSwitchRow(display, "Pinch to zoom", "Pinch and drag to crop or reposition", "pinch_zoom", true);
+        addSettingsSwitchRow(display, "Pinch to zoom", "Pinch to zoom the video up to 3×", "pinch_zoom", true);
         addSettingsChoiceRow(display, "Visual filter", "16 display filters; output-only processing", "visual_filter",
                 new String[]{"Original", "Vivid", "Monochrome", "Noir", "Sepia", "Warm", "Cool", "Cinema",
                         "Vintage", "Arcade", "Night", "Bright", "Soft", "High Contrast", "Emerald", "Crimson"});
