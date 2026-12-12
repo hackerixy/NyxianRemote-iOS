@@ -861,10 +861,10 @@ auto AndroidRuntime::sign_in_with_qr(
 
   std::size_t eligible = 0;
   std::string last_failure;
-  for (const auto& console : *account_consoles) {
-    if (!console.remote_play_enabled()) continue;
+  auto attempt_pair = [&](const auto& console) -> bool {
+    if (!console.remote_play_enabled()) return false;
     ++eligible;
-    if (stop.stop_requested()) break;
+    if (stop.stop_requested()) return false;
     if (observer) observer(6, {}, "PS5 found. Pairing securely through PlayStation Network…");
     AndroidInternetPairingWatcher watcher{observer};
     auto paired = engine_->consoles().pair_over_the_internet(
@@ -872,11 +872,33 @@ auto AndroidRuntime::sign_in_with_qr(
     if (paired) {
       paired_console_ = *paired;
       if (observer) observer(7, {}, "PlayStation Network pairing completed successfully.");
-      const std::string console_name = paired_console_->name();
-      return "PS5 successfully paired through PlayStation Network"
-          + (console_name.empty() ? std::string(".") : ": " + console_name + ".");
+      return true;
     }
     last_failure = pairingFailureText(paired.error());
+    return false;
+  };
+
+  bool selected_attempted = false;
+  if (!selected_psn_console_uid_.empty()) {
+    for (const auto& console : *account_consoles) {
+      if (console.device_uid().text() != selected_psn_console_uid_) continue;
+      selected_attempted = true;
+      if (attempt_pair(console)) {
+        const std::string console_name = paired_console_->name();
+        return "PS5 successfully paired through PlayStation Network" +
+            (console_name.empty() ? std::string(".") : ": " + console_name + ".");
+      }
+      break;
+    }
+  }
+  for (const auto& console : *account_consoles) {
+    if (selected_attempted && console.device_uid().text() == selected_psn_console_uid_)
+      continue;
+    if (attempt_pair(console)) {
+      const std::string console_name = paired_console_->name();
+      return "PS5 successfully paired through PlayStation Network" +
+          (console_name.empty() ? std::string(".") : ": " + console_name + ".");
+    }
     if (deadline.timed_out() || stop.stop_requested()) break;
   }
 
@@ -903,7 +925,7 @@ auto AndroidRuntime::find_my_ps5() -> std::string {
     return "PSN_SIGN_IN_REQUIRED";
 
   auto stop_source = std::make_shared<libchiaking::platform::StopSource>();
-  QrDeadlineStop deadline{stop_source, std::chrono::seconds{45}};
+  QrDeadlineStop deadline{stop_source, std::chrono::seconds{60}};
   auto consoles = engine_->consoles().consoles_on_account(
       *signed_in_user_, libchiaking::consoles::Generation::ps5, deadline.token());
   if (!consoles) {
@@ -913,14 +935,33 @@ auto AndroidRuntime::find_my_ps5() -> std::string {
         "\nREASON=" + std::to_string(static_cast<unsigned>(failure.reason));
   }
   if (consoles->empty()) return "NO_PSN_CONSOLE";
-  std::string result = "FOUND_PSN\n";
-  std::size_t index = 0;
-  for (const auto& console : *consoles) {
-    if (index++ > 0) result += "\n";
-    result += "NAME=" + std::string(console.name()) +
+
+  // Prefer a PS5 that PSN reports as Remote Play enabled. Return PSN's actual
+  // DeviceUid (the ID used by internet wake and registration), not a local MAC.
+  auto preferred = std::find_if(consoles->begin(), consoles->end(),
+      [](const auto& console) { return console.remote_play_enabled(); });
+  if (preferred == consoles->end()) preferred = consoles->begin();
+  selected_psn_console_uid_ = preferred->device_uid().text();
+
+  std::string result = "FOUND_PSN\nCOUNT=" + std::to_string(consoles->size());
+  auto append = [&](const auto& console) {
+    result += "\nID=" + console.device_uid().text() +
+        "\nNAME=" + std::string(console.name()) +
         "\nREMOTE_PLAY=" + (console.remote_play_enabled() ? "1" : "0");
+  };
+  append(*preferred);
+  for (const auto& console : *consoles) {
+    if (console.device_uid() == preferred->device_uid()) continue;
+    append(console);
   }
   return result;
+}
+
+auto AndroidRuntime::select_psn_console(std::string_view device_uid) -> bool {
+  const auto parsed = libchiaking::consoles::DeviceUid::parse(device_uid);
+  if (!parsed) return false;
+  selected_psn_console_uid_ = parsed->text();
+  return true;
 }
 
 auto AndroidRuntime::pair_at_home(std::string_view host_text, std::string_view pin_text) -> std::string {
