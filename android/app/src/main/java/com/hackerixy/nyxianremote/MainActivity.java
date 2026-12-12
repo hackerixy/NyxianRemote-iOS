@@ -105,6 +105,8 @@ public final class MainActivity extends Activity {
     private Button cloudOverlayButton;
     private TextView cloudOverlayToast;
     private String lastCloudOverlayMessageId = "";
+    private String cloudOverlayRoomId = "";
+    private volatile boolean cloudOverlayPrimed = false;
     private final Handler cloudOverlayHandler = new Handler(Looper.getMainLooper());
     private final Handler cloudBroadcastHandler = new Handler(Looper.getMainLooper());
     private int cloudBroadcastSequence = 0;
@@ -119,21 +121,43 @@ public final class MainActivity extends Activity {
             }
             cloudApiWorker.execute(() -> {
                 try {
+                    String pollingRoomId = WatchPartyCloudService.roomId(MainActivity.this);
                     org.json.JSONArray messages = WatchPartyCloudService.fetchChat(MainActivity.this);
-                    if (messages.length() > 0) {
-                        org.json.JSONObject latest = messages.optJSONObject(messages.length() - 1);
-                        if (latest != null) {
-                            String id = latest.optString("id", "");
-                            String username = latest.optString("username", "Guest");
-                            String message = latest.optString("message", "");
-                            if (!id.isEmpty() && !id.equals(lastCloudOverlayMessageId)) {
-                                lastCloudOverlayMessageId = id;
-                                String localUsername = getSharedPreferences(
-                                        "nyxian_watch_party", MODE_PRIVATE)
-                                        .getString("watchparty_guest_username", "");
-                                if (!username.equals(localUsername))
-                                    runOnUiThread(() -> showCloudOverlayToast(username + ": " + message));
+                    if (!pollingRoomId.equals(WatchPartyCloudService.roomId(MainActivity.this))) return;
+                    if (!cloudOverlayPrimed) {
+                        // Establish a baseline on entry so old room history is not
+                        // replayed as a fresh in-game notification.
+                        if (messages.length() > 0) {
+                            org.json.JSONObject latest = messages.optJSONObject(messages.length() - 1);
+                            if (latest != null) lastCloudOverlayMessageId = latest.optString("id", "");
+                        }
+                        cloudOverlayPrimed = true;
+                    } else if (messages.length() > 0) {
+                        int previousIndex = -1;
+                        for (int i = messages.length() - 1; i >= 0; i--) {
+                            org.json.JSONObject item = messages.optJSONObject(i);
+                            if (item != null && !lastCloudOverlayMessageId.isEmpty()
+                                    && lastCloudOverlayMessageId.equals(item.optString("id", ""))) {
+                                previousIndex = i;
+                                break;
                             }
+                        }
+                        org.json.JSONObject newestIncoming = null;
+                        for (int i = previousIndex + 1; i < messages.length(); i++) {
+                            org.json.JSONObject item = messages.optJSONObject(i);
+                            if (item == null) continue;
+                            String username = item.optString("username", "Guest");
+                            String localUsername = getSharedPreferences(
+                                    "nyxian_watch_party", MODE_PRIVATE)
+                                    .getString("watchparty_guest_username", "");
+                            if (!username.equals(localUsername)) newestIncoming = item;
+                        }
+                        org.json.JSONObject latest = messages.optJSONObject(messages.length() - 1);
+                        if (latest != null) lastCloudOverlayMessageId = latest.optString("id", "");
+                        if (newestIncoming != null) {
+                            String username = newestIncoming.optString("username", "Guest");
+                            String message = newestIncoming.optString("message", "");
+                            runOnUiThread(() -> showCloudOverlayToast(username + ": " + message));
                         }
                     }
                 } catch (Exception ignored) {
@@ -2980,6 +3004,12 @@ public final class MainActivity extends Activity {
             toastLp.topMargin = dp(164);
             toastLp.rightMargin = dp(14);
             playerStage.addView(cloudOverlayToast, toastLp);
+        }
+        String activeRoomId = WatchPartyCloudService.roomId(this);
+        if (!activeRoomId.equals(cloudOverlayRoomId)) {
+            cloudOverlayRoomId = activeRoomId;
+            lastCloudOverlayMessageId = "";
+            cloudOverlayPrimed = false;
         }
         cloudOverlayHandler.removeCallbacks(cloudOverlayPoll);
         cloudOverlayHandler.post(cloudOverlayPoll);
