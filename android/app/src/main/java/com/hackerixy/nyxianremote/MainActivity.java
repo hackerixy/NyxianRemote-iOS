@@ -2383,6 +2383,23 @@ public final class MainActivity extends Activity {
         }));
         page.addView(newInviteCode, top(8));
 
+        Button copyCloudCode = button("COPY CLOUD INVITE CODE");
+        copyCloudCode.setOnClickListener(v -> {
+            String currentCode = WatchPartyCloudService.inviteCode(this);
+            if (currentCode == null || currentCode.isEmpty()) {
+                Toast.makeText(this, "Create or join a cloud room first.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                        "Nyxian Cloud Watch Party", currentCode));
+                Toast.makeText(this, "Cloud invite code copied.", Toast.LENGTH_SHORT).show();
+            }
+        });
+        page.addView(copyCloudCode, top(8));
+
         Button cloudJoin = button("JOIN CLOUD ROOM");
         cloudJoin.setOnClickListener(v -> worker.execute(() -> {
             try {
