@@ -1081,7 +1081,17 @@ public final class MainActivity extends Activity {
         playerMode = true;
         playerZoom = 1f;
         touchL2 = touchR2 = 0;
-        playerStatsVisible = true;
+        // Load persisted player presentation preferences before constructing the HUD.
+        // Applying them after the first layout caused the previous build to briefly
+        // render defaults and leave saved scaling/filter/stat visibility unapplied.
+        android.content.SharedPreferences playerPrefs = getSharedPreferences("nyxian", MODE_PRIVATE);
+        playerStatsVisible = playerPrefs.getBoolean("show_stats", true);
+        playerDisplayMode = playerPrefs.getString("screen_mode", "Native Aspect");
+        playerVisualFilter = playerPrefs.getString("visual_filter", "Original");
+        String savedOrientation = playerPrefs.getString("orientation", "Auto");
+        setRequestedOrientation("Portrait".equals(savedOrientation) ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT :
+                "Landscape".equals(savedOrientation) ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE :
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -1236,7 +1246,6 @@ public final class MainActivity extends Activity {
         controlLp.setMargins(dp(5), 0, dp(5), dp(8));
         playerStage.addView(controls, controlLp);
         playerControls = controls;
-        android.content.SharedPreferences playerPrefs=getSharedPreferences("nyxian",MODE_PRIVATE);
         playerControls.setVisibility(playerPrefs.getBoolean("show_controls",true)?View.VISIBLE:View.GONE);
         playerControls.setAlpha(playerPrefs.getFloat("controls_opacity",0.85f));
 
