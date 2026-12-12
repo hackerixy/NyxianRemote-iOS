@@ -1378,6 +1378,26 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeSendControllerState(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeEnterSeatPasscode(
+    JNIEnv* env, jobject, jint seat_index, jstring passcode) {
+  if (!passcode) return env->NewStringUTF("Enter exactly four digits.");
+  const char* chars = env->GetStringUTFChars(passcode, nullptr);
+  if (!chars) return env->NewStringUTF("Could not read the PS5 passcode.");
+  const std::string value{chars};
+  env->ReleaseStringUTFChars(passcode, chars);
+  const auto result = nyxian::android::initialize_runtime().enter_seat_passcode(
+      static_cast<std::size_t>(std::clamp(seat_index, 0, 3)), value);
+  return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeIsPlayerSeatReady(
+    JNIEnv*, jobject, jint seat_index) {
+  return nyxian::android::initialize_runtime().is_player_seat_ready(
+      static_cast<std::size_t>(std::clamp(seat_index, 0, 3))) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
 Java_com_hackerixy_nyxianremote_MainActivity_nativeAddLocalPlayer(
     JNIEnv* env, jobject, jstring account_id) {
   const char* chars = env->GetStringUTFChars(account_id, nullptr);
