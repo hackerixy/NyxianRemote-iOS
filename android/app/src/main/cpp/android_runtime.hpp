@@ -37,7 +37,7 @@ class AndroidRuntime {
   auto cancel_sign_in() noexcept -> void;
   auto find_my_ps5() -> std::string;
   auto pair_at_home(std::string_view host, std::string_view pin) -> std::string;
-  auto start_remote_play(ANativeWindow* window, std::uint32_t height, std::uint32_t fps, std::uint32_t bitrate_kbps, bool over_internet, bool audio_enabled, bool reconnect_after_drop) -> std::string;
+  auto start_remote_play(ANativeWindow* window, std::uint32_t height, std::uint32_t fps, std::uint32_t bitrate_kbps, bool over_internet, bool audio_enabled, bool reconnect_after_drop, std::uint32_t audio_buffer_ms) -> std::string;
   auto stop_remote_play() -> std::string;
   auto session_status() const -> std::string;
   auto send_controller_state(std::size_t seat, const libchiaking::controllers::ControllerState& state) -> bool;
