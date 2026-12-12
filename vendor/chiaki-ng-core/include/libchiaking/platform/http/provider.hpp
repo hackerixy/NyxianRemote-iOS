@@ -118,8 +118,10 @@ struct TlsConfiguration {
 inline constexpr std::string_view http_token_punctuation = "!#$%&'*+-.^_`|~";
 
 /// @brief Default limit on the whole of one HTTP request.
+inline constexpr std::chrono::milliseconds default_http_connect_timeout =
+    std::chrono::seconds{15};
 inline constexpr std::chrono::milliseconds default_http_total_timeout =
-    std::chrono::seconds{30};
+    std::chrono::seconds{60};
 /// @brief Default cap on a buffered response body: 4 MiB.
 inline constexpr std::size_t default_max_response_bytes =
     std::size_t{4} * 1024 * 1024;
@@ -143,7 +145,7 @@ struct HttpRequest {
   SecretBytes body;
   /// @brief Limit on establishing the connection. Zero leaves the backend's
   /// own default in place.
-  std::chrono::milliseconds connect_timeout{0};
+  std::chrono::milliseconds connect_timeout{default_http_connect_timeout};
   /// @brief Limit on the whole request, from start to the last body byte.
   /// Zero means no limit.
   std::chrono::milliseconds total_timeout{default_http_total_timeout};
