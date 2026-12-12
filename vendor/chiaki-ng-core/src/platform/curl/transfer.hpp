@@ -14,6 +14,10 @@
 #include <string>
 #include <string_view>
 
+#if defined(__ANDROID__)
+#include <unistd.h>
+#endif
+
 namespace libchiaking::platform::curl_detail {
 
 /// @brief Initialises libcurl once for the process, on first use.
@@ -131,11 +135,19 @@ template <class Error>
                              long ssl_options) noexcept
     -> Expected<void, Error> {
 #if defined(__ANDROID__)
-  // Android's OpenSSL build cannot rely on Linux's /etc/ssl CA bundle.
-  // Apply the system trust store to both HTTP and WebSocket transports.
-  if (tls.trust_mode == TlsTrustMode::system &&
-      curl_easy_setopt(curl, CURLOPT_CAPATH, "/system/etc/security/cacerts") != CURLE_OK)
-    return unexpected(Error::tls_trust_failed);
+  // Android 14+ exposes the active Conscrypt root store from its APEX.
+  // Older releases use /system/etc/security/cacerts. Prefer the APEX path
+  // when present, while retaining the legacy location for older devices.
+  if (tls.trust_mode == TlsTrustMode::system) {
+    constexpr const char* conscrypt_ca_path =
+        "/apex/com.android.conscrypt/cacerts";
+    constexpr const char* legacy_ca_path = "/system/etc/security/cacerts";
+    const char* ca_path = access(conscrypt_ca_path, R_OK) == 0
+        ? conscrypt_ca_path : legacy_ca_path;
+    if (access(ca_path, R_OK) != 0 ||
+        curl_easy_setopt(curl, CURLOPT_CAPATH, ca_path) != CURLE_OK)
+      return unexpected(Error::tls_trust_failed);
+  }
 #endif
   if (!trust_custom_authorities(curl, tls))
     return unexpected(Error::tls_trust_failed);
