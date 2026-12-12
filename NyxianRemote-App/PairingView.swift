@@ -26,6 +26,7 @@ struct PairingView: View {
     @State private var remotePIN = ""
     @State private var isPaired = false
     @State private var isPsnPairing = false
+    @State private var psnPairState = "idle"
     @State private var psnQRURL = ""
     @State private var psnUserCode = ""
     @State private var psnPairElapsed: TimeInterval = 0
@@ -129,7 +130,7 @@ struct PairingView: View {
                             Button { beginPSNPairing() } label: {
                                 HStack {
                                     if isPsnPairing { ProgressView().tint(.white) }
-                                    Text(isPsnPairing ? "Waiting for PlayStation approval…" : "Pair with PlayStation Account")
+                                    Text(isPsnPairing ? psnButtonTitle : "Pair with PlayStation Account")
                                         .fontWeight(.bold)
                                 }
                                 .frame(maxWidth: .infinity).padding().background(accent)
@@ -261,6 +262,21 @@ struct PairingView: View {
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 
+    private var psnButtonTitle: String {
+        switch psnPairState {
+        case "preparing": return "Preparing PlayStation sign-in…"
+        case "awaiting_approval": return "Waiting for PlayStation approval…"
+        case "signing_in", "diagnosing": return "Signing in to PlayStation…"
+        case "signed_in", "listing": return "Finding your PS5…"
+        case "opening_session": return "Opening PSN session…"
+        case "waking_console": return "Waking your PS5…"
+        case "connecting": return "Connecting to your PS5…"
+        case "registering", "pairing": return "Registering this iPhone…"
+        case "saving": return "Saving secure pairing…"
+        default: return "Pairing with PlayStation…"
+        }
+    }
+
     private func makeQRImage(from value: String) -> UIImage? {
         guard !value.isEmpty, let data = value.data(using: .utf8) else { return nil }
         let filter = CIFilter.qrCodeGenerator()
@@ -279,6 +295,7 @@ struct PairingView: View {
         psnUserCode = ""
         psnPairElapsed = 0
         psnPairAttempt = 0
+        psnPairState = "preparing"
         message = "Starting secure PlayStation Network sign-in…"
         isError = false
 
@@ -294,6 +311,7 @@ struct PairingView: View {
                 if let data = raw.data(using: .utf8),
                    let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                     let state = payload["state"] as? String ?? "working"
+                    psnPairState = state
                     message = payload["message"] as? String ?? "Contacting PlayStation Network…"
                     psnQRURL = payload["qrURL"] as? String ?? ""
                     psnUserCode = payload["userCode"] as? String ?? ""
