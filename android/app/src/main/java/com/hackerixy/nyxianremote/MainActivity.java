@@ -78,6 +78,8 @@ public final class MainActivity extends Activity {
     private native String nativeAddLocalPlayer(String accountId);
     private native String nativeEnterSeatPasscode(int seat, String passcode);
     private native boolean nativeIsPlayerSeatReady(int seat);
+    private native String nativeEnterSeatPasscode(int seat, String passcode);
+    private native boolean nativeIsPlayerSeatReady(int seat);
     private native String nativeStartWatchParty();
     private native String nativeInviteWatchPartyGuest();
     private native String nativeWatchPartyText();
@@ -2430,10 +2432,12 @@ public final class MainActivity extends Activity {
         page.addView(cloudVideoContainer, cloudVideoLp);
 
         TextView cloudChatLog = text("Cloud chat is not connected.", 13, Color.WHITE, false);
-        cloudChatLog.setMinHeight(dp(100));
         cloudChatLog.setPadding(dp(12), dp(12), dp(12), dp(12));
-        cloudChatLog.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
-        page.addView(cloudChatLog, top(10));
+        ScrollView cloudChatScroll = new ScrollView(this);
+        cloudChatScroll.setFillViewport(false);
+        cloudChatScroll.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
+        cloudChatScroll.addView(cloudChatLog, new ScrollView.LayoutParams(-1, -2));
+        page.addView(cloudChatScroll, new LinearLayout.LayoutParams(-1, dp(150)));
 
         EditText cloudMessage = new EditText(this);
         cloudMessage.setSingleLine(true);
@@ -2503,7 +2507,10 @@ public final class MainActivity extends Activity {
                     }
                     String rendered = transcript.length() == 0 ? "No cloud messages yet." : transcript.toString();
                     runOnUiThread(() -> {
-                        if (dialog.isShowing()) cloudChatLog.setText(rendered);
+                        if (dialog.isShowing()) {
+                            cloudChatLog.setText(rendered);
+                            cloudChatScroll.post(() -> cloudChatScroll.fullScroll(View.FOCUS_DOWN));
+                        }
                     });
                 } catch (Exception error) {
                     runOnUiThread(() -> {
@@ -2517,7 +2524,7 @@ public final class MainActivity extends Activity {
         };
 
         Button cloudCreate = button("CREATE CLOUD ROOM");
-        cloudCreate.setOnClickListener(v -> worker.execute(() -> {
+        cloudCreate.setOnClickListener(v -> cloudApiWorker.execute(() -> {
             try {
                 org.json.JSONObject room = WatchPartyCloudService.createRoom(this);
                 lastCloudOverlayMessageId = "";
@@ -2542,7 +2549,7 @@ public final class MainActivity extends Activity {
         page.addView(cloudCreate, top(10));
 
         Button newInviteCode = button("NEW INVITE CODE");
-        newInviteCode.setOnClickListener(v -> worker.execute(() -> {
+        newInviteCode.setOnClickListener(v -> cloudApiWorker.execute(() -> {
             try {
                 // createRoom leaves the previous room before issuing a fresh invite.
                 org.json.JSONObject room = WatchPartyCloudService.createRoom(this);
@@ -2585,7 +2592,7 @@ public final class MainActivity extends Activity {
         page.addView(copyCloudCode, top(8));
 
         Button cloudJoin = button("JOIN CLOUD ROOM");
-        cloudJoin.setOnClickListener(v -> worker.execute(() -> {
+        cloudJoin.setOnClickListener(v -> cloudApiWorker.execute(() -> {
             try {
                 org.json.JSONObject room = WatchPartyCloudService.joinRoom(this, cloudCode.getText().toString());
                 lastCloudOverlayMessageId = "";
@@ -2728,7 +2735,7 @@ public final class MainActivity extends Activity {
         Button cloudSend = button("SEND CLOUD MESSAGE");
         cloudSend.setOnClickListener(v -> {
             String message = cloudMessage.getText().toString();
-            worker.execute(() -> {
+            cloudApiWorker.execute(() -> {
                 try {
                     WatchPartyCloudService.sendChat(this, message);
                     runOnUiThread(() -> cloudMessage.setText(""));
@@ -2745,7 +2752,7 @@ public final class MainActivity extends Activity {
         cloudLeave.setOnClickListener(v -> {
             WatchPartyRtcService active = watchPartyRtc;
             if (active != null && watchPartyRtcHost) revokeWatchPartyController(active);
-            worker.execute(() -> {
+            cloudApiWorker.execute(() -> {
                 try {
                     WatchPartyCloudService.leaveRoom(this);
                     WatchPartyRtcService rtc = watchPartyRtc;
