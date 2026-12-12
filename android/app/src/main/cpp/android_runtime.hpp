@@ -68,6 +68,7 @@ class AndroidRuntime {
   std::shared_ptr<libchiaking::users::PsUser> signed_in_user_;
   std::shared_ptr<libchiaking::consoles::Console> paired_console_;
   std::string selected_psn_console_uid_;
+  mutable std::mutex selected_psn_console_mutex_;
   std::unique_ptr<AndroidMediaSink> media_sink_;
   class AndroidSessionEvents;
   class AndroidWatchPartyObserver;
