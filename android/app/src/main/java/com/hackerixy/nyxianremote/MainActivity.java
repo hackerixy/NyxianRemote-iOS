@@ -76,6 +76,8 @@ public final class MainActivity extends Activity {
     private native String nativeSessionStatus();
     private native boolean nativeSendControllerState(int seat, int buttons, int leftX, int leftY, int rightX, int rightY, int l2, int r2);
     private native String nativeAddLocalPlayer(String accountId);
+    private native String nativeEnterSeatPasscode(int seat, String passcode);
+    private native boolean nativeIsPlayerSeatReady(int seat);
     private native String nativeStartWatchParty();
     private native String nativeInviteWatchPartyGuest();
     private native String nativeWatchPartyText();
@@ -230,6 +232,11 @@ public final class MainActivity extends Activity {
     private Button watchPartyRequestButton;
     private TextView watchPartyControlStatus;
     private Button watchPartyRevokeButton;
+    private Spinner watchPartyControllerModeSpinner;
+    private TextView watchPartyPlayer2Status;
+    private EditText watchPartyPlayer2AccountInput, watchPartyPlayer2PinInput;
+    private final Handler seatReadyHandler = new Handler(Looper.getMainLooper());
+    private Runnable seatReadyPoll;
     private LinearLayout watchPartyGuestPadPanel;
     private TextureView streamSurface;
     private Surface activeStreamSurface;
@@ -2153,16 +2160,17 @@ public final class MainActivity extends Activity {
             if (watchPartyControlStatus != null) watchPartyControlStatus.setText("Guest requested controller access.");
             new AlertDialog.Builder(this)
                     .setTitle("Guest controller request")
-                    .setMessage("Allow this guest to control your PS5? Player 1 handoff takes over your controller; Player 2 co-op requires the second seat to be ready.")
-                    .setPositiveButton("Player 1 handoff", (d, w) -> grantWatchPartyController(rtc, "handoff"))
-                    .setNeutralButton("Player 2 co-op", (d, w) -> {
-                        if (!player2SeatReady) {
+                    .setMessage("Approve the selected controller mode? Player 1 handoff transfers your seat. Player 2 co-op requires a confirmed second seat.")
+                    .setPositiveButton("Approve selected mode", (d, w) -> {
+                        boolean coop = watchPartyControllerModeSpinner != null
+                                && watchPartyControllerModeSpinner.getSelectedItemPosition() == 1;
+                        if (coop && !player2SeatReady) {
                             watchPartyGuestControlRequested = false;
                             org.json.JSONObject denied = new org.json.JSONObject();
                             try { denied.put("type", "control_denied"); } catch (Exception ignored) {}
                             rtc.sendControl(denied);
-                            Toast.makeText(this, "Connect Player 2 on the PS5 before granting co-op.", Toast.LENGTH_LONG).show();
-                        } else grantWatchPartyController(rtc, "coop");
+                            Toast.makeText(this, "Player 2 is not ready yet. Complete the PS5 seat and PIN prompt first.", Toast.LENGTH_LONG).show();
+                        } else grantWatchPartyController(rtc, coop ? "coop" : "handoff");
                     })
                     .setNegativeButton("Deny", (d, w) -> {
                         watchPartyGuestControlRequested = false;
@@ -2517,6 +2525,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     cloudCode.setText(codeText);
                     info.setText("Cloud room created. Invite code: " + codeText);
+                    player2SetupPanel.setVisibility(View.VISIBLE);
                     cloudChatLog.setText("Cloud room connected. Loading chat…");
                     cloudHandler.removeCallbacks(cloudPoll[0]);
                     cloudHandler.post(cloudPoll[0]);
@@ -2542,6 +2551,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     cloudCode.setText(codeText);
                     info.setText("Previous room left. New invite code: " + codeText);
+                    player2SetupPanel.setVisibility(View.VISIBLE);
                     cloudChatLog.setText("New cloud room connected. Loading chat…");
                     cloudHandler.removeCallbacks(cloudPoll[0]);
                     cloudHandler.post(cloudPoll[0]);
@@ -2581,6 +2591,7 @@ public final class MainActivity extends Activity {
                 lastCloudOverlayMessageId = "";
                 runOnUiThread(() -> {
                     info.setText("Joined cloud Watch Party.");
+                    player2SetupPanel.setVisibility(View.GONE);
                     cloudChatLog.setText("Connected. Loading chat…");
                     cloudHandler.removeCallbacks(cloudPoll[0]);
                     cloudHandler.post(cloudPoll[0]);
@@ -2636,6 +2647,83 @@ public final class MainActivity extends Activity {
         watchPartyControlPanel.addView(watchPartyGuestPadPanel);
         watchPartyControlPanel.setVisibility(View.GONE);
         page.addView(watchPartyControlPanel, top(10));
+
+        LinearLayout player2SetupPanel = column();
+        player2SetupPanel.setPadding(dp(12), dp(12), dp(12), dp(12));
+        player2SetupPanel.setBackground(rounded(0xFF111A2B, 0xFF293B5B, 12));
+        TextView player2Heading = text("CONTROLLER MODE", 11, 0xFF8FB4FF, true);
+        player2SetupPanel.addView(player2Heading);
+        watchPartyControllerModeSpinner = new Spinner(this);
+        ArrayAdapter<String> controllerModes = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item,
+                new String[]{"Pass Player 1", "2-Player Co-op"});
+        controllerModes.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        watchPartyControllerModeSpinner.setAdapter(controllerModes);
+        watchPartyControllerModeSpinner.setSelection(twoControllerMode ? 1 : 0);
+        player2SetupPanel.addView(watchPartyControllerModeSpinner, top(8));
+        watchPartyPlayer2AccountInput = new EditText(this);
+        watchPartyPlayer2AccountInput.setSingleLine(true);
+        watchPartyPlayer2AccountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        watchPartyPlayer2AccountInput.setHint("Second PSN account ID");
+        watchPartyPlayer2AccountInput.setTextColor(Color.WHITE);
+        watchPartyPlayer2AccountInput.setHintTextColor(0xFF8190AA);
+        watchPartyPlayer2AccountInput.setPadding(dp(12), dp(8), dp(12), dp(8));
+        watchPartyPlayer2AccountInput.setBackground(rounded(0xFF0B1220, 0xFF293B5B, 10));
+        player2SetupPanel.addView(watchPartyPlayer2AccountInput, top(8));
+        Button addPlayer2 = button("ADD PLAYER 2 TO PS5");
+        addPlayer2.setOnClickListener(v -> {
+            String account = watchPartyPlayer2AccountInput.getText().toString().trim();
+            if (account.isEmpty()) {
+                watchPartyPlayer2Status.setText("Enter the second PSN account ID first.");
+                return;
+            }
+            player2SeatReady = false;
+            watchPartyPlayer2Status.setText("Requesting Player 2 seat from the PS5…");
+            worker.execute(() -> {
+                String result = nativeAddLocalPlayer(account);
+                runOnUiThread(() -> {
+                    watchPartyPlayer2Status.setText(result + " Waiting for PS5 confirmation…");
+                    if (result.startsWith("Player 2 join requested.")) monitorPlayer2SeatReady();
+                    else Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+                });
+            });
+        });
+        player2SetupPanel.addView(addPlayer2, top(8));
+        LinearLayout pinRow = new LinearLayout(this);
+        pinRow.setGravity(Gravity.CENTER_VERTICAL);
+        watchPartyPlayer2PinInput = new EditText(this);
+        watchPartyPlayer2PinInput.setSingleLine(true);
+        watchPartyPlayer2PinInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        watchPartyPlayer2PinInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
+        watchPartyPlayer2PinInput.setHint("PS5 profile PIN (4 digits)");
+        watchPartyPlayer2PinInput.setTextColor(Color.WHITE);
+        watchPartyPlayer2PinInput.setHintTextColor(0xFF8190AA);
+        watchPartyPlayer2PinInput.setPadding(dp(12), dp(8), dp(12), dp(8));
+        watchPartyPlayer2PinInput.setBackground(rounded(0xFF0B1220, 0xFF293B5B, 10));
+        pinRow.addView(watchPartyPlayer2PinInput, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        Button submitPlayer2Pin = button("SUBMIT PIN");
+        submitPlayer2Pin.setOnClickListener(v -> {
+            String pin = watchPartyPlayer2PinInput.getText().toString().trim();
+            worker.execute(() -> {
+                String result = nativeEnterSeatPasscode(1, pin);
+                runOnUiThread(() -> {
+                    watchPartyPlayer2PinInput.setText("");
+                    watchPartyPlayer2Status.setText(result);
+                    monitorPlayer2SeatReady();
+                });
+            });
+        });
+        LinearLayout.LayoutParams pinButtonLp = new LinearLayout.LayoutParams(-2, dp(48));
+        pinButtonLp.leftMargin = dp(8);
+        pinRow.addView(submitPlayer2Pin, pinButtonLp);
+        player2SetupPanel.addView(pinRow, top(8));
+        watchPartyPlayer2Status = text(player2SeatReady
+                ? "Player 2 is connected to the PS5."
+                : "Player 2 is not ready. Add the second PSN account and complete the PS5 prompt.", 10, 0xFFFFC66D, false);
+        player2SetupPanel.addView(watchPartyPlayer2Status, top(8));
+        player2SetupPanel.setVisibility(View.GONE);
+        page.addView(player2SetupPanel, top(10));
 
         Button cloudSend = button("SEND CLOUD MESSAGE");
         cloudSend.setOnClickListener(v -> {
@@ -2700,6 +2788,7 @@ public final class MainActivity extends Activity {
             }
         });
         dialog.setOnDismissListener(d -> {
+            if (seatReadyPoll != null) seatReadyHandler.removeCallbacks(seatReadyPoll);
             cloudHandler.removeCallbacks(cloudPoll[0]);
             WatchPartyRtcService activeRtc = watchPartyRtc;
             if (activeRtc != null) {
@@ -3270,7 +3359,7 @@ public final class MainActivity extends Activity {
         accountId.setPadding(dp(14), dp(12), dp(14), dp(12));
         new AlertDialog.Builder(this)
                 .setTitle("Add Player 2")
-                .setMessage("Enter the second player's numeric PSN Account ID. Connect the second controller after the PS5 accepts the request.")
+                .setMessage("Enter the second player's numeric PSN Account ID. The PS5 may request that profile's four-digit console passcode.")
                 .setView(accountId)
                 .setNegativeButton("NOT NOW", (dialog, which) -> {
                     if (playerStatus != null) playerStatus.setText("Remote Play connected. Player 2 has not been added.");
@@ -3280,21 +3369,42 @@ public final class MainActivity extends Activity {
                     worker.execute(() -> {
                         String result = nativeAddLocalPlayer(id);
                         runOnUiThread(() -> {
-                            if (playerStatus != null) playerStatus.setText(result);
-                            if (status != null) status.setText(result);
+                            player2SeatReady = false;
+                            if (playerStatus != null) playerStatus.setText(result + " Waiting for the PS5 to accept Player 2…");
+                            if (status != null) status.setText(result + " Waiting for Player 2 seat readiness…");
                             if (result.startsWith("Player 2 join requested.")) {
-                                player2SeatReady = true;
                                 nextGamepadSeat = 0;
                                 gamepadSeats.clear();
-                                Toast.makeText(this, "Player 2 is ready. Reconnect both controllers if needed.", Toast.LENGTH_LONG).show();
-                            } else {
-                                Toast.makeText(this, result, Toast.LENGTH_LONG).show();
-                            }
+                                monitorPlayer2SeatReady();
+                            } else Toast.makeText(this, result, Toast.LENGTH_LONG).show();
                         });
                     });
                 })
                 .show();
     }
+
+    private void monitorPlayer2SeatReady() {
+        if (seatReadyPoll != null) seatReadyHandler.removeCallbacks(seatReadyPoll);
+        seatReadyPoll = new Runnable() {
+            @Override public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                worker.execute(() -> {
+                    boolean ready = nativeIsPlayerSeatReady(1);
+                    runOnUiThread(() -> {
+                        player2SeatReady = ready;
+                        String message = ready
+                                ? "Player 2 is connected to the PS5. Co-op control can now be approved."
+                                : "Waiting for Player 2 to finish joining on the PS5. Enter the 4-digit profile PIN below if prompted.";
+                        if (watchPartyPlayer2Status != null) watchPartyPlayer2Status.setText(message);
+                        if (!ready && !isFinishing() && !isDestroyed())
+                            seatReadyHandler.postDelayed(this, 1000);
+                    });
+                });
+            }
+        };
+        seatReadyHandler.post(seatReadyPoll);
+    }
+
 
     private void sendGamepadState(int deviceId) {
         int seat = seatForDevice(deviceId);
