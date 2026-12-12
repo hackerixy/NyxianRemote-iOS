@@ -942,38 +942,39 @@ auto AndroidRuntime::sign_in_with_qr(
     std::lock_guard lock(selected_psn_console_mutex_);
     selected_uid = selected_psn_console_uid_;
   }
+
+  // A remembered console is only a preference, not a hard registration
+  // requirement. PSN can return a different device list after account changes,
+  // console resets, or a previous pairing. Never let a stale selection block
+  // registration of another eligible PS5 on the signed-in account.
+  bool selected_was_attempted = false;
   if (!selected_uid.empty()) {
     auto selected = std::find_if(account_consoles->begin(), account_consoles->end(),
         [&selected_uid](const auto& console) {
           return console.device_uid().text() == selected_uid;
         });
     if (selected == account_consoles->end()) {
-      const std::string message =
-          "The selected PS5 is no longer linked to this PlayStation Network account. Run Find My PS5 again and retry.";
-      if (observer) observer(4, {}, message);
-      return message;
+      std::lock_guard lock(selected_psn_console_mutex_);
+      if (selected_psn_console_uid_ == selected_uid)
+        selected_psn_console_uid_.clear();
+    } else if (selected->remote_play_enabled()) {
+      selected_was_attempted = true;
+      if (attempt_pair(*selected)) {
+        const std::string console_name = paired_console_->name();
+        return "PS5 successfully paired through PlayStation Network" +
+            (console_name.empty() ? std::string(".") : ": " + console_name + ".");
+      }
+      if (deadline.timed_out())
+        return "PSN sign-in succeeded, but registration of the selected PS5 timed out after 5 minutes.";
+      if (stop.stop_requested()) return "Internet registration was cancelled.";
+      // Continue through the remaining account consoles. A single failed
+      // registration must not prevent another eligible PS5 from pairing.
     }
-    if (!selected->remote_play_enabled()) {
-      const std::string message =
-          "The selected PS5 has Remote Play disabled. Enable Remote Play on that console, then retry registration.";
-      if (observer) observer(4, {}, message);
-      return message;
-    }
-    if (attempt_pair(*selected)) {
-      const std::string console_name = paired_console_->name();
-      return "PS5 successfully paired through PlayStation Network" +
-          (console_name.empty() ? std::string(".") : ": " + console_name + ".");
-    }
-    if (deadline.timed_out())
-      return "PSN sign-in succeeded, but registration of the selected PS5 timed out after 5 minutes.";
-    if (stop.stop_requested()) return "Internet registration was cancelled.";
-    const std::string message =
-        "The selected PS5 was found, but registration failed: " + last_failure + ".";
-    if (observer) observer(4, {}, message);
-    return message;
   }
 
   for (const auto& console : *account_consoles) {
+    if (selected_was_attempted && console.device_uid().text() == selected_uid)
+      continue;
     if (attempt_pair(console)) {
       const std::string console_name = paired_console_->name();
       return "PS5 successfully paired through PlayStation Network" +
