@@ -325,7 +325,9 @@ struct PairingView: View {
                         isPsnPairing = false
                         isPaired = true
                         isError = false
+                        message = "✓ Successfully paired with \(name). Your PSN account and secure pairing keys are saved on this iPhone."
                         onPaired(name, "", hardwareID, account)
+                        try? await Task.sleep(nanoseconds: 1_200_000_000)
                         dismiss()
                         break
                     }
