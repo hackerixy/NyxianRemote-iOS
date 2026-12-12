@@ -6,10 +6,12 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cctype>
 #include <cstring>
 #include <sstream>
+#include <set>
 #include <string>
 
 namespace {
@@ -32,7 +34,12 @@ bool parse(const std::string& response, std::string& name, std::string& id) {
     std::string line;
     if (!std::getline(stream, line)) return false;
     line = trim(line);
-    if (line.find(" 200 ") == std::string::npos && line.find(" 620 ") == std::string::npos) return false;
+    std::istringstream status_line(line);
+    std::string protocol;
+    int status = 0;
+    status_line >> protocol >> status;
+    if (protocol.rfind("HTTP/", 0) != 0 || (status != 200 && status != 620)) return false;
+
     std::string version, type;
     while (std::getline(stream, line)) {
         line = trim(line);
@@ -47,9 +54,11 @@ bool parse(const std::string& response, std::string& name, std::string& id) {
     }
     return version == kProtocol && lower(type) == "ps5" && !id.empty();
 }
-void sendSearch(int fd, const sockaddr_in& address) {
+bool sendSearch(int fd, const sockaddr_in& address) {
     static constexpr char packet[] = "SRCH * HTTP/1.1\ndevice-discovery-protocol-version:00030010\n";
-    sendto(fd, packet, sizeof(packet) - 1, 0, reinterpret_cast<const sockaddr*>(&address), sizeof(address));
+    return sendto(fd, packet, sizeof(packet) - 1, 0,
+                  reinterpret_cast<const sockaddr*>(&address), sizeof(address))
+        == static_cast<ssize_t>(sizeof(packet) - 1);
 }
 }
 
@@ -57,38 +66,78 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_hackerixy_nyxianremote_MainActivity_nativeDiscover(JNIEnv* env, jclass) {
     const int fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (fd < 0) return env->NewStringUTF("ERROR_SOCKET");
+
     int enabled = 1;
-    setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &enabled, sizeof(enabled));
-    sockaddr_in local{}; local.sin_family = AF_INET; local.sin_addr.s_addr = htonl(INADDR_ANY); local.sin_port = 0;
+    int receive_buffer = 64 * 1024;
+    if (setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &enabled, sizeof(enabled)) != 0) {
+        close(fd); return env->NewStringUTF("ERROR_BROADCAST_PERMISSION");
+    }
+    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &receive_buffer, sizeof(receive_buffer));
+
+    sockaddr_in local{};
+    local.sin_family = AF_INET;
+    local.sin_addr.s_addr = htonl(INADDR_ANY);
+    local.sin_port = 0;
     if (bind(fd, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0) {
         close(fd); return env->NewStringUTF("ERROR_BIND");
     }
-    ifaddrs* interfaces = nullptr;
-    if (getifaddrs(&interfaces) == 0) {
-        for (auto* it = interfaces; it; it = it->ifa_next) {
-            if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
-                !(it->ifa_flags & IFF_UP) || !(it->ifa_flags & IFF_BROADCAST) || !it->ifa_broadaddr) continue;
-            sockaddr_in target = *reinterpret_cast<sockaddr_in*>(it->ifa_broadaddr);
-            target.sin_port = htons(kDiscoveryPort);
-            sendSearch(fd, target);
-        }
-        freeifaddrs(interfaces);
-    }
-    sockaddr_in broadcast{}; broadcast.sin_family = AF_INET; broadcast.sin_port = htons(kDiscoveryPort);
-    broadcast.sin_addr.s_addr = inet_addr("255.255.255.255");
-    sendSearch(fd, broadcast);
 
-    const auto start = std::chrono::steady_clock::now();
-    while (std::chrono::steady_clock::now() - start < std::chrono::seconds(5)) {
-        fd_set set; FD_ZERO(&set); FD_SET(fd, &set);
-        timeval wait{0, 300000};
+    std::set<std::uint32_t> broadcasts;
+    ifaddrs* interfaces = nullptr;
+    if (getifaddrs(&interfaces) != 0) {
+        close(fd); return env->NewStringUTF("ERROR_NETWORK_INTERFACES");
+    }
+    for (auto* it = interfaces; it; it = it->ifa_next) {
+        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
+            !(it->ifa_flags & IFF_UP) || !(it->ifa_flags & IFF_BROADCAST) ||
+            (it->ifa_flags & IFF_LOOPBACK) || !it->ifa_broadaddr) continue;
+        const auto* broad = reinterpret_cast<const sockaddr_in*>(it->ifa_broadaddr);
+        if (broad->sin_addr.s_addr != 0)
+            broadcasts.insert(broad->sin_addr.s_addr);
+    }
+    freeifaddrs(interfaces);
+
+    broadcasts.insert(inet_addr("255.255.255.255"));
+    sockaddr_in target{};
+    target.sin_family = AF_INET;
+    target.sin_port = htons(kDiscoveryPort);
+    std::size_t sent = 0;
+    for (const auto address : broadcasts) {
+        target.sin_addr.s_addr = address;
+        if (sendSearch(fd, target)) ++sent;
+    }
+    if (sent == 0) {
+        close(fd); return env->NewStringUTF("ERROR_BROADCAST_SEND");
+    }
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(6);
+    while (std::chrono::steady_clock::now() < deadline) {
+        fd_set set;
+        FD_ZERO(&set);
+        FD_SET(fd, &set);
+        const auto remaining = std::chrono::duration_cast<std::chrono::microseconds>(
+            deadline - std::chrono::steady_clock::now());
+        timeval wait{};
+        wait.tv_sec = static_cast<time_t>(remaining.count() / 1000000);
+        wait.tv_usec = static_cast<suseconds_t>(remaining.count() % 1000000);
         const int ready = select(fd + 1, &set, nullptr, nullptr, &wait);
-        if (ready <= 0) continue;
-        char buffer[2048]{}; sockaddr_in sender{}; socklen_t length = sizeof(sender);
-        const auto received = recvfrom(fd, buffer, sizeof(buffer) - 1, 0, reinterpret_cast<sockaddr*>(&sender), &length);
-        if (received <= 0) continue;
+        if (ready == 0) break;
+        if (ready < 0) {
+            if (errno == EINTR) continue;
+            close(fd); return env->NewStringUTF("ERROR_RECEIVE_WAIT");
+        }
+        char buffer[2048]{};
+        sockaddr_in sender{};
+        socklen_t length = sizeof(sender);
+        const auto received = recvfrom(fd, buffer, sizeof(buffer) - 1, 0,
+            reinterpret_cast<sockaddr*>(&sender), &length);
+        if (received < 0) {
+            if (errno == EINTR || errno == EAGAIN) continue;
+            close(fd); return env->NewStringUTF("ERROR_RECEIVE");
+        }
+        if (received == 0) continue;
         std::string name, id;
-        if (!parse(std::string(buffer, static_cast<size_t>(received)), name, id)) continue;
+        if (!parse(std::string(buffer, static_cast<std::size_t>(received)), name, id)) continue;
         char ip[INET_ADDRSTRLEN]{};
         if (!inet_ntop(AF_INET, &sender.sin_addr, ip, sizeof(ip))) continue;
         close(fd);
