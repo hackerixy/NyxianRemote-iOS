@@ -355,6 +355,9 @@ class QrSignIn {
   static constexpr net::http::Endpoint ticket_endpoint{
       .label = "psn.auth.qr_sign_in.ticket",
       .method = net::http::Method::post,
+      .retry = registration_retry,
+      .connect_timeout = std::chrono::seconds{15},
+      .total_timeout = std::chrono::seconds{45},
       .maximum_response_bytes = reply_limit,
   };
   /// @brief The status a poll gets while nobody has approved the ticket yet,
