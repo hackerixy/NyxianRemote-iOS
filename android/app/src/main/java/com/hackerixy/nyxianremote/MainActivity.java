@@ -3199,13 +3199,14 @@ public final class MainActivity extends Activity {
                 boolean success = result != null
                         && result.toLowerCase(java.util.Locale.ROOT).contains("successfully paired");
                 if (success) {
-                    android.content.SharedPreferences.Editor edit =
-                            getSharedPreferences("nyxian", MODE_PRIVATE).edit().putBoolean("paired", true);
-                    if (savedIp.isEmpty()) {
-                        connectionMode = "remote";
-                        edit.putString("connection_mode", "remote");
-                    }
-                    edit.apply();
+                    // QR registration is explicitly PSN internet pairing. Keep
+                    // the saved local IP for later, but start Remote Play via
+                    // the internet even when a local discovery address exists.
+                    connectionMode = "remote";
+                    getSharedPreferences("nyxian", MODE_PRIVATE).edit()
+                            .putBoolean("paired", true)
+                            .putString("connection_mode", "remote")
+                            .apply();
                     refreshConsole();
                 }
                 status.setText(result == null ? "PlayStation pairing returned no result." : result);
