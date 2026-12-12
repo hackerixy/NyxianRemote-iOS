@@ -3485,6 +3485,8 @@ public final class MainActivity extends Activity {
         int seat = seatForDevice(deviceId);
         int buttons = gamepadButtons.getOrDefault(deviceId, 0);
         int[] axes = gamepadAxes.getOrDefault(deviceId, new int[4]);
+        if (watchPartyRtc != null && watchPartyRtcHost
+                && watchPartyGuestControlGranted && watchPartyControlSeat == 0) return;
         if (watchPartyRtc != null && !watchPartyRtcHost) {
             sendWatchPartyGuestController(buttons, axes[0], axes[1], axes[2], axes[3]);
             return;
@@ -3493,6 +3495,8 @@ public final class MainActivity extends Activity {
     }
 
     private void sendTouchControllerState() {
+        if (watchPartyRtc != null && watchPartyRtcHost
+                && watchPartyGuestControlGranted && watchPartyControlSeat == 0) return;
         if (watchPartyRtc != null && !watchPartyRtcHost) {
             sendWatchPartyGuestController(controllerButtons, leftX, leftY, rightX, rightY);
             return;
