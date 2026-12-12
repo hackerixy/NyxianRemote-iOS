@@ -36,6 +36,7 @@ class AndroidRuntime {
       std::function<void(int, std::string, std::string)> observer) -> std::string;
   auto cancel_sign_in() noexcept -> void;
   auto find_my_ps5() -> std::string;
+  auto select_psn_console(std::string_view device_uid) -> bool;
   auto pair_at_home(std::string_view host, std::string_view pin) -> std::string;
   auto start_remote_play(ANativeWindow* window, std::uint32_t height, std::uint32_t fps, std::uint32_t bitrate_kbps, bool over_internet, bool audio_enabled, bool reconnect_after_drop, std::uint32_t audio_buffer_ms) -> std::string;
   auto stop_remote_play() -> std::string;
@@ -63,6 +64,7 @@ class AndroidRuntime {
   std::optional<libchiaking::users::DeviceId> device_id_;
   std::shared_ptr<libchiaking::users::PsUser> signed_in_user_;
   std::shared_ptr<libchiaking::consoles::Console> paired_console_;
+  std::string selected_psn_console_uid_;
   std::unique_ptr<AndroidMediaSink> media_sink_;
   class AndroidSessionEvents;
   class AndroidWatchPartyObserver;
