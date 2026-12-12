@@ -2963,6 +2963,10 @@ public final class MainActivity extends Activity {
     }
 
     private void startPsnQrSignIn() {
+        if (qrSignInInProgress) {
+            Toast.makeText(this, "PlayStation sign-in is already running.", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (!requireNativeRuntime()) return;
         qrImage = new ImageView(this);
         qrImage.setAdjustViewBounds(true);
@@ -2991,7 +2995,6 @@ public final class MainActivity extends Activity {
         });
         qrDialog.show();
         status.setText("Starting PlayStation Network sign-in and console pairing…");
-        if (qrSignInInProgress) return;
         qrSignInInProgress = true;
         worker.execute(() -> {
             String result = nativeSignInWithQr(UUID.randomUUID().toString());
