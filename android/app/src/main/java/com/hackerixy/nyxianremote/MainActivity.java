@@ -1477,6 +1477,12 @@ public final class MainActivity extends Activity {
         LinearLayout device = settingsSection(content, "DEVICE DISPLAY");
         addSettingsChoiceRow(device, "Orientation", "Rotate automatically or lock the player", "orientation",
                 new String[]{"Auto", "Portrait", "Landscape"});
+        addSettingsChoiceRow(device, "Display target", "Choose a display label or enter a custom pixel size", "display_profile",
+                new String[]{"Auto", "CMF Phone 2 Pro", "Manual"});
+        android.util.DisplayMetrics displayMetrics = getResources().getDisplayMetrics();
+        device.addView(text("Detected panel: " + displayMetrics.widthPixels + " × " + displayMetrics.heightPixels
+                + " px. Display target labels do not change the physical panel or the PS5 encoded stream size.",
+                11, 0xFF9DA8C0, false), top(6));
 
         LinearLayout video = settingsSection(content, "VIDEO & FRAME RATE");
         addSettingsChoiceRow(video, "Resolution", "Requested PS5 stream resolution", "resolution_label",
@@ -1648,6 +1654,12 @@ public final class MainActivity extends Activity {
         if ("controller_mode".equals(key)) return p.getBoolean("two_controllers", false)
                 ? "Two controllers (local co-op)" : "One controller";
         if ("orientation".equals(key)) return p.getString(key, "Auto");
+        if ("display_profile".equals(key)) {
+            String profile = p.getString(key, "Auto");
+            if ("Manual".equals(profile))
+                return "Manual • " + p.getInt("custom_width", displayMetricsWidth()) + "×" + p.getInt("custom_height", displayMetricsHeight());
+            return profile;
+        }
         if ("screen_mode".equals(key)) return p.getString(key, "Native Aspect");
         if ("visual_filter".equals(key)) return p.getString(key, "Original");
         if ("performance".equals(key) || "stream_profile".equals(key)) return p.getString(key, "Balanced");
@@ -1664,7 +1676,7 @@ public final class MainActivity extends Activity {
             "stream_profile", "orientation", "resolution", "resolution_label", "fps", "fps_label",
             "bitrate", "bitrate_label", "screen_mode", "pinch_zoom", "visual_filter", "performance",
             "reconnect", "audio_enabled", "audio_buffer_ms", "audio_buffer_label", "controller_mode",
-            "two_controllers", "show_controls", "controls_opacity", "opacity_label", "show_stats"
+            "two_controllers", "show_controls", "controls_opacity", "opacity_label", "show_stats", "display_profile", "custom_width", "custom_height"
     };
 
     private void showStreamProfileManager() {
@@ -1795,6 +1807,41 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Could not load profile.", Toast.LENGTH_SHORT).show();
         }
     }
+    private int displayMetricsWidth() { return getResources().getDisplayMetrics().widthPixels; }
+    private int displayMetricsHeight() { return getResources().getDisplayMetrics().heightPixels; }
+
+    private void showCustomDisplayTargetDialog() {
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.HORIZONTAL);
+        fields.setPadding(dp(16), dp(8), dp(16), dp(8));
+        EditText width = new EditText(this);
+        width.setSingleLine(true);
+        width.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        width.setHint("Width");
+        width.setText(String.valueOf(getSharedPreferences("nyxian", MODE_PRIVATE).getInt("custom_width", displayMetricsWidth())));
+        EditText height = new EditText(this);
+        height.setSingleLine(true);
+        height.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        height.setHint("Height");
+        height.setText(String.valueOf(getSharedPreferences("nyxian", MODE_PRIVATE).getInt("custom_height", displayMetricsHeight())));
+        fields.addView(width, new LinearLayout.LayoutParams(0, dp(52), 1));
+        TextView cross = text("×", 18, Color.WHITE, true);
+        cross.setGravity(Gravity.CENTER);
+        fields.addView(cross, new LinearLayout.LayoutParams(dp(34), dp(52)));
+        fields.addView(height, new LinearLayout.LayoutParams(0, dp(52), 1));
+        new AlertDialog.Builder(this).setTitle("Custom display target").setMessage("These dimensions label your display target only; they do not change the phone panel or PS5 stream resolution.")
+                .setView(fields).setPositiveButton("SAVE", (dialog, which) -> {
+                    try {
+                        int w = Integer.parseInt(width.getText().toString().trim());
+                        int h = Integer.parseInt(height.getText().toString().trim());
+                        if (w < 320 || w > 10000 || h < 320 || h > 10000) throw new NumberFormatException();
+                        getSharedPreferences("nyxian", MODE_PRIVATE).edit().putString("display_profile", "Manual")
+                                .putInt("custom_width", w).putInt("custom_height", h).apply();
+                    } catch (NumberFormatException error) {
+                        Toast.makeText(this, "Enter valid display dimensions between 320 and 10000 pixels.", Toast.LENGTH_LONG).show();
+                    }
+                }).setNegativeButton("CANCEL", null).show();
+    }
     private void chooseSetting(String title, String[] choices, String key) {
         chooseSetting(title, choices, key, null);
     }
@@ -1806,7 +1853,7 @@ public final class MainActivity extends Activity {
             current = p.getBoolean("two_controllers", false) ? choices[1] : choices[0];
         if ("resolution_label".equals(key)) current=p.getInt("resolution",1080)+"p";
         if ("fps_label".equals(key)) current=p.getInt("fps",60)+" FPS";
-        if ("bitrate_label".equals(key)) current=(p.getInt("bitrate",20000)/1000)+" Mbps";
+        if ("bitrate_label".equals(key)) current=(p.getInt("bitrate",10000)/1000)+" Mbps";
         if ("audio_buffer_label".equals(key)) current=p.getInt("audio_buffer_ms",20)+" ms";
         if ("opacity_label".equals(key)) current=(int)(p.getFloat("controls_opacity",0.85f)*100)+"%";
         new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(choices, indexOf(choices,current), (d,w)->{
@@ -1817,6 +1864,12 @@ public final class MainActivity extends Activity {
             if ("audio_buffer_label".equals(key)) p.edit().putInt("audio_buffer_ms",Integer.parseInt(choices[w].split(" ")[0])).apply();
             if ("opacity_label".equals(key)) p.edit().putFloat("controls_opacity",Integer.parseInt(choices[w].replace("%",""))/100f).apply();
             if ("controller_mode".equals(key)) { twoControllerMode=w==1; p.edit().putBoolean("two_controllers",twoControllerMode).apply(); }
+            if ("display_profile".equals(key)) p.edit().putString("display_profile", choices[w]).apply();
+            if ("display_profile".equals(key) && "Manual".equals(choices[w])) {
+                d.dismiss();
+                showCustomDisplayTargetDialog();
+                return;
+            }
             if ("screen_mode".equals(key)) playerDisplayMode=choices[w];
             if ("visual_filter".equals(key)) { playerVisualFilter=choices[w]; applyPlayerVisualFilter(); }
             if ("orientation".equals(key)) setRequestedOrientation("Portrait".equals(choices[w])?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:"Landscape".equals(choices[w])?ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
