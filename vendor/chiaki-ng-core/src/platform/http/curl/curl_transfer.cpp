@@ -180,6 +180,14 @@ auto CurlTransfer::configure(CURLSH* share) -> Expected<void, HttpError> {
     return unexpected(method.error());
 
   const auto& tls = request_.tls_configuration;
+#if defined(__ANDROID__)
+  // Android's OpenSSL build has no Linux /etc/ssl/certs directory or bundled
+  // CA file. Use Android's read-only system CA store explicitly, otherwise
+  // HTTPS PSN requests can fail before account registration starts.
+  if (tls.trust_mode == TlsTrustMode::system &&
+      !set(CURLOPT_CAPATH, "/system/etc/security/cacerts"))
+    return unexpected(HttpError::backend_failure);
+#endif
   if (const auto applied =
           apply_tls<HttpError>(curl_, tls, http_ssl_options(tls.trust_mode));
       !applied)
