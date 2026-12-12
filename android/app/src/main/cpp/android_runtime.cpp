@@ -925,7 +925,7 @@ auto AndroidRuntime::find_my_ps5() -> std::string {
     return "PSN_SIGN_IN_REQUIRED";
 
   auto stop_source = std::make_shared<libchiaking::platform::StopSource>();
-  QrDeadlineStop deadline{stop_source, std::chrono::seconds{60}};
+  QrDeadlineStop deadline{stop_source, std::chrono::seconds{45}};
   auto consoles = engine_->consoles().consoles_on_account(
       *signed_in_user_, libchiaking::consoles::Generation::ps5, deadline.token());
   if (!consoles) {
@@ -936,32 +936,17 @@ auto AndroidRuntime::find_my_ps5() -> std::string {
   }
   if (consoles->empty()) return "NO_PSN_CONSOLE";
 
-  // Prefer a PS5 that PSN reports as Remote Play enabled. Return PSN's actual
-  // DeviceUid (the ID used by internet wake and registration), not a local MAC.
-  auto preferred = std::find_if(consoles->begin(), consoles->end(),
+  // Prefer a PS5 that can actually be registered for Remote Play instead of
+  // reporting a disabled console when another account console is ready.
+  auto selected = std::find_if(consoles->begin(), consoles->end(),
       [](const auto& console) { return console.remote_play_enabled(); });
-  if (preferred == consoles->end()) preferred = consoles->begin();
-  selected_psn_console_uid_ = preferred->device_uid().text();
+  if (selected == consoles->end()) selected = consoles->begin();
 
-  std::string result = "FOUND_PSN\nCOUNT=" + std::to_string(consoles->size());
-  auto append = [&](const auto& console) {
-    result += "\nID=" + console.device_uid().text() +
-        "\nNAME=" + std::string(console.name()) +
-        "\nREMOTE_PLAY=" + (console.remote_play_enabled() ? "1" : "0");
-  };
-  append(*preferred);
-  for (const auto& console : *consoles) {
-    if (console.device_uid() == preferred->device_uid()) continue;
-    append(console);
-  }
-  return result;
-}
-
-auto AndroidRuntime::select_psn_console(std::string_view device_uid) -> bool {
-  const auto parsed = libchiaking::consoles::DeviceUid::parse(device_uid);
-  if (!parsed) return false;
-  selected_psn_console_uid_ = parsed->text();
-  return true;
+  const std::string name = selected->name().empty()
+      ? "PlayStation 5" : selected->name();
+  return "FOUND_PSN\nNAME=" + name + "\nREMOTE_PLAY=" +
+      (selected->remote_play_enabled() ? "1" : "0") +
+      "\nCOUNT=" + std::to_string(consoles->size());
 }
 
 auto AndroidRuntime::pair_at_home(std::string_view host_text, std::string_view pin_text) -> std::string {
