@@ -316,20 +316,39 @@ class QrSignIn {
   static constexpr std::array<std::int64_t, 5> lapsed_codes{4421, 4607, 4608,
                                                             4621, 5102};
 
+  /// @brief Retry transient PSN transport and server failures without
+  /// masking explicit rate-limit responses.
+  static constexpr net::http::Retry registration_retry{
+      .retries = 2,
+      .delay = std::chrono::milliseconds{750},
+      .on_server_error = true,
+      .on_too_many_requests = false,
+      .on_transport_error = true,
+  };
+
   /// @brief The GET of the hosted sign-in page.
   static constexpr net::http::Endpoint page_endpoint{
       .label = "psn.auth.qr_sign_in.page",
+      .retry = registration_retry,
+      .connect_timeout = std::chrono::seconds{15},
+      .total_timeout = std::chrono::seconds{45},
       .maximum_response_bytes = page_limit,
   };
   /// @brief The GET of the page's application bundle.
   static constexpr net::http::Endpoint bundle_endpoint{
       .label = "psn.auth.qr_sign_in.bundle",
+      .retry = registration_retry,
+      .connect_timeout = std::chrono::seconds{15},
+      .total_timeout = std::chrono::seconds{45},
       .maximum_response_bytes = bundle_limit,
   };
   /// @brief The application token request.
   static constexpr net::http::Endpoint token_endpoint{
       .label = "psn.auth.qr_sign_in.application_token",
       .method = net::http::Method::post,
+      .retry = registration_retry,
+      .connect_timeout = std::chrono::seconds{15},
+      .total_timeout = std::chrono::seconds{45},
       .maximum_response_bytes = reply_limit,
   };
   /// @brief The ticket request.
@@ -346,6 +365,9 @@ class QrSignIn {
   static constexpr net::http::Endpoint poll_endpoint{
       .label = "psn.auth.qr_sign_in.poll",
       .method = net::http::Method::post,
+      .retry = registration_retry,
+      .connect_timeout = std::chrono::seconds{15},
+      .total_timeout = std::chrono::seconds{45},
       .expected_statuses = poll_answers,
       .maximum_response_bytes = reply_limit,
   };
