@@ -1550,7 +1550,8 @@ std::mutex psnPairMutex;
 std::string psnPairState = R"json({"state":"idle","message":"Ready to sign in with PlayStation Network."})json";
 
 void setPsnPairState(const std::string& state, const std::string& message,
-                     const std::string& qrURL = {}, const std::string& userCode = {}) {
+                     const std::string& qrURL = {}, const std::string& userCode = {},
+                     std::uint64_t elapsedSeconds = 0, std::uint32_t attempt = 0) {
     @autoreleasepool {
         NSMutableDictionary *payload = [@{
             @"state": [NSString stringWithUTF8String:state.c_str()] ?: @"working",
@@ -1558,12 +1559,91 @@ void setPsnPairState(const std::string& state, const std::string& message,
         } mutableCopy];
         if (!qrURL.empty()) payload[@"qrURL"] = [NSString stringWithUTF8String:qrURL.c_str()] ?: @"";
         if (!userCode.empty()) payload[@"userCode"] = [NSString stringWithUTF8String:userCode.c_str()] ?: @"";
+        if (elapsedSeconds > 0) payload[@"elapsedSeconds"] = @(elapsedSeconds);
+        if (attempt > 0) payload[@"attempt"] = @(attempt);
         NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
         NSString *json = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"{}";
         std::lock_guard lock(psnPairMutex);
         psnPairState = json.UTF8String ?: "{}";
     }
 }
+
+std::string signInFailureText(users::SignInErrorKind kind) {
+    switch (kind) {
+        case users::SignInErrorKind::invalid_request: return "The sign-in request was invalid.";
+        case users::SignInErrorKind::cancelled: return "The sign-in was cancelled.";
+        case users::SignInErrorKind::transport: return "The iPhone could not complete a network request to PlayStation Network. Check internet access, DNS, VPN and PSN availability.";
+        case users::SignInErrorKind::rejected: return "PlayStation Network rejected the sign-in exchange. The approval may have expired or been refused.";
+        case users::SignInErrorKind::rate_limited: return "PlayStation Network is rate-limiting sign-in. Wait a few minutes and retry.";
+        case users::SignInErrorKind::unavailable: return "PlayStation Network returned an unexpected response.";
+        case users::SignInErrorKind::malformed: return "The PlayStation sign-in response could not be parsed.";
+        case users::SignInErrorKind::declined: return "Sign-in was declined on the approving device.";
+        case users::SignInErrorKind::verification_required: return "PlayStation requires additional account verification. Complete verification in the official PlayStation sign-in page, then retry.";
+        case users::SignInErrorKind::expired: return "All sign-in QR codes expired before approval. Start a new sign-in and approve promptly.";
+        case users::SignInErrorKind::layout_changed: return "PlayStation changed its hosted sign-in page, so Nyxian could not read the sign-in registration. The sign-in integration needs an update.";
+    }
+    return "An unknown PlayStation sign-in error occurred.";
+}
+
+class IOSInternetPairingWatcher final : public PairingWatcher {
+public:
+    void on_stage(InternetPairingStage stage) override {
+        switch (stage) {
+            case InternetPairingStage::starting:
+                setPsnPairState("pairing", "Starting secure PS5 pairing…");
+                break;
+            case InternetPairingStage::opening_session:
+                setPsnPairState("opening_session", "Opening a secure PlayStation Network session…");
+                break;
+            case InternetPairingStage::waking_console:
+                setPsnPairState("waking_console", "Waking your PS5 through PlayStation Network…");
+                break;
+            case InternetPairingStage::connecting:
+                setPsnPairState("connecting", "Connecting to your PS5…");
+                break;
+            case InternetPairingStage::pairing:
+                setPsnPairState("registering", "Registering this iPhone and exchanging secure pairing keys…");
+                break;
+        }
+    }
+
+    void on_progress(const PairingProgress& progress) override {
+        const auto elapsed = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::seconds>(progress.elapsed).count());
+        std::string message;
+        std::string state = "pairing";
+        switch (progress.step) {
+            case PairingStep::starting:
+                message = "Starting PS5 pairing…";
+                break;
+            case PairingStep::opening_account_session:
+                state = "opening_session";
+                message = "Opening your PlayStation Network session…";
+                break;
+            case PairingStep::waking_console:
+                state = "waking_console";
+                message = "Waking your PS5…";
+                break;
+            case PairingStep::reaching_console:
+                state = "connecting";
+                message = "Connecting to your PS5…";
+                break;
+            case PairingStep::sending_request:
+                state = "registering";
+                message = "Registering this iPhone with your PS5…";
+                break;
+            case PairingStep::waiting_for_answer:
+                state = "registering";
+                message = "Waiting for your PS5 to accept the registration…";
+                break;
+            case PairingStep::saving:
+                state = "saving";
+                message = "PS5 accepted. Saving your secure pairing keys…";
+                break;
+        }
+        setPsnPairState(state, message, {}, {}, elapsed, progress.attempt);
+    }
+};
 
 std::string accountBase64(AccountId account) {
     const auto bytes = account.bytes();
@@ -1619,7 +1699,9 @@ extern "C" const char *nyxian_pair_ps5_via_psn(void) {
                     setPsnPairState("signed_in", "PlayStation Network sign-in successful. Finding your PS5…");
                     break;
                 case users::QrSignInStep::failed:
-                    setPsnPairState("failed", "PlayStation Network sign-in failed.");
+                    // Keep the UI polling until sign_in_with_qr returns its
+                    // SignInError, which carries the actionable failure reason.
+                    setPsnPairState("diagnosing", "PlayStation sign-in did not complete. Checking the exact failure reason…");
                     break;
             }
         }, options
@@ -1627,9 +1709,9 @@ extern "C" const char *nyxian_pair_ps5_via_psn(void) {
 
     if (!signedIn) {
         const auto& error = signedIn.error();
-        std::string reason = "PlayStation QR approval was received, but the PSN sign-in exchange did not finish";
-        if (!error.step().empty()) reason += " at " + std::string(error.step());
-        reason += ": " + std::string(error.cause()) + " [" + std::string(error.name());
+        std::string reason = "PlayStation QR sign-in failed: " + signInFailureText(error.kind());
+        if (!error.step().empty()) reason += " Failed during: " + std::string(error.step()) + ".";
+        reason += " Detail: " + std::string(error.cause()) + " [" + std::string(error.name());
         if (error.http_status() != 0) reason += ", HTTP " + std::to_string(error.http_status());
         reason += "].";
         setPsnPairState("failed", reason);
@@ -1662,9 +1744,10 @@ extern "C" const char *nyxian_pair_ps5_via_psn(void) {
         return nyxian_psn_pair_status();
     }
 
-    setPsnPairState("pairing", "Pairing with your PS5 through PlayStation Network. Keep the console online…");
+    setPsnPairState("pairing", "PSN sign-in succeeded. Starting PS5 pairing…");
+    IOSInternetPairingWatcher pairingWatcher;
     auto paired = r->engine->consoles().pair_over_the_internet(
-        *user, *selected, nullptr, platform::StopToken{}
+        *user, *selected, &pairingWatcher, platform::StopToken{}
     );
     if (!paired) {
         const auto& failure = paired.error();
