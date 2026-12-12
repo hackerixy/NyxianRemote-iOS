@@ -321,12 +321,6 @@ public final class MainActivity extends Activity {
         super.onResume();
     }
 
-    @Override protected void onDestroy() {
-        if (approvalBrowserDialog != null && approvalBrowserDialog.isShowing())
-            approvalBrowserDialog.dismiss();
-        super.onDestroy();
-    }
-
     private void initializeNativeRuntime() {
         String startupMessage;
         boolean ready = false;
@@ -3749,6 +3743,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (approvalBrowserDialog != null && approvalBrowserDialog.isShowing())
+            approvalBrowserDialog.dismiss();
         if (qrSignInInProgress && nativeReady) nativeCancelSignInQr();
         if (seatReadyPoll != null) seatReadyHandler.removeCallbacks(seatReadyPoll);
         chatHandler.removeCallbacks(chatPoll);
