@@ -111,6 +111,7 @@ public final class MainActivity extends Activity {
     private final Handler cloudBroadcastHandler = new Handler(Looper.getMainLooper());
     private int cloudBroadcastSequence = 0;
     private int cloudRtcFrameCounter = 0;
+    private boolean cloudBroadcastEnabled = false;
     private final Runnable cloudOverlayPoll = new Runnable() {
         @Override public void run() {
             if (!playerMode || WatchPartyCloudService.roomId(MainActivity.this).isEmpty()) return;
@@ -2450,6 +2451,24 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams cloudVideoLp = new LinearLayout.LayoutParams(-1, dp(190));
         cloudVideoLp.topMargin = dp(12);
         page.addView(cloudVideoContainer, cloudVideoLp);
+        Button cloudBroadcastToggle = button("STOP SHARING");
+        cloudBroadcastToggle.setVisibility(View.GONE);
+        cloudBroadcastToggle.setOnClickListener(v -> {
+            if (!playerMode) {
+                info.setText("Start Remote Play before broadcasting gameplay.");
+                return;
+            }
+            if (cloudBroadcastEnabled) {
+                stopCloudBroadcast();
+                cloudBroadcastToggle.setText("START SHARING");
+                info.setText("Gameplay sharing paused. Your Watch Party room and chat remain active.");
+            } else {
+                startCloudBroadcast();
+                cloudBroadcastToggle.setText(cloudBroadcastEnabled ? "STOP SHARING" : "START SHARING");
+                info.setText(cloudBroadcastEnabled ? "Gameplay sharing resumed." : "Start Remote Play before sharing gameplay.");
+            }
+        });
+        page.addView(cloudBroadcastToggle, top(8));
 
         TextView cloudChatLog = text("Cloud chat is not connected.", 13, Color.WHITE, false);
         cloudChatLog.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -2553,6 +2572,8 @@ public final class MainActivity extends Activity {
                     cloudCode.setText(codeText);
                     info.setText("Cloud room created. Invite code: " + codeText);
                     player2SetupPanel.setVisibility(View.VISIBLE);
+                    cloudBroadcastToggle.setVisibility(View.VISIBLE);
+                    cloudBroadcastToggle.setText(cloudBroadcastEnabled ? "STOP SHARING" : "START SHARING");
                     monitorPlayer2SeatReady();
                     cloudChatLog.setText("Cloud room connected. Loading chat…");
                     cloudHandler.removeCallbacks(cloudPoll[0]);
@@ -2569,7 +2590,7 @@ public final class MainActivity extends Activity {
         }));
         page.addView(cloudCreate, top(10));
 
-        Button newInviteCode = button("NEW INVITE CODE");
+        Button newInviteCode = button("NEW CODE");
         newInviteCode.setOnClickListener(v -> cloudApiWorker.execute(() -> {
             try {
                 // createRoom leaves the previous room before issuing a fresh invite.
@@ -2620,6 +2641,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     info.setText("Joined cloud Watch Party.");
                     player2SetupPanel.setVisibility(View.GONE);
+                    cloudBroadcastToggle.setVisibility(View.GONE);
                     cloudChatLog.setText("Connected. Loading chat…");
                     cloudHandler.removeCallbacks(cloudPoll[0]);
                     cloudHandler.post(cloudPoll[0]);
@@ -2834,7 +2856,7 @@ public final class MainActivity extends Activity {
             cloudHandler.removeCallbacks(cloudVideoPoll[0]);
             if (playerMode && !WatchPartyCloudService.roomId(this).isEmpty()) {
                 installCloudWatchPartyOverlay();
-                startCloudBroadcast();
+                if (cloudBroadcastEnabled) startCloudBroadcast();
             }
         });
         dialog.show();
@@ -2878,12 +2900,13 @@ public final class MainActivity extends Activity {
         cloudBroadcastHandler.removeCallbacks(cloudBroadcastTick);
         cloudBroadcastSequence = 0;
         cloudRtcFrameCounter = 0;
-        if (playerMode && WatchPartyCloudService.isHost(this)
-                && !WatchPartyCloudService.roomId(this).isEmpty())
-            cloudBroadcastHandler.post(cloudBroadcastTick);
+        cloudBroadcastEnabled = playerMode && WatchPartyCloudService.isHost(this)
+                && !WatchPartyCloudService.roomId(this).isEmpty();
+        if (cloudBroadcastEnabled) cloudBroadcastHandler.post(cloudBroadcastTick);
     }
 
     private void stopCloudBroadcast() {
+        cloudBroadcastEnabled = false;
         cloudBroadcastHandler.removeCallbacks(cloudBroadcastTick);
     }
 
