@@ -109,7 +109,11 @@ public final class MainActivity extends Activity {
     private final Runnable cloudOverlayPoll = new Runnable() {
         @Override public void run() {
             if (!playerMode || WatchPartyCloudService.roomId(MainActivity.this).isEmpty()) return;
-            worker.execute(() -> {
+            if (!cloudOverlayPollBusy.compareAndSet(false, true)) {
+                cloudOverlayHandler.postDelayed(this, 500);
+                return;
+            }
+            cloudApiWorker.execute(() -> {
                 try {
                     org.json.JSONArray messages = WatchPartyCloudService.fetchChat(MainActivity.this);
                     if (messages.length() > 0) {
@@ -131,6 +135,7 @@ public final class MainActivity extends Activity {
                 } catch (Exception ignored) {
                     // A temporary chat outage must not interrupt Remote Play.
                 } finally {
+                    cloudOverlayPollBusy.set(false);
                     if (playerMode && !WatchPartyCloudService.roomId(MainActivity.this).isEmpty())
                         cloudOverlayHandler.postDelayed(this, 1800);
                 }
@@ -186,9 +191,13 @@ public final class MainActivity extends Activity {
     private String lastChatLine = "";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService cloudApiWorker = Executors.newFixedThreadPool(3);
     private final ExecutorService cloudFrameWorker = Executors.newSingleThreadExecutor();
     private final ExecutorService cloudRelayWorker = Executors.newSingleThreadExecutor();
     private final AtomicBoolean cloudRelayBusy = new AtomicBoolean(false);
+    private final AtomicBoolean cloudOverlayPollBusy = new AtomicBoolean(false);
+    private final AtomicBoolean cloudVideoPollBusy = new AtomicBoolean(false);
+    private final AtomicBoolean cloudChatPollBusy = new AtomicBoolean(false);
     private LinearLayout root, videoContainer;
     private View homeView;
     private FrameLayout playerStage;
@@ -2000,8 +2009,9 @@ public final class MainActivity extends Activity {
                                             watchPartyRequestButton.setEnabled(false);
                                         }
                                     }
-                                    if (state.contains("failed") || state.contains("error")
-                                            || state.contains("Viewer disconnected")) {
+                                    String normalizedState = state.toLowerCase(java.util.Locale.ROOT);
+                                    if (normalizedState.contains("failed") || normalizedState.contains("error")
+                                            || normalizedState.contains("disconnected")) {
                                         renderer.setVisibility(View.GONE);
                                         fallback.setVisibility(View.VISIBLE);
                                     }
@@ -2346,7 +2356,11 @@ public final class MainActivity extends Activity {
                 cloudHandler.postDelayed(cloudVideoPoll[0], 1000);
                 return;
             } else {
-                worker.execute(() -> {
+                if (!cloudVideoPollBusy.compareAndSet(false, true)) {
+                    cloudHandler.postDelayed(cloudVideoPoll[0], 350);
+                    return;
+                }
+                cloudApiWorker.execute(() -> {
                     try {
                         WatchPartyCloudService.CloudFrame incoming =
                                 WatchPartyCloudService.fetchFrame(this, cloudFrameSequence[0]);
@@ -2362,6 +2376,7 @@ public final class MainActivity extends Activity {
                             if (dialog.isShowing()) cloudVideoPreview.setContentDescription("Video receive: " + error.getMessage());
                         });
                     } finally {
+                        cloudVideoPollBusy.set(false);
                         if (dialog.isShowing()) cloudHandler.postDelayed(cloudVideoPoll[0], 350);
                     }
                 });
@@ -2370,7 +2385,11 @@ public final class MainActivity extends Activity {
         Runnable[] cloudPoll = new Runnable[1];
         cloudPoll[0] = () -> {
             if (!dialog.isShowing() || WatchPartyCloudService.roomId(this).isEmpty()) return;
-            worker.execute(() -> {
+            if (!cloudChatPollBusy.compareAndSet(false, true)) {
+                cloudHandler.postDelayed(cloudPoll[0], 500);
+                return;
+            }
+            cloudApiWorker.execute(() -> {
                 try {
                     org.json.JSONArray messages = WatchPartyCloudService.fetchChat(this);
                     StringBuilder transcript = new StringBuilder();
@@ -2393,6 +2412,7 @@ public final class MainActivity extends Activity {
                         if (dialog.isShowing()) cloudChatLog.setText("Cloud chat: " + error.getMessage());
                     });
                 } finally {
+                    cloudChatPollBusy.set(false);
                     if (dialog.isShowing()) cloudHandler.postDelayed(cloudPoll[0], 2000);
                 }
             });
