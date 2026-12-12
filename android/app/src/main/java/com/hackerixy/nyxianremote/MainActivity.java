@@ -1095,12 +1095,22 @@ public final class MainActivity extends Activity {
         status.setText("Searching your Wi-Fi network for PlayStation 5…");
         psnWorker.execute(() -> {
             String result;
+            android.net.wifi.WifiManager.MulticastLock multicastLock = null;
             try {
+                android.net.wifi.WifiManager wifi = (android.net.wifi.WifiManager)
+                        getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wifi != null) {
+                    multicastLock = wifi.createMulticastLock("NyxianPS5Discovery");
+                    multicastLock.setReferenceCounted(false);
+                    multicastLock.acquire();
+                }
                 result = nativeDiscover();
                 if (result == null) result = "ERROR_EMPTY_RESULT";
             } catch (Throwable error) {
                 result = "ERROR_DISCOVERY: " + error.getClass().getSimpleName()
                         + (error.getMessage() == null ? "" : " — " + error.getMessage());
+            } finally {
+                if (multicastLock != null && multicastLock.isHeld()) multicastLock.release();
             }
             runOnUiThread(() -> {
                 if (!isFinishing() && !isDestroyed())
