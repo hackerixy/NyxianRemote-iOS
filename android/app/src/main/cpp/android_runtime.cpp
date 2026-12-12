@@ -1247,31 +1247,37 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeSignInWithQr(
   if (!activity_global)
     return env->NewStringUTF("Could not retain the PlayStation sign-in screen.");
 
-  const auto result = nyxian::android::initialize_runtime().sign_in_with_qr(
-      correlation, [vm, activity_global, callback](int step, std::string url, std::string code) {
-        // Chiaki may report QR progress from an internal worker thread. JNIEnv is
-        // thread-local, so never capture the caller's JNIEnv or local Activity ref.
-        JNIEnv* callback_env = nullptr;
-        bool attached_here = false;
-        const jint state = vm->GetEnv(reinterpret_cast<void**>(&callback_env), JNI_VERSION_1_6);
-        if (state == JNI_EDETACHED) {
-          if (vm->AttachCurrentThread(&callback_env, nullptr) != JNI_OK) return;
-          attached_here = true;
-        } else if (state != JNI_OK || !callback_env) {
-          return;
-        }
-
-        jstring jurl = callback_env->NewStringUTF(url.c_str());
-        jstring jcode = callback_env->NewStringUTF(code.c_str());
-        if (jurl && jcode) {
-          callback_env->CallVoidMethod(activity_global, callback,
-              static_cast<jint>(step), jurl, jcode);
-          if (callback_env->ExceptionCheck()) callback_env->ExceptionClear();
-        }
-        if (jurl) callback_env->DeleteLocalRef(jurl);
-        if (jcode) callback_env->DeleteLocalRef(jcode);
-        if (attached_here) vm->DetachCurrentThread();
-      });
+  std::string result;
+  try {
+    result = nyxian::android::initialize_runtime().sign_in_with_qr(
+        correlation, [vm, activity_global, callback](int step, std::string url, std::string code) {
+          // Chiaki may report QR progress from an internal worker thread. JNIEnv is
+          // thread-local, so never capture the caller's JNIEnv or local Activity ref.
+          JNIEnv* callback_env = nullptr;
+          bool attached_here = false;
+          const jint state = vm->GetEnv(reinterpret_cast<void**>(&callback_env), JNI_VERSION_1_6);
+          if (state == JNI_EDETACHED) {
+            if (vm->AttachCurrentThread(&callback_env, nullptr) != JNI_OK) return;
+            attached_here = true;
+          } else if (state != JNI_OK || !callback_env) {
+            return;
+          }
+          jstring jurl = callback_env->NewStringUTF(url.c_str());
+          jstring jcode = callback_env->NewStringUTF(code.c_str());
+          if (jurl && jcode) {
+            callback_env->CallVoidMethod(activity_global, callback,
+                static_cast<jint>(step), jurl, jcode);
+            if (callback_env->ExceptionCheck()) callback_env->ExceptionClear();
+          }
+          if (jurl) callback_env->DeleteLocalRef(jurl);
+          if (jcode) callback_env->DeleteLocalRef(jcode);
+          if (attached_here) vm->DetachCurrentThread();
+        });
+  } catch (const std::exception& error) {
+    result = std::string("PlayStation sign-in failed safely: ") + error.what();
+  } catch (...) {
+    result = "PlayStation sign-in failed with an unknown native error.";
+  }
   env->DeleteGlobalRef(activity_global);
   return env->NewStringUTF(result.c_str());
 }
