@@ -64,7 +64,7 @@ struct WebSocketRequest {
   std::string subprotocol;
   /// @brief Limit on connecting and completing the handshake. Zero leaves the
   /// backend's own default in place.
-  std::chrono::milliseconds connect_timeout{0};
+  std::chrono::milliseconds connect_timeout{default_http_connect_timeout};
   /// @brief Interval between keepalive PING frames. Zero sends none.
   std::chrono::milliseconds ping_interval{0};
   /// @brief How long to wait for the PONG that answers a keepalive PING

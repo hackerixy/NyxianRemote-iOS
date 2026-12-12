@@ -109,7 +109,7 @@ public final class MainActivity extends Activity {
     private final Handler cloudBroadcastHandler = new Handler(Looper.getMainLooper());
     private int cloudBroadcastSequence = 0;
     private int cloudRtcFrameCounter = 0;
-    private boolean cloudBroadcastEnabled = false;
+    private volatile boolean cloudBroadcastEnabled = false;
     private final Runnable cloudOverlayPoll = new Runnable() {
         @Override public void run() {
             if (!playerMode || WatchPartyCloudService.roomId(MainActivity.this).isEmpty()) return;
@@ -3479,7 +3479,7 @@ public final class MainActivity extends Activity {
         int buttons = gamepadButtons.getOrDefault(deviceId, 0);
         int[] axes = gamepadAxes.getOrDefault(deviceId, new int[4]);
         if (watchPartyRtc != null && watchPartyRtcHost
-                && watchPartyGuestControlGranted && watchPartyControlSeat == 0) return;
+                && watchPartyGuestControlGranted && seat == watchPartyControlSeat) return;
         if (watchPartyRtc != null && !watchPartyRtcHost) {
             sendWatchPartyGuestController(buttons, axes[0], axes[1], axes[2], axes[3]);
             return;

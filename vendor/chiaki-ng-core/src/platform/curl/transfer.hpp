@@ -130,6 +130,13 @@ template <class Error>
 [[nodiscard]] auto apply_tls(CURL* curl, const TlsConfiguration& tls,
                              long ssl_options) noexcept
     -> Expected<void, Error> {
+#if defined(__ANDROID__)
+  // Android's OpenSSL build cannot rely on Linux's /etc/ssl CA bundle.
+  // Apply the system trust store to both HTTP and WebSocket transports.
+  if (tls.trust_mode == TlsTrustMode::system &&
+      curl_easy_setopt(curl, CURLOPT_CAPATH, "/system/etc/security/cacerts") != CURLE_OK)
+    return unexpected(Error::tls_trust_failed);
+#endif
   if (!trust_custom_authorities(curl, tls))
     return unexpected(Error::tls_trust_failed);
   if (ssl_options != 0 &&
