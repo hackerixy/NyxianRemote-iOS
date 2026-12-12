@@ -3,6 +3,9 @@ package com.hackerixy.nyxianremote;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.BitmapFactory;
 import android.util.Base64;
 
@@ -88,19 +91,37 @@ final class WatchPartyCloudService {
     static void publishFrame(Context context, Bitmap bitmap, int sequence) throws Exception {
         String id = roomId(context);
         if (id.isEmpty() || bitmap == null) throw new Exception("No active cloud room or video frame.");
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 34, output);
-        byte[] jpeg = output.toByteArray();
-        if (jpeg.length > 70000) {
-            output.reset();
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 16, output);
-            jpeg = output.toByteArray();
+        // Match the iOS relay dimensions and preserve aspect ratio. Sending the
+        // full-resolution SurfaceView bitmap often exceeded the server 70 KB
+        // payload limit, which silently disabled remote/NAT fallback on Android.
+        Bitmap relay = Bitmap.createBitmap(480, 270, Bitmap.Config.ARGB_8888);
+        try {
+            Canvas canvas = new Canvas(relay);
+            canvas.drawColor(android.graphics.Color.BLACK);
+            float scale = Math.min(480f / bitmap.getWidth(), 270f / bitmap.getHeight());
+            float width = bitmap.getWidth() * scale;
+            float height = bitmap.getHeight() * scale;
+            float left = (480f - width) / 2f;
+            float top = (270f - height) / 2f;
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            canvas.drawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), paint);
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            relay.compress(Bitmap.CompressFormat.JPEG, 34, output);
+            byte[] jpeg = output.toByteArray();
+            if (jpeg.length > 70000) {
+                output.reset();
+                relay.compress(Bitmap.CompressFormat.JPEG, 16, output);
+                jpeg = output.toByteArray();
+            }
+            if (jpeg.length > 70000)
+                throw new Exception("Watch Party frame exceeds the 70 KB limit after 480×270 compression.");
+            JSONObject body = new JSONObject();
+            body.put("jpegBase64", Base64.encodeToString(jpeg, Base64.NO_WRAP));
+            body.put("sequence", sequence);
+            request(context, "POST", "/parties/" + id + "/frame", body, true);
+        } finally {
+            relay.recycle();
         }
-        if (jpeg.length > 70000) throw new Exception("Watch Party frame exceeds the 70 KB limit.");
-        JSONObject body = new JSONObject();
-        body.put("jpegBase64", Base64.encodeToString(jpeg, Base64.NO_WRAP));
-        body.put("sequence", sequence);
-        request(context, "POST", "/parties/" + id + "/frame", body, true);
     }
 
     static CloudFrame fetchFrame(Context context, int afterSequence) throws Exception {
