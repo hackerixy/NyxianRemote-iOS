@@ -116,6 +116,7 @@ auto InternetPairer::Core::Attempt::Failure::typed() const
     return failure;
   }
   const auto* psn = detail->as<PsnFailure>();
+  if (psn) failure.diagnostic = psn->describe();
   if ((psn && psn->lacks_access()) || status == 401 || status == 403) {
     failure.reason = Reason::unanswered;
     failure.unanswered = users::Unanswered{
