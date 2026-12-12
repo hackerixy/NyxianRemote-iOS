@@ -5,6 +5,8 @@ import CoreImage.CIFilterBuiltins
 
 @_silgen_name("nyxian_pair_ps5")
 private func nyxian_pair_ps5(_ ip: UnsafePointer<CChar>, _ accountID: UnsafePointer<CChar>, _ pin: UnsafePointer<CChar>) -> UnsafePointer<CChar>
+@_silgen_name("nyxian_reset_psn_pair_status")
+private func nyxian_reset_psn_pair_status()
 @_silgen_name("nyxian_pair_ps5_via_psn")
 private func nyxian_pair_ps5_via_psn() -> UnsafePointer<CChar>
 @_silgen_name("nyxian_psn_pair_status")
@@ -26,6 +28,8 @@ struct PairingView: View {
     @State private var isPsnPairing = false
     @State private var psnQRURL = ""
     @State private var psnUserCode = ""
+    @State private var psnPairElapsed: TimeInterval = 0
+    @State private var psnPairAttempt = 0
 
     @State private var isRegistering = false
     @State private var message = "Enter your PSN Account ID and Remote Play PIN."
@@ -97,17 +101,24 @@ struct PairingView: View {
                                 .font(.caption.bold()).tracking(1).foregroundStyle(accent)
                             Text("Sign in through PlayStation's QR approval. Nyxian will find the PS5 on your account and pair through Remote Play.")
                                 .font(.footnote).foregroundStyle(.gray)
-                            if let image = makeQRImage(from: psnQRURL) {
-                                Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
-                                    .frame(width: 190, height: 190).padding(12).background(.white)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14)).frame(maxWidth: .infinity)
+                            if !psnQRURL.isEmpty {
+                                if let image = makeQRImage(from: psnQRURL) {
+                                    Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
+                                        .frame(width: 190, height: 190).padding(12).background(.white)
+                                        .clipShape(RoundedRectangle(cornerRadius: 14)).frame(maxWidth: .infinity)
+                                } else {
+                                    Text("QR image could not be rendered. Use the approval link below.")
+                                        .font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity)
+                                }
                                 Text("Scan with another device, or open the approval page below.")
                                     .font(.caption).foregroundStyle(.gray).frame(maxWidth: .infinity)
-                                if let approvalURL = URL(string: psnQRURL) {
+                                if let approvalURL = URL(string: psnQRURL), ["https", "http"].contains(approvalURL.scheme?.lowercased() ?? "") {
                                     Link("Open PlayStation approval", destination: approvalURL)
                                         .font(.subheadline.bold())
                                         .foregroundStyle(accent)
                                         .frame(maxWidth: .infinity)
+                                } else {
+                                    Text("PlayStation returned an invalid approval URL.").font(.caption).foregroundStyle(.red)
                                 }
                                 if !psnUserCode.isEmpty {
                                     Text("Approval code: \(psnUserCode)")
@@ -125,6 +136,18 @@ struct PairingView: View {
                                 .foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius: 14))
                             }
                             .disabled(isPsnPairing || isPaired || isRegistering)
+                            if isPsnPairing {
+                                HStack(spacing: 8) {
+                                    ProgressView().tint(accent)
+                                    Text("Elapsed \(elapsedText)")
+                                        .font(.caption.monospacedDigit()).foregroundStyle(.gray)
+                                    if psnPairAttempt > 0 {
+                                        Text("QR attempt \(psnPairAttempt)/10")
+                                            .font(.caption.monospacedDigit()).foregroundStyle(.gray)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .center)
+                            }
                         }
                         .padding().background(.white.opacity(0.06))
                         .clipShape(RoundedRectangle(cornerRadius: 18))
@@ -233,6 +256,11 @@ struct PairingView: View {
         !accountID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && remotePIN.count == 8 && !isPaired && !isPsnPairing
     }
 
+    private var elapsedText: String {
+        let total = max(0, Int(psnPairElapsed))
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+
     private func makeQRImage(from value: String) -> UIImage? {
         guard !value.isEmpty, let data = value.data(using: .utf8) else { return nil }
         let filter = CIFilter.qrCodeGenerator()
@@ -249,12 +277,18 @@ struct PairingView: View {
         isPsnPairing = true
         psnQRURL = ""
         psnUserCode = ""
+        psnPairElapsed = 0
+        psnPairAttempt = 0
         message = "Starting secure PlayStation Network sign-in…"
         isError = false
 
+        // Reset synchronously before polling so a previous attempt's terminal
+        // failure cannot be mistaken for the result of this new attempt.
+        nyxian_reset_psn_pair_status()
         Task.detached(priority: .userInitiated) { _ = nyxian_pair_ps5_via_psn() }
 
         Task {
+            let startedAt = Date()
             while isPsnPairing {
                 let raw = String(cString: nyxian_psn_pair_status())
                 if let data = raw.data(using: .utf8),
@@ -263,6 +297,9 @@ struct PairingView: View {
                     message = payload["message"] as? String ?? "Contacting PlayStation Network…"
                     psnQRURL = payload["qrURL"] as? String ?? ""
                     psnUserCode = payload["userCode"] as? String ?? ""
+                    psnPairElapsed = payload["elapsedSeconds"] as? Double
+                        ?? Date().timeIntervalSince(startedAt)
+                    psnPairAttempt = payload["attempt"] as? Int ?? psnPairAttempt
                     if state == "success" {
                         let name = payload["consoleName"] as? String ?? "PlayStation 5"
                         let hardwareID = payload["hardwareID"] as? String ?? ""
