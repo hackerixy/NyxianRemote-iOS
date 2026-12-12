@@ -36,6 +36,12 @@ import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebResourceRequest;
+import android.webkit.CookieManager;
 import android.widget.Spinner;
 import android.widget.SeekBar;
 import android.widget.Switch;
@@ -59,6 +65,7 @@ public final class MainActivity extends Activity {
     // must be reported on-screen instead of aborting Activity class loading.
     private volatile boolean nativeReady = false;
     private volatile String nativeStartupError = "Native runtime is still initializing.";
+    private final AtomicBoolean nativeInitializationInProgress = new AtomicBoolean(false);
     private static native String nativeDiscover();
     private native String nativeFindMyPs5();
     private native boolean nativeSelectPsnConsole(String deviceUid);
@@ -272,6 +279,8 @@ public final class MainActivity extends Activity {
     private ImageView qrImage;
     private Button qrOpenButton;
     private Dialog qrDialog;
+    private Dialog approvalBrowserDialog;
+    private WebView approvalWebView;
     private EditText ipInput, pairingPinInput, watchReplyInput, watchCodeInput, watchGuestAccountInput;
     private String savedIp = "";
     private String savedName = "My PlayStation 5";
@@ -310,6 +319,12 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+    }
+
+    @Override protected void onDestroy() {
+        if (approvalBrowserDialog != null && approvalBrowserDialog.isShowing())
+            approvalBrowserDialog.dismiss();
+        super.onDestroy();
     }
 
     private void initializeNativeRuntime() {
@@ -383,6 +398,34 @@ public final class MainActivity extends Activity {
                 setInteractiveEnabled(group.getChildAt(i), enabled);
             }
         }
+    }
+
+    private void ensureNativeRuntime(Runnable onReady) {
+        if (nativeReady) {
+            if (onReady != null) onReady.run();
+            return;
+        }
+        if (!nativeInitializationInProgress.compareAndSet(false, true)) {
+            Toast.makeText(this, "Remote Play engine is already starting. Please wait.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (initializeRuntimeButton != null) {
+            initializeRuntimeButton.setEnabled(false);
+            initializeRuntimeButton.setText("STARTING ENGINE…");
+        }
+        status.setText("Starting the Remote Play engine for this action…");
+        worker.execute(() -> {
+            initializeNativeRuntime();
+            nativeInitializationInProgress.set(false);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (nativeReady) {
+                    if (onReady != null) onReady.run();
+                } else {
+                    Toast.makeText(this, "Remote Play engine could not start. See the status message for details.", Toast.LENGTH_LONG).show();
+                }
+            });
+        });
     }
 
     private boolean requireNativeRuntime() {
@@ -635,11 +678,8 @@ public final class MainActivity extends Activity {
         initializeRuntimeButton.setMinHeight(dp(46));
         initializeRuntimeButton.setBackground(rounded(0xFF2866D9, 0xFF2866D9, 13));
         initializeRuntimeButton.setOnClickListener(v -> {
-            if (nativeReady) return;
-            initializeRuntimeButton.setEnabled(false);
-            initializeRuntimeButton.setText("STARTING ENGINE…");
-            status.setText("Loading native libraries and starting Chiaki-ng…");
-            worker.execute(this::initializeNativeRuntime);
+            if (nativeReady || nativeInitializationInProgress.get()) return;
+            ensureNativeRuntime(null);
         });
         network.addView(initializeRuntimeButton, top(12));
         root.addView(network, top(22));
@@ -1138,7 +1178,7 @@ public final class MainActivity extends Activity {
     private void discover() {
         if (discoveryInProgress) return;
         if (!nativeReady) {
-            status.setText("Start the Remote Play engine below before searching for your PS5.");
+            ensureNativeRuntime(this::discover);
             return;
         }
         discoveryInProgress = true;
@@ -3286,7 +3326,10 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "PlayStation sign-in is already running.", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!requireNativeRuntime()) return;
+        if (!nativeReady) {
+            ensureNativeRuntime(this::startPsnQrSignIn);
+            return;
+        }
         qrImage = new ImageView(this);
         qrImage.setAdjustViewBounds(true);
         qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -3348,25 +3391,93 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private boolean isAllowedPlayStationHost(String value) {
+        if (value == null) return false;
+        String host = value.toLowerCase(java.util.Locale.ROOT);
+        return host.equals("playstation.com") || host.endsWith(".playstation.com")
+                || host.equals("sonyentertainmentnetwork.com")
+                || host.endsWith(".sonyentertainmentnetwork.com")
+                || host.equals("sony.com") || host.endsWith(".sony.com");
+    }
+
     private void openPlayStationApproval(String approvalUrl) {
         try {
             Uri uri = Uri.parse(approvalUrl == null ? "" : approvalUrl.trim());
-            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.ROOT);
-            if (!"https".equalsIgnoreCase(uri.getScheme())
-                    || !(host.equals("playstation.com") || host.endsWith(".playstation.com")
-                         || host.equals("sonyentertainmentnetwork.com")
-                         || host.endsWith(".sonyentertainmentnetwork.com"))) {
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || !isAllowedPlayStationHost(uri.getHost())) {
                 Toast.makeText(this, "PlayStation returned an invalid approval link.", Toast.LENGTH_LONG).show();
                 return;
             }
-            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-            if (intent.resolveActivity(getPackageManager()) == null) {
-                Toast.makeText(this, "No browser is available to open the PlayStation approval page.", Toast.LENGTH_LONG).show();
-                return;
+            if (approvalBrowserDialog != null && approvalBrowserDialog.isShowing()) {
+                approvalBrowserDialog.dismiss();
             }
-            startActivity(intent);
+
+            Dialog dialog = new Dialog(this);
+            approvalBrowserDialog = dialog;
+            LinearLayout page = column();
+            page.setBackgroundColor(BG);
+
+            LinearLayout header = new LinearLayout(this);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPadding(dp(16), dp(12), dp(12), dp(12));
+            TextView heading = text("PLAYSTATION SIGN-IN", 14, Color.WHITE, true);
+            heading.setLetterSpacing(0.08f);
+            header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+            Button close = button("X");
+            close.setTextSize(17);
+            close.setMinWidth(dp(44));
+            close.setMinimumWidth(dp(44));
+            close.setMinHeight(dp(42));
+            close.setContentDescription("Close PlayStation browser");
+            close.setBackground(rounded(0x22FFFFFF, 0x33FFFFFF, 22));
+            header.addView(close);
+            page.addView(header);
+
+            WebView webView = new WebView(this);
+            approvalWebView = webView;
+            WebSettings settings = webView.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setDomStorageEnabled(true);
+            settings.setDatabaseEnabled(true);
+            settings.setLoadsImagesAutomatically(true);
+            settings.setJavaScriptCanOpenWindowsAutomatically(false);
+            settings.setSupportMultipleWindows(false);
+            settings.setAllowFileAccess(false);
+            settings.setAllowContentAccess(false);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            CookieManager cookies = CookieManager.getInstance();
+            cookies.setAcceptCookie(true);
+            cookies.setAcceptThirdPartyCookies(webView, true);
+            webView.setWebChromeClient(new WebChromeClient());
+            webView.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    Uri target = request.getUrl();
+                    return !"https".equalsIgnoreCase(target.getScheme())
+                            || !isAllowedPlayStationHost(target.getHost());
+                }
+                @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                    Uri target = Uri.parse(url == null ? "" : url);
+                    return !"https".equalsIgnoreCase(target.getScheme())
+                            || !isAllowedPlayStationHost(target.getHost());
+                }
+            });
+            page.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1));
+
+            close.setOnClickListener(v -> dialog.dismiss());
+            dialog.setOnDismissListener(d -> {
+                if (approvalWebView == webView) approvalWebView = null;
+                try { webView.stopLoading(); webView.loadUrl("about:blank"); webView.destroy(); }
+                catch (Exception ignored) {}
+                if (approvalBrowserDialog == dialog) approvalBrowserDialog = null;
+            });
+            dialog.setContentView(page);
+            dialog.show();
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+                dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            }
+            webView.loadUrl(uri.toString());
         } catch (Exception error) {
-            Toast.makeText(this, "Could not open the PlayStation approval page.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Could not open the PlayStation sign-in page inside Nyxian.", Toast.LENGTH_LONG).show();
         }
     }
 
