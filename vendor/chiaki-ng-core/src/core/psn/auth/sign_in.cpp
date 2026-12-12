@@ -19,6 +19,7 @@
 #include <libchiaking/platform/http/provider.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <format>
 #include <optional>
@@ -188,19 +189,36 @@ class SignIn::Impl {
     json::ps::Tolerant<std::string> online_id;
   };
 
+  static constexpr net::http::Retry registration_retry{
+      .retries = 2,
+      .delay = std::chrono::milliseconds{750},
+      .on_server_error = true,
+      .on_too_many_requests = false,
+      .on_transport_error = true,
+  };
+
   static constexpr net::http::Endpoint authorize_endpoint{
       .label = "psn.auth.sign_in.authorize",
+      .retry = registration_retry,
+      .connect_timeout = std::chrono::seconds{15},
+      .total_timeout = std::chrono::seconds{45},
       .maximum_response_bytes = response_limit,
   };
 
   static constexpr net::http::Endpoint token_endpoint{
       .label = "psn.auth.sign_in.token",
+      .retry = registration_retry,
+      .connect_timeout = std::chrono::seconds{15},
+      .total_timeout = std::chrono::seconds{45},
       .method = net::http::Method::post,
       .maximum_response_bytes = response_limit,
   };
 
   static constexpr net::http::Endpoint account_endpoint{
       .label = "psn.auth.sign_in.account",
+      .retry = registration_retry,
+      .connect_timeout = std::chrono::seconds{15},
+      .total_timeout = std::chrono::seconds{45},
       .maximum_response_bytes = response_limit,
   };
 
