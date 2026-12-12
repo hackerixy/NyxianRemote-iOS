@@ -1564,7 +1564,8 @@ public final class MainActivity extends Activity {
         if ("bitrate_label".equals(key)) return (p.getInt("bitrate", 20000) / 1000) + " Mbps";
         if ("audio_buffer_label".equals(key)) return p.getInt("audio_buffer_ms", 20) + " ms";
         if ("opacity_label".equals(key)) return Math.round(p.getFloat("controls_opacity", 0.85f) * 100) + "%";
-        if ("controller_mode".equals(key)) return p.getBoolean("two_controllers", false) ? "Two controllers" : "One controller";
+        if ("controller_mode".equals(key)) return p.getBoolean("two_controllers", false)
+                ? "Two controllers (local co-op)" : "One controller";
         if ("orientation".equals(key)) return p.getString(key, "Auto");
         if ("screen_mode".equals(key)) return p.getString(key, "Native Aspect");
         if ("visual_filter".equals(key)) return p.getString(key, "Original");
@@ -1720,6 +1721,8 @@ public final class MainActivity extends Activity {
     private void chooseSetting(String title, String[] choices, String key, Runnable afterChange) {
         android.content.SharedPreferences p=getSharedPreferences("nyxian",MODE_PRIVATE);
         String current=p.getString(key, choices[0]);
+        if ("controller_mode".equals(key) && choices.length > 1)
+            current = p.getBoolean("two_controllers", false) ? choices[1] : choices[0];
         if ("resolution_label".equals(key)) current=p.getInt("resolution",1080)+"p";
         if ("fps_label".equals(key)) current=p.getInt("fps",60)+" FPS";
         if ("bitrate_label".equals(key)) current=(p.getInt("bitrate",20000)/1000)+" Mbps";
