@@ -1039,6 +1039,26 @@ auto AndroidRuntime::add_local_player(std::string_view account_id) -> std::strin
   return "Player 2 join requested. Connect the second controller. The PS5 may ask for that account's console passcode.";
 }
 
+auto AndroidRuntime::enter_seat_passcode(
+    std::size_t seat_index, std::string_view passcode) -> std::string {
+  if (!session_ || session_->state() != libchiaking::play::SessionState::playing)
+    return "No active Remote Play session.";
+  const auto seat = libchiaking::controllers::SeatNumber::create(seat_index);
+  auto code = libchiaking::play::AccessCode::parse(passcode);
+  if (!seat || !code) return "Enter exactly four digits.";
+  auto queued = session_->seats().enter_passcode(*seat, std::move(*code));
+  return queued ? "Player 2 passcode submitted."
+                : "The PS5 rejected the passcode request.";
+}
+
+auto AndroidRuntime::is_player_seat_ready(std::size_t seat_index) const -> bool {
+  if (!session_ || session_->state() != libchiaking::play::SessionState::playing)
+    return false;
+  const auto seat = libchiaking::controllers::SeatNumber::create(seat_index);
+  if (!seat) return false;
+  return session_->seats().seat(*seat).state() == libchiaking::play::SeatState::playing;
+}
+
 auto AndroidRuntime::stop_remote_play() -> std::string {
   stop_watch_party();
   if (session_) {
