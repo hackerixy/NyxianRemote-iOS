@@ -2358,6 +2358,31 @@ public final class MainActivity extends Activity {
         }));
         page.addView(cloudCreate, top(10));
 
+        Button newInviteCode = button("NEW INVITE CODE");
+        newInviteCode.setOnClickListener(v -> worker.execute(() -> {
+            try {
+                // createRoom leaves the previous room before issuing a fresh invite.
+                org.json.JSONObject room = WatchPartyCloudService.createRoom(this);
+                lastCloudOverlayMessageId = "";
+                String codeText = room.optString("inviteCode", WatchPartyCloudService.inviteCode(this));
+                runOnUiThread(() -> {
+                    cloudCode.setText(codeText);
+                    info.setText("Previous room left. New invite code: " + codeText);
+                    cloudChatLog.setText("New cloud room connected. Loading chat…");
+                    cloudHandler.removeCallbacks(cloudPoll[0]);
+                    cloudHandler.post(cloudPoll[0]);
+                    cloudFrameSequence[0] = 0;
+                    startCloudRtc(WatchPartyCloudService.roomId(this), true, info, cloudVideoPreview, rtcRenderer);
+                    if (playerMode) startCloudBroadcast();
+                    cloudHandler.removeCallbacks(cloudVideoPoll[0]);
+                    cloudHandler.post(cloudVideoPoll[0]);
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> info.setText("Could not create a new invite code: " + error.getMessage()));
+            }
+        }));
+        page.addView(newInviteCode, top(8));
+
         Button cloudJoin = button("JOIN CLOUD ROOM");
         cloudJoin.setOnClickListener(v -> worker.execute(() -> {
             try {
