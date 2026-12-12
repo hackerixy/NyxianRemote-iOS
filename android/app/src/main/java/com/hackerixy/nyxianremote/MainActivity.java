@@ -61,6 +61,7 @@ public final class MainActivity extends Activity {
     private volatile String nativeStartupError = "Native runtime is still initializing.";
     private static native String nativeDiscover();
     private native String nativeFindMyPs5();
+    private native boolean nativeSelectPsnConsole(String deviceUid);
     private native void nativeCancelSignInQr();
     private static native String nativeInitialize(Context context);
     private native String nativeSignInWithQr(String correlationId);
@@ -191,6 +192,7 @@ public final class MainActivity extends Activity {
     private String lastChatLine = "";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService psnWorker = Executors.newSingleThreadExecutor();
     private final ExecutorService cloudApiWorker = Executors.newFixedThreadPool(3);
     private final ExecutorService cloudFrameWorker = Executors.newSingleThreadExecutor();
     private final ExecutorService cloudRelayWorker = Executors.newSingleThreadExecutor();
@@ -1087,7 +1089,7 @@ public final class MainActivity extends Activity {
         }
         discoveryInProgress = true;
         status.setText("Searching your Wi-Fi network for PlayStation 5…");
-        worker.execute(() -> {
+        psnWorker.execute(() -> {
             String result;
             try {
                 result = nativeDiscover();
@@ -1115,10 +1117,18 @@ public final class MainActivity extends Activity {
                     } else status.setText("PS5 replied, but its network address was invalid. Try manual console entry.");
                 } else if (psnResult != null && psnResult.startsWith("FOUND_PSN\n")) {
                     String name = field(psnResult, "NAME");
+                    String consoleId = field(psnResult, "ID");
                     boolean remotePlay = "1".equals(field(psnResult, "REMOTE_PLAY"));
+                    boolean validId = consoleId.matches("(?i)[0-9a-f]{32}");
+                    boolean selected = validId && nativeSelectPsnConsole(consoleId);
+                    if (selected) {
+                        getSharedPreferences("nyxian", MODE_PRIVATE).edit()
+                                .putString("psn_console_id", consoleId).apply();
+                    }
                     status.setText("Found " + (name.isEmpty() ? "your PS5" : name) + " on your PlayStation Network account. "
-                            + (remotePlay ? "Remote Play is enabled. Choose Pair with PlayStation Account to register this Android device."
-                                          : "Remote Play is disabled on the console. Enable it in PS5 settings before pairing."));
+                            + (remotePlay ? "Remote Play is enabled. " : "Remote Play is disabled on the console. Enable it in PS5 settings. ")
+                            + (selected ? "PSN console ID selected for registration: " + consoleId
+                                        : "PSN returned an invalid console ID; registration cannot target this console yet."));
                 } else if ("PSN_SIGN_IN_REQUIRED".equals(psnResult)) {
                     status.setText("No PS5 was found on this Wi-Fi network. Sign in with PlayStation QR to find consoles on your PSN account.");
                 } else if ("NO_PSN_CONSOLE".equals(psnResult)) {
@@ -3030,7 +3040,7 @@ public final class MainActivity extends Activity {
         if (host.isEmpty()) { Toast.makeText(this, "Enter or discover your PS5 IP first.", Toast.LENGTH_LONG).show(); return; }
         if (!pin.matches("[0-9]{8}")) { Toast.makeText(this, "Enter the 8-digit PS5 pairing code.", Toast.LENGTH_LONG).show(); return; }
         status.setText("Registering this device with your PS5…");
-        worker.execute(() -> {
+        psnWorker.execute(() -> {
             String result = nativePairAtHome(host, pin);
             runOnUiThread(() -> {
                 status.setText(result);
@@ -3077,7 +3087,10 @@ public final class MainActivity extends Activity {
         qrDialog.show();
         status.setText("Starting PlayStation Network sign-in and console pairing…");
         qrSignInInProgress = true;
-        worker.execute(() -> {
+        String rememberedConsoleId = getSharedPreferences("nyxian", MODE_PRIVATE)
+                .getString("psn_console_id", "");
+        if (!rememberedConsoleId.isEmpty()) nativeSelectPsnConsole(rememberedConsoleId);
+        psnWorker.execute(() -> {
             String result = nativeSignInWithQr(UUID.randomUUID().toString());
             runOnUiThread(() -> {
                 qrSignInInProgress = false;
