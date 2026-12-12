@@ -40,7 +40,7 @@ final class WatchPartyRtcService {
     private PeerConnection peer;
     private VideoSource videoSource;
     private VideoTrack localTrack;
-    private VideoTrack remoteTrack;
+    private volatile VideoTrack remoteTrack;
     private SurfaceViewRenderer attachedRenderer;
     private DataChannel controlChannel;
     private Socket socket;
@@ -355,7 +355,7 @@ final class WatchPartyRtcService {
     }
 
     boolean isConnected() {
-        return !closed.get() && peerConnected;
+        return !closed.get() && peerConnected && (host || remoteTrack != null);
     }
 
     void sendControl(JSONObject message) {
