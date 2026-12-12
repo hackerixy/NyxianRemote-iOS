@@ -3166,7 +3166,13 @@ public final class MainActivity extends Activity {
                 boolean success = result != null && (result.toLowerCase().contains("success")
                         || result.toLowerCase().contains("paired")
                         || result.toLowerCase().contains("registered"));
-                if (success) getSharedPreferences("nyxian", MODE_PRIVATE).edit().putBoolean("paired", true).apply();
+                if (success) {
+                    connectionMode = "local";
+                    getSharedPreferences("nyxian", MODE_PRIVATE).edit()
+                            .putBoolean("paired", true)
+                            .putString("connection_mode", "local")
+                            .apply();
+                }
                 refreshConsole();
             });
         });
