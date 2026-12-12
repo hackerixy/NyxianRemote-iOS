@@ -3295,9 +3295,11 @@ public final class MainActivity extends Activity {
     private void openPlayStationApproval(String approvalUrl) {
         try {
             Uri uri = Uri.parse(approvalUrl == null ? "" : approvalUrl.trim());
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                    || !uri.getHost().toLowerCase(java.util.Locale.ROOT).contains("playstation")
-                       && !uri.getHost().toLowerCase(java.util.Locale.ROOT).contains("sonyentertainmentnetwork")) {
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.ROOT);
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || !(host.equals("playstation.com") || host.endsWith(".playstation.com")
+                         || host.equals("sonyentertainmentnetwork.com")
+                         || host.endsWith(".sonyentertainmentnetwork.com"))) {
                 Toast.makeText(this, "PlayStation returned an invalid approval link.", Toast.LENGTH_LONG).show();
                 return;
             }
