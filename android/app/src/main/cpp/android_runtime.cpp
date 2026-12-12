@@ -898,10 +898,15 @@ auto AndroidRuntime::sign_in_with_qr(
     return false;
   };
 
-  if (!selected_psn_console_uid_.empty()) {
+  std::string selected_uid;
+  {
+    std::lock_guard lock(selected_psn_console_mutex_);
+    selected_uid = selected_psn_console_uid_;
+  }
+  if (!selected_uid.empty()) {
     auto selected = std::find_if(account_consoles->begin(), account_consoles->end(),
-        [this](const auto& console) {
-          return console.device_uid().text() == selected_psn_console_uid_;
+        [&selected_uid](const auto& console) {
+          return console.device_uid().text() == selected_uid;
         });
     if (selected == account_consoles->end()) {
       const std::string message =
@@ -956,6 +961,7 @@ auto AndroidRuntime::sign_in_with_qr(
 
 auto AndroidRuntime::select_psn_console(std::string_view device_uid) -> bool {
   const auto parsed = libchiaking::consoles::DeviceUid::parse(device_uid);
+  std::lock_guard lock(selected_psn_console_mutex_);
   if (!parsed) {
     selected_psn_console_uid_.clear();
     return false;
