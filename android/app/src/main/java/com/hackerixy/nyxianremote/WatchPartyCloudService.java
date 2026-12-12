@@ -27,6 +27,11 @@ final class WatchPartyCloudService {
     private static final String GUEST_KEY = "watchparty_guest_key";
     private static final String USER_KEY = "watchparty_guest_username";
     private static volatile boolean authValidated = false;
+    private static final Object AUTH_LOCK = new Object();
+
+    private static final class UnauthorizedException extends Exception {
+        UnauthorizedException(String message) { super(message); }
+    }
 
     private WatchPartyCloudService() {}
 
@@ -151,23 +156,40 @@ final class WatchPartyCloudService {
     private static byte[] execute(Context context, String method, String path,
                                   JSONObject body, boolean auth) throws Exception {
         if (auth) ensureAuth(context);
+        try {
+            return executeOnce(context, method, path, body, auth);
+        } catch (UnauthorizedException expired) {
+            if (!auth) throw expired;
+            synchronized (AUTH_LOCK) { authValidated = false; }
+            ensureAuth(context);
+            return executeOnce(context, method, path, body, true);
+        }
+    }
+
+    private static byte[] executeOnce(Context context, String method, String path,
+                                      JSONObject body, boolean auth) throws Exception {
         HttpURLConnection connection = (HttpURLConnection)
                 new URL(API + path).openConnection();
+        boolean frameRequest = path.contains("/frame");
+        boolean chatRequest = path.contains("/chat");
         connection.setRequestMethod(method);
-        connection.setConnectTimeout(12000);
-        connection.setReadTimeout(12000);
+        connection.setConnectTimeout(frameRequest ? 7000 : 15000);
+        connection.setReadTimeout(frameRequest ? 12000 : (chatRequest ? 20000 : 45000));
         connection.setUseCaches(false);
+        connection.setRequestProperty("Accept", "application/json");
         if (auth) {
             byte[] token = SecureStore.get(context, TOKEN_KEY);
             if (token == null || token.length == 0) throw new Exception("Watch Party sign-in expired.");
-            connection.setRequestProperty("Authorization",
-                    "Bearer " + new String(token, StandardCharsets.UTF_8));
-            java.util.Arrays.fill(token, (byte) 0);
+            try {
+                connection.setRequestProperty("Authorization",
+                        "Bearer " + new String(token, StandardCharsets.UTF_8));
+            } finally { java.util.Arrays.fill(token, (byte) 0); }
         }
         if (body != null) {
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json");
             byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(payload.length);
             try (OutputStream out = connection.getOutputStream()) { out.write(payload); }
         }
         try {
@@ -175,7 +197,8 @@ final class WatchPartyCloudService {
             InputStream stream = status >= 200 && status < 300
                     ? connection.getInputStream() : connection.getErrorStream();
             byte[] response = stream == null ? new byte[0] : readAll(stream);
-            if (status == HttpURLConnection.HTTP_UNAUTHORIZED && auth) authValidated = false;
+            if (status == HttpURLConnection.HTTP_UNAUTHORIZED && auth)
+                throw new UnauthorizedException("Watch Party access token expired.");
             if (status < 200 || status >= 300) {
                 String detail = new String(response, StandardCharsets.UTF_8);
                 throw new Exception(detail.isEmpty()
@@ -188,6 +211,7 @@ final class WatchPartyCloudService {
     }
 
     private static void ensureAuth(Context context) throws Exception {
+        synchronized (AUTH_LOCK) {
         if (authValidated) return;
         byte[] saved = SecureStore.get(context, TOKEN_KEY);
         if (saved != null && saved.length > 0) {
@@ -195,8 +219,8 @@ final class WatchPartyCloudService {
                 HttpURLConnection check = (HttpURLConnection)
                         new URL(API + "/auth/me").openConnection();
                 check.setRequestMethod("GET");
-                check.setConnectTimeout(8000);
-                check.setReadTimeout(8000);
+                check.setConnectTimeout(15000);
+                check.setReadTimeout(30000);
                 check.setRequestProperty("Authorization",
                         "Bearer " + new String(saved, StandardCharsets.UTF_8));
                 int status = check.getResponseCode();
@@ -228,9 +252,11 @@ final class WatchPartyCloudService {
         java.util.Arrays.fill(tokenBytes, (byte) 0);
         if (!savedToken) throw new Exception("Could not securely save the Watch Party session.");
         authValidated = true;
+        }
     }
 
     static String accessToken(Context context) throws Exception {
+        ensureAuth(context);
         byte[] token = SecureStore.get(context, TOKEN_KEY);
         if (token == null || token.length == 0) throw new Exception("Watch Party sign-in expired.");
         try { return new String(token, StandardCharsets.UTF_8); }
