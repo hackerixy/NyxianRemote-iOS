@@ -8,6 +8,7 @@
 #include <libchiaking/detail/play/session.hpp>
 #include <libchiaking/detail/controllers/controller_state.hpp>
 #include <libchiaking/detail/kakusan/shared_session.hpp>
+#include <libchiaking/platform/runtime/stop_token.hpp>
 #include <string>
 
 #include <functional>
@@ -33,6 +34,8 @@ class AndroidRuntime {
   auto has_paired_console() const noexcept -> bool { return static_cast<bool>(paired_console_); }
   auto sign_in_with_qr(std::string_view correlation_id,
       std::function<void(int, std::string, std::string)> observer) -> std::string;
+  auto cancel_sign_in() noexcept -> void;
+  auto find_my_ps5() -> std::string;
   auto pair_at_home(std::string_view host, std::string_view pin) -> std::string;
   auto start_remote_play(ANativeWindow* window, std::uint32_t height, std::uint32_t fps, std::uint32_t bitrate_kbps, bool over_internet, bool audio_enabled, bool reconnect_after_drop) -> std::string;
   auto stop_remote_play() -> std::string;
@@ -68,6 +71,8 @@ class AndroidRuntime {
   std::unique_ptr<AndroidWatchPartyObserver> watch_observer_;
   std::unique_ptr<libchiaking::kakusan::SharedSession> watch_session_;
   std::string status_;
+  std::mutex sign_in_mutex_;
+  std::shared_ptr<libchiaking::platform::StopSource> active_sign_in_stop_;
   std::string chat_group_id_;
   std::string chat_thread_id_;
 };
