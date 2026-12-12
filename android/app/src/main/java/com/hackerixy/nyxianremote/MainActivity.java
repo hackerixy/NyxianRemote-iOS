@@ -211,6 +211,9 @@ public final class MainActivity extends Activity {
     private boolean playerHudVisible = true;
     private int touchL2, touchR2;
     private float playerZoom = 1f;
+    private float playerBaseScaleX = 1f, playerBaseScaleY = 1f;
+    private float playerPanX = 0f, playerPanY = 0f, lastPanX = 0f, lastPanY = 0f;
+    private boolean playerPanning = false;
     private final Handler hudHandler = new Handler(Looper.getMainLooper());
     private final Runnable hidePlayerHud = () -> { if (playerMode) setPlayerHudVisible(false); };
     private ScaleGestureDetector playerScaleDetector;
@@ -1094,7 +1097,7 @@ public final class MainActivity extends Activity {
                         + (error.getMessage() == null ? "" : " — " + error.getMessage());
             }
             String accountResult = null;
-            if ("NO_CONSOLE_FOUND".equals(result)) {
+            if (!result.startsWith("FOUND\n")) {
                 try { accountResult = nativeFindMyPs5(); }
                 catch (Throwable error) { accountResult = "PSN_LOOKUP_FAILED: " + error.getClass().getSimpleName(); }
             }
@@ -1160,6 +1163,7 @@ public final class MainActivity extends Activity {
         if (playerMode) return;
         playerMode = true;
         playerZoom = 1f;
+        playerPanX = playerPanY = 0f;
         touchL2 = touchR2 = 0;
         // Load persisted player presentation preferences before constructing the HUD.
         // Applying them after the first layout caused the previous build to briefly
@@ -1352,14 +1356,32 @@ public final class MainActivity extends Activity {
             @Override public boolean onScale(ScaleGestureDetector detector) {
                 if (!getSharedPreferences("nyxian",MODE_PRIVATE).getBoolean("pinch_zoom",true)) return false;
                 playerZoom = Math.max(1f, Math.min(3f, playerZoom * detector.getScaleFactor()));
-                streamSurface.setScaleX(playerZoom);
-                streamSurface.setScaleY(playerZoom);
+                if (playerZoom <= 1f) playerPanX = playerPanY = 0f;
+                streamSurface.setScaleX(playerBaseScaleX * playerZoom);
+                streamSurface.setScaleY(playerBaseScaleY * playerZoom);
+                streamSurface.setTranslationX(playerPanX);
+                streamSurface.setTranslationY(playerPanY);
                 return true;
             }
         });
         playerStage.setOnTouchListener((v, event) -> {
             playerScaleDetector.onTouchEvent(event);
-            if (event.getPointerCount() == 1 && event.getAction() == MotionEvent.ACTION_UP) {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                lastPanX = event.getX(); lastPanY = event.getY(); playerPanning = false;
+            } else if (event.getAction() == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1
+                    && playerZoom > 1f && !playerScaleDetector.isInProgress()
+                    && getSharedPreferences("nyxian", MODE_PRIVATE).getBoolean("pinch_zoom", true)) {
+                float dx = event.getX() - lastPanX, dy = event.getY() - lastPanY;
+                lastPanX = event.getX(); lastPanY = event.getY();
+                playerPanX += dx; playerPanY += dy; playerPanning = true;
+                float maxX = Math.max(0f, playerStage.getWidth() * (playerZoom - 1f) / 2f);
+                float maxY = Math.max(0f, playerStage.getHeight() * (playerZoom - 1f) / 2f);
+                playerPanX = Math.max(-maxX, Math.min(maxX, playerPanX));
+                playerPanY = Math.max(-maxY, Math.min(maxY, playerPanY));
+                streamSurface.setTranslationX(playerPanX);
+                streamSurface.setTranslationY(playerPanY);
+            } else if (event.getAction() == MotionEvent.ACTION_UP && event.getPointerCount() == 1 && !playerPanning
+                    && !playerScaleDetector.isInProgress()) {
                 setPlayerHudVisible(!playerHudVisible);
             }
             return true;
@@ -1922,7 +1944,7 @@ public final class MainActivity extends Activity {
                 case 5: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); break;
                 case 6: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); break;
                 case 7:
-                    playerZoom = 1f; streamSurface.setScaleX(1f); streamSurface.setScaleY(1f); break;
+                    playerZoom = 1f; playerPanX = playerPanY = 0f; applyPlayerDisplayMode(); break;
                 case 8: showPlayerWatchParty(); break;
                 case 9: stopRemotePlay(); break;
             }
@@ -2005,8 +2027,8 @@ public final class MainActivity extends Activity {
         if (width <= 0 || height <= 0) return;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) streamSurface.getLayoutParams();
         lp.gravity = Gravity.CENTER;
-        streamSurface.setScaleX(1f);
-        streamSurface.setScaleY(1f);
+        playerBaseScaleX = 1f;
+        playerBaseScaleY = 1f;
         if ("Stretch".equals(playerDisplayMode)) {
             lp.width = width; lp.height = height;
         } else {
@@ -2014,8 +2036,8 @@ public final class MainActivity extends Activity {
             float viewRatio = (float) width / height;
             if ("Fill".equals(playerDisplayMode)) {
                 lp.width = width; lp.height = height;
-                if (viewRatio > videoRatio) streamSurface.setScaleY(viewRatio / videoRatio);
-                else streamSurface.setScaleX(videoRatio / viewRatio);
+                if (viewRatio > videoRatio) playerBaseScaleY = viewRatio / videoRatio;
+                else playerBaseScaleX = videoRatio / viewRatio;
             } else if (viewRatio > videoRatio) {
                 lp.width = (int)(height * videoRatio); lp.height = height;
             } else {
@@ -2023,6 +2045,10 @@ public final class MainActivity extends Activity {
             }
         }
         streamSurface.setLayoutParams(lp);
+        streamSurface.setScaleX(playerBaseScaleX * playerZoom);
+        streamSurface.setScaleY(playerBaseScaleY * playerZoom);
+        streamSurface.setTranslationX(playerPanX);
+        streamSurface.setTranslationY(playerPanY);
     }
 
     private void startCloudRtc(String roomId, boolean host, TextView info,
