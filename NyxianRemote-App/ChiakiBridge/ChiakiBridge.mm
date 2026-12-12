@@ -1689,18 +1689,18 @@ extern "C" const char *nyxian_pair_ps5_via_psn(void) {
         [](const users::QrSignInState& state) {
             switch (state.step()) {
                 case users::QrSignInStep::preparing:
-                    setPsnPairState("preparing", "Requesting a PlayStation sign-in QR code…");
+                    setPsnPairState("preparing", "Requesting a PlayStation sign-in QR code…", {}, {}, 0, state.attempt());
                     break;
                 case users::QrSignInStep::awaiting_approval:
                     setPsnPairState("awaiting_approval",
                         "Scan this QR code or open the approval link, then enter the displayed code.",
-                        std::string(state.approval_url()), std::string(state.user_code()));
+                        std::string(state.approval_url()), std::string(state.user_code()), 0, state.attempt());
                     break;
                 case users::QrSignInStep::signing_in:
-                    setPsnPairState("signing_in", "Approval received. Signing in securely…");
+                    setPsnPairState("signing_in", "Approval received. Signing in securely…", {}, {}, 0, state.attempt());
                     break;
                 case users::QrSignInStep::signed_in:
-                    setPsnPairState("signed_in", "PlayStation Network sign-in successful. Finding your PS5…");
+                    setPsnPairState("signed_in", "PlayStation Network sign-in successful. Finding your PS5…", {}, {}, 0, state.attempt());
                     break;
                 case users::QrSignInStep::failed:
                     // Keep the UI polling until sign_in_with_qr returns its
