@@ -9,6 +9,7 @@
 #include <libchiaking/detail/kakusan/kakusan.hpp>
 #include <libchiaking/detail/kakusan/shared_session.hpp>
 #include <libchiaking/detail/consoles/host.hpp>
+#include <libchiaking/detail/consoles/device_uid.hpp>
 #include <libchiaking/detail/consoles/pairing.hpp>
 #include <libchiaking/detail/consoles/known_consoles.hpp>
 #include <libchiaking/detail/play/preferences.hpp>
@@ -878,22 +879,38 @@ auto AndroidRuntime::sign_in_with_qr(
     return false;
   };
 
-  bool selected_attempted = false;
   if (!selected_psn_console_uid_.empty()) {
-    for (const auto& console : *account_consoles) {
-      if (console.device_uid().text() != selected_psn_console_uid_) continue;
-      selected_attempted = true;
-      if (attempt_pair(console)) {
-        const std::string console_name = paired_console_->name();
-        return "PS5 successfully paired through PlayStation Network" +
-            (console_name.empty() ? std::string(".") : ": " + console_name + ".");
-      }
-      break;
+    auto selected = std::find_if(account_consoles->begin(), account_consoles->end(),
+        [this](const auto& console) {
+          return console.device_uid().text() == selected_psn_console_uid_;
+        });
+    if (selected == account_consoles->end()) {
+      const std::string message =
+          "The selected PS5 is no longer linked to this PlayStation Network account. Run Find My PS5 again and retry.";
+      if (observer) observer(4, {}, message);
+      return message;
     }
+    if (!selected->remote_play_enabled()) {
+      const std::string message =
+          "The selected PS5 has Remote Play disabled. Enable Remote Play on that console, then retry registration.";
+      if (observer) observer(4, {}, message);
+      return message;
+    }
+    if (attempt_pair(*selected)) {
+      const std::string console_name = paired_console_->name();
+      return "PS5 successfully paired through PlayStation Network" +
+          (console_name.empty() ? std::string(".") : ": " + console_name + ".");
+    }
+    if (deadline.timed_out())
+      return "PSN sign-in succeeded, but registration of the selected PS5 timed out after 5 minutes.";
+    if (stop.stop_requested()) return "Internet registration was cancelled.";
+    const std::string message =
+        "The selected PS5 was found, but registration failed: " + last_failure + ".";
+    if (observer) observer(4, {}, message);
+    return message;
   }
+
   for (const auto& console : *account_consoles) {
-    if (selected_attempted && console.device_uid().text() == selected_psn_console_uid_)
-      continue;
     if (attempt_pair(console)) {
       const std::string console_name = paired_console_->name();
       return "PS5 successfully paired through PlayStation Network" +
@@ -916,6 +933,16 @@ auto AndroidRuntime::sign_in_with_qr(
       + last_failure + ".";
   if (observer) observer(4, {}, message);
   return message;
+}
+
+auto AndroidRuntime::select_psn_console(std::string_view device_uid) -> bool {
+  const auto parsed = libchiaking::consoles::DeviceUid::parse(device_uid);
+  if (!parsed) {
+    selected_psn_console_uid_.clear();
+    return false;
+  }
+  selected_psn_console_uid_ = parsed->text();
+  return true;
 }
 
 auto AndroidRuntime::find_my_ps5() -> std::string {
@@ -944,7 +971,8 @@ auto AndroidRuntime::find_my_ps5() -> std::string {
 
   const std::string name = selected->name().empty()
       ? "PlayStation 5" : selected->name();
-  return "FOUND_PSN\nNAME=" + name + "\nREMOTE_PLAY=" +
+  return "FOUND_PSN\nNAME=" + name + "\nID=" +
+      selected->device_uid().text() + "\nREMOTE_PLAY=" +
       (selected->remote_play_enabled() ? "1" : "0") +
       "\nCOUNT=" + std::to_string(consoles->size());
 }
