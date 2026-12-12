@@ -37,7 +37,13 @@ final class WatchPartyCloudService {
 
     static JSONObject createRoom(Context context) throws Exception {
         String oldRoom = prefs(context).getString(ROOM_KEY, null);
-        if (oldRoom != null) leaveRoom(context);
+        if (oldRoom != null) {
+            try { leaveRoom(context); }
+            catch (Exception ignored) {
+                // A stale room must never block creation of a fresh invite.
+                prefs(context).edit().remove(ROOM_KEY).remove(CODE_KEY).remove("is_host").apply();
+            }
+        }
         JSONObject body = new JSONObject();
         body.put("name", "Nyxian Remote Play");
         body.put("visibility", "PRIVATE");
@@ -128,8 +134,12 @@ final class WatchPartyCloudService {
 
     static void leaveRoom(Context context) throws Exception {
         String id = roomId(context);
-        if (!id.isEmpty()) request(context, "DELETE", "/parties/" + id + "/leave", null, true);
-        prefs(context).edit().remove(ROOM_KEY).remove(CODE_KEY).remove("is_host").apply();
+        try {
+            if (!id.isEmpty()) request(context, "DELETE", "/parties/" + id + "/leave", null, true);
+        } finally {
+            // Clear local state even if the remote room expired or the server is offline.
+            prefs(context).edit().remove(ROOM_KEY).remove(CODE_KEY).remove("is_host").apply();
+        }
     }
 
     static String roomId(Context context) {
@@ -170,29 +180,29 @@ final class WatchPartyCloudService {
                                       JSONObject body, boolean auth) throws Exception {
         HttpURLConnection connection = (HttpURLConnection)
                 new URL(API + path).openConnection();
-        boolean frameRequest = path.contains("/frame");
-        boolean chatRequest = path.contains("/chat");
-        connection.setRequestMethod(method);
-        connection.setConnectTimeout(frameRequest ? 7000 : 15000);
-        connection.setReadTimeout(frameRequest ? 12000 : (chatRequest ? 20000 : 45000));
-        connection.setUseCaches(false);
-        connection.setRequestProperty("Accept", "application/json");
-        if (auth) {
-            byte[] token = SecureStore.get(context, TOKEN_KEY);
-            if (token == null || token.length == 0) throw new Exception("Watch Party sign-in expired.");
-            try {
-                connection.setRequestProperty("Authorization",
-                        "Bearer " + new String(token, StandardCharsets.UTF_8));
-            } finally { java.util.Arrays.fill(token, (byte) 0); }
-        }
-        if (body != null) {
-            connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type", "application/json");
-            byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
-            connection.setFixedLengthStreamingMode(payload.length);
-            try (OutputStream out = connection.getOutputStream()) { out.write(payload); }
-        }
         try {
+            boolean frameRequest = path.contains("/frame");
+            boolean chatRequest = path.contains("/chat");
+            connection.setRequestMethod(method);
+            connection.setConnectTimeout(frameRequest ? 7000 : 15000);
+            connection.setReadTimeout(frameRequest ? 12000 : (chatRequest ? 20000 : 45000));
+            connection.setUseCaches(false);
+            connection.setRequestProperty("Accept", "application/json");
+            if (auth) {
+                byte[] token = SecureStore.get(context, TOKEN_KEY);
+                if (token == null || token.length == 0) throw new Exception("Watch Party sign-in expired.");
+                try {
+                    connection.setRequestProperty("Authorization",
+                            "Bearer " + new String(token, StandardCharsets.UTF_8));
+                } finally { java.util.Arrays.fill(token, (byte) 0); }
+            }
+            if (body != null) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json");
+                byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
+                connection.setFixedLengthStreamingMode(payload.length);
+                try (OutputStream out = connection.getOutputStream()) { out.write(payload); }
+            }
             int status = connection.getResponseCode();
             InputStream stream = status >= 200 && status < 300
                     ? connection.getInputStream() : connection.getErrorStream();
