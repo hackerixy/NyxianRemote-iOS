@@ -264,6 +264,9 @@ struct PairingFailure {
   std::optional<InternetPairingStage> internet_stage{};
   /// @brief The PSN failure behind Reason::unanswered.
   std::optional<users::Unanswered> unanswered{};
+  /// @brief Safe, human-readable detail for an underlying PSN failure.
+  /// @brief Empty when the failure did not originate in a PSN operation.
+  std::string_view diagnostic{};
 };
 
 /// @brief Receives progress while a pairing attempt runs.
