@@ -78,8 +78,6 @@ public final class MainActivity extends Activity {
     private native String nativeAddLocalPlayer(String accountId);
     private native String nativeEnterSeatPasscode(int seat, String passcode);
     private native boolean nativeIsPlayerSeatReady(int seat);
-    private native String nativeEnterSeatPasscode(int seat, String passcode);
-    private native boolean nativeIsPlayerSeatReady(int seat);
     private native String nativeStartWatchParty();
     private native String nativeInviteWatchPartyGuest();
     private native String nativeWatchPartyText();
@@ -280,11 +278,6 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-    }
-
-    @Override protected void onDestroy() {
-        if (qrSignInInProgress) nativeCancelSignInQr();
-        super.onDestroy();
     }
 
     private void initializeNativeRuntime() {
@@ -3543,6 +3536,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (qrSignInInProgress && nativeReady) nativeCancelSignInQr();
+        if (seatReadyPoll != null) seatReadyHandler.removeCallbacks(seatReadyPoll);
         chatHandler.removeCallbacks(chatPoll);
         sessionHandler.removeCallbacks(sessionStatusPoll);
         cloudOverlayHandler.removeCallbacks(cloudOverlayPoll);
@@ -3560,6 +3555,8 @@ public final class MainActivity extends Activity {
         super.onDestroy();
         cloudFrameWorker.shutdownNow();
         cloudRelayWorker.shutdownNow();
+        cloudApiWorker.shutdownNow();
+        psnWorker.shutdownNow();
         worker.shutdownNow();
     }
 }
