@@ -1092,6 +1092,9 @@ public final class MainActivity extends Activity {
             return;
         }
         discoveryInProgress = true;
+        // Never carry a stale PSN console Device UID into a fresh account lookup.
+        nativeSelectPsnConsole("");
+        getSharedPreferences("nyxian", MODE_PRIVATE).edit().remove("psn_console_id").apply();
         status.setText("Searching your Wi-Fi network for PlayStation 5…");
         psnWorker.execute(() -> {
             String result;
@@ -1307,7 +1310,7 @@ public final class MainActivity extends Activity {
         playerStats.setBackground(rounded(0x99000000, 0x22FFFFFF, 11));
         android.content.SharedPreferences statPrefs = getSharedPreferences("nyxian", MODE_PRIVATE);
         addPlayerStat(playerStats, "RTT", "—");
-        addPlayerStat(playerStats, "BITRATE", String.format(java.util.Locale.US, "%.1f Mbps", statPrefs.getInt("bitrate", 20000) / 1000.0));
+        addPlayerStat(playerStats, "BITRATE", String.format(java.util.Locale.US, "%.1f Mbps", statPrefs.getInt("bitrate", 10000) / 1000.0));
         addPlayerStat(playerStats, "SPEED", "—");
         addPlayerStat(playerStats, "FPS", String.valueOf(statPrefs.getInt("fps", 60)));
         addPlayerStat(playerStats, "VIDEO", statPrefs.getInt("resolution", 1080) + "p");
@@ -1713,7 +1716,7 @@ public final class MainActivity extends Activity {
         android.content.SharedPreferences p = getSharedPreferences("nyxian", MODE_PRIVATE);
         if ("resolution_label".equals(key)) return p.getInt("resolution", 1080) + "p";
         if ("fps_label".equals(key)) return p.getInt("fps", 60) + " FPS";
-        if ("bitrate_label".equals(key)) return (p.getInt("bitrate", 20000) / 1000) + " Mbps";
+        if ("bitrate_label".equals(key)) return (p.getInt("bitrate", 10000) / 1000) + " Mbps";
         if ("audio_buffer_label".equals(key)) return p.getInt("audio_buffer_ms", 20) + " ms";
         if ("opacity_label".equals(key)) return Math.round(p.getFloat("controls_opacity", 0.85f) * 100) + "%";
         if ("controller_mode".equals(key)) return p.getBoolean("two_controllers", false)
@@ -2172,6 +2175,7 @@ public final class MainActivity extends Activity {
                     if (isFinishing()) { rtc.disconnect(); return; }
                     watchPartyRtc = rtc;
                     rtc.attachRenderer(renderer);
+                    rtc.attachCurrentTrack(renderer);
                     info.setText("Watch Party signaling starting…");
                 });
             } catch (Exception error) {
@@ -3257,7 +3261,12 @@ public final class MainActivity extends Activity {
         qrSignInInProgress = true;
         String rememberedConsoleId = getSharedPreferences("nyxian", MODE_PRIVATE)
                 .getString("psn_console_id", "");
-        if (!rememberedConsoleId.isEmpty()) nativeSelectPsnConsole(rememberedConsoleId);
+        boolean rememberedSelected = rememberedConsoleId.matches("(?i)[0-9a-f]{32}")
+                && nativeSelectPsnConsole(rememberedConsoleId);
+        if (!rememberedSelected) {
+            nativeSelectPsnConsole("");
+            getSharedPreferences("nyxian", MODE_PRIVATE).edit().remove("psn_console_id").apply();
+        }
         psnWorker.execute(() -> {
             String result = nativeSignInWithQr(UUID.randomUUID().toString());
             runOnUiThread(() -> {
