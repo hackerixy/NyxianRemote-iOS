@@ -18,8 +18,10 @@ constexpr std::int64_t kInputTimeoutUs = 0;
 constexpr std::uint32_t kCodecConfigFlag = AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG;
 }
 
-AndroidMediaSink::AndroidMediaSink(ANativeWindow* window, bool audio_enabled)
-    : window_(window), audio_enabled_(audio_enabled) {
+AndroidMediaSink::AndroidMediaSink(ANativeWindow* window, bool audio_enabled,
+                                   std::uint32_t audio_buffer_ms)
+    : window_(window), audio_enabled_(audio_enabled),
+      audio_buffer_ms_(std::clamp(audio_buffer_ms, 5U, 100U)) {
   if (window_) ANativeWindow_acquire(window_);
 }
 
@@ -251,6 +253,15 @@ auto AndroidMediaSink::configure_audio_locked(
     audio_decoder_.reset();
     audio_format_.reset();
     return false;
+  }
+  const auto burst = AAudioStream_getFramesPerBurst(audio_stream_);
+  const auto capacity = AAudioStream_getBufferCapacityInFrames(audio_stream_);
+  if (burst > 0 && capacity >= burst) {
+    const auto requested = static_cast<std::int32_t>(
+        (audio_decoder_->sample_rate() * audio_buffer_ms_) / 1000U);
+    const auto desired = std::clamp(requested, burst, capacity);
+    const auto actual = AAudioStream_setBufferSizeInFrames(audio_stream_, desired);
+    if (actual < 0) LOGW("AAudio buffer request failed: %s", AAudio_convertResultToText(actual));
   }
   result = AAudioStream_requestStart(audio_stream_);
   if (result != AAUDIO_OK) {
