@@ -348,9 +348,20 @@ class CloudAssistedNavigation {
   /// @brief The longest Remote Play command id kept, in bytes.
   static constexpr std::size_t command_id_max_bytes = 256;
 
+  static constexpr net::http::Retry registration_retry{
+      .retries = 2,
+      .delay = std::chrono::milliseconds{750},
+      .on_server_error = true,
+      .on_too_many_requests = false,
+      .on_transport_error = true,
+  };
+
   /// @brief The console list request, logged with its query.
   static constexpr net::http::Endpoint list_clients_endpoint{
       .label = "psn.cloud_assisted_navigation.list_clients",
+      .retry = registration_retry,
+      .connect_timeout = std::chrono::seconds{15},
+      .total_timeout = std::chrono::seconds{45},
       .log_query = true,
   };
 
@@ -358,6 +369,9 @@ class CloudAssistedNavigation {
   /// logged with its query.
   static constexpr net::http::Endpoint list_cloud_clients_endpoint{
       .label = "psn.cloud_assisted_navigation.list_cloud_clients",
+      .retry = registration_retry,
+      .connect_timeout = std::chrono::seconds{15},
+      .total_timeout = std::chrono::seconds{45},
       .log_query = true,
   };
 
