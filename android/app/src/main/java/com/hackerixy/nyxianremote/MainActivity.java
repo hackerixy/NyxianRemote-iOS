@@ -239,6 +239,7 @@ public final class MainActivity extends Activity {
     private EditText watchPartyPlayer2AccountInput, watchPartyPlayer2PinInput;
     private final Handler seatReadyHandler = new Handler(Looper.getMainLooper());
     private Runnable seatReadyPoll;
+    private int seatReadyPollGeneration = 0;
     private LinearLayout watchPartyGuestPadPanel;
     private TextureView streamSurface;
     private Surface activeStreamSurface;
@@ -2735,7 +2736,8 @@ public final class MainActivity extends Activity {
                 ? "Player 2 is connected to the PS5."
                 : "Player 2 is not ready. Add the second PSN account and complete the PS5 prompt.", 10, 0xFFFFC66D, false);
         player2SetupPanel.addView(watchPartyPlayer2Status, top(8));
-        player2SetupPanel.setVisibility(View.GONE);
+        player2SetupPanel.setVisibility(!WatchPartyCloudService.roomId(this).isEmpty()
+                && WatchPartyCloudService.isHost(this) ? View.VISIBLE : View.GONE);
         page.addView(player2SetupPanel, top(10));
 
         Button cloudSend = button("SEND CLOUD MESSAGE");
@@ -2801,6 +2803,7 @@ public final class MainActivity extends Activity {
             }
         });
         dialog.setOnDismissListener(d -> {
+            seatReadyPollGeneration++;
             if (seatReadyPoll != null) seatReadyHandler.removeCallbacks(seatReadyPoll);
             cloudHandler.removeCallbacks(cloudPoll[0]);
             WatchPartyRtcService activeRtc = watchPartyRtc;
@@ -3399,19 +3402,25 @@ public final class MainActivity extends Activity {
 
     private void monitorPlayer2SeatReady() {
         if (seatReadyPoll != null) seatReadyHandler.removeCallbacks(seatReadyPoll);
+        final int generation = ++seatReadyPollGeneration;
         seatReadyPoll = new Runnable() {
             @Override public void run() {
-                if (isFinishing() || isDestroyed()) return;
+                if (generation != seatReadyPollGeneration || isFinishing() || isDestroyed()) return;
                 worker.execute(() -> {
                     boolean ready = nativeIsPlayerSeatReady(1);
                     runOnUiThread(() -> {
+                        if (generation != seatReadyPollGeneration || isFinishing() || isDestroyed()) return;
                         player2SeatReady = ready;
                         String message = ready
                                 ? "Player 2 is connected to the PS5. Co-op control can now be approved."
                                 : "Waiting for Player 2 to finish joining on the PS5. Enter the 4-digit profile PIN below if prompted.";
-                        if (watchPartyPlayer2Status != null) watchPartyPlayer2Status.setText(message);
-                        if (!ready && !isFinishing() && !isDestroyed()
-                                && watchPartyPlayer2Status != null && watchPartyPlayer2Status.isShown())
+                        if (watchPartyPlayer2Status != null && watchPartyPlayer2Status.isShown())
+                            watchPartyPlayer2Status.setText(message);
+                        else if (playerStatus != null)
+                            playerStatus.setText(message);
+                        boolean visible = (watchPartyPlayer2Status != null && watchPartyPlayer2Status.isShown())
+                                || (playerStatus != null && playerStatus.isShown());
+                        if (!ready && visible && generation == seatReadyPollGeneration)
                             seatReadyHandler.postDelayed(this, 1000);
                     });
                 });
