@@ -143,7 +143,8 @@ public final class MainActivity extends Activity {
                             }
                         }
                         org.json.JSONObject newestIncoming = null;
-                        for (int i = previousIndex + 1; i < messages.length(); i++) {
+                        int firstNewIndex = previousIndex >= 0 ? previousIndex + 1 : messages.length() - 1;
+                        for (int i = firstNewIndex; i < messages.length(); i++) {
                             org.json.JSONObject item = messages.optJSONObject(i);
                             if (item == null) continue;
                             String username = item.optString("username", "Guest");
