@@ -1108,10 +1108,14 @@ public final class MainActivity extends Activity {
                 result = "ERROR_DISCOVERY: " + error.getClass().getSimpleName()
                         + (error.getMessage() == null ? "" : " — " + error.getMessage());
             }
-            String accountResult = null;
-            if (!result.startsWith("FOUND\n")) {
-                try { accountResult = nativeFindMyPs5(); }
-                catch (Throwable error) { accountResult = "PSN_LOOKUP_FAILED: " + error.getClass().getSimpleName(); }
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed())
+                    status.setText("Local search complete. Checking your PlayStation Network account and console ID…");
+            });
+            String accountResult;
+            try { accountResult = nativeFindMyPs5(); }
+            catch (Throwable error) {
+                accountResult = "PSN_LOOKUP_FAILED: " + error.getClass().getSimpleName();
             }
             final String localResult = result;
             final String psnResult = accountResult;
@@ -1123,7 +1127,17 @@ public final class MainActivity extends Activity {
                     String name = field(localResult, "NAME");
                     if (isValidIpv4(ip)) {
                         saveConsole(ip, name.isEmpty() ? "PlayStation 5" : name);
-                        status.setText("Found " + savedName + " at " + savedIp + ". Local discovery is complete; pairing is a separate step.");
+                        String consoleId = psnResult != null && psnResult.startsWith("FOUND_PSN\n")
+                                ? field(psnResult, "ID") : "";
+                        boolean selected = consoleId.matches("(?i)[0-9a-f]{32}")
+                                && nativeSelectPsnConsole(consoleId);
+                        if (selected) {
+                            getSharedPreferences("nyxian", MODE_PRIVATE).edit()
+                                    .putString("psn_console_id", consoleId).apply();
+                        }
+                        status.setText("Found " + savedName + " at " + savedIp
+                                + (selected ? ". PSN console ID selected for internet registration: " + consoleId
+                                            : ". Local discovery is complete; PSN internet ID was not available."));
                     } else status.setText("PS5 replied, but its network address was invalid. Try manual console entry.");
                 } else if (psnResult != null && psnResult.startsWith("FOUND_PSN\n")) {
                     String name = field(psnResult, "NAME");
