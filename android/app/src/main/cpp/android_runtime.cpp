@@ -1187,6 +1187,26 @@ Java_com_hackerixy_nyxianremote_MainActivity_nativeHasPairedConsole(
       ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeCancelSignInQr(
+    JNIEnv*, jobject) {
+  nyxian::android::initialize_runtime().cancel_sign_in();
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hackerixy_nyxianremote_MainActivity_nativeFindMyPs5(
+    JNIEnv* env, jobject) {
+  try {
+    const auto result = nyxian::android::initialize_runtime().find_my_ps5();
+    return env->NewStringUTF(result.c_str());
+  } catch (const std::exception& error) {
+    const std::string message = std::string("PSN console discovery failed: ") + error.what();
+    return env->NewStringUTF(message.c_str());
+  } catch (...) {
+    return env->NewStringUTF("PSN console discovery failed with an unknown error.");
+  }
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_hackerixy_nyxianremote_MainActivity_nativePairAtHome(
     JNIEnv* env, jobject, jstring host, jstring pin) {
