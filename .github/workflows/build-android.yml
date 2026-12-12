@@ -45,7 +45,7 @@ jobs:
         if: github.ref == 'refs/heads/app-source-import'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-apk-${{ github.run_number }}
-          name: NyxianRemote Android APK ${{ github.run_number }}
+          tag_name: android-apk-${{ github.run_id }}
+          name: NyxianRemote Android APK ${{ github.run_id }}
           prerelease: true
           files: android/app/build/outputs/apk/debug/app-debug.apk
