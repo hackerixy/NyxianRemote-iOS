@@ -3402,77 +3402,26 @@ public final class MainActivity extends Activity {
                 Toast.makeText(this, "PlayStation returned an invalid approval link.", Toast.LENGTH_LONG).show();
                 return;
             }
-            if (approvalBrowserDialog != null && approvalBrowserDialog.isShowing()) {
-                approvalBrowserDialog.dismiss();
+
+            // Sony's account flow may refuse or fail to render inside embedded
+            // Android WebViews. Use the system browser so its supported cookies,
+            // authentication redirects, and account security checks are available.
+            // The native QR sign-in poll continues while the browser is in front.
+            Intent browserIntent = new Intent(Intent.ACTION_VIEW, uri);
+            browserIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(browserIntent);
+            if (qrDetails != null) {
+                qrDetails.setText("PlayStation sign-in opened in your browser. Complete approval there, then return to Nyxian. Keep Nyxian running while approval finishes.");
             }
-
-            Dialog dialog = new Dialog(this);
-            approvalBrowserDialog = dialog;
-            LinearLayout page = column();
-            page.setBackgroundColor(BG);
-
-            LinearLayout header = new LinearLayout(this);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            header.setPadding(dp(16), dp(12), dp(12), dp(12));
-            TextView heading = text("PLAYSTATION SIGN-IN", 14, Color.WHITE, true);
-            heading.setLetterSpacing(0.08f);
-            header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
-            Button close = button("X");
-            close.setTextSize(17);
-            close.setMinWidth(dp(44));
-            close.setMinimumWidth(dp(44));
-            close.setMinHeight(dp(42));
-            close.setContentDescription("Close PlayStation browser");
-            close.setBackground(rounded(0x22FFFFFF, 0x33FFFFFF, 22));
-            header.addView(close);
-            page.addView(header);
-
-            WebView webView = new WebView(this);
-            approvalWebView = webView;
-            WebSettings settings = webView.getSettings();
-            settings.setJavaScriptEnabled(true);
-            settings.setDomStorageEnabled(true);
-            settings.setDatabaseEnabled(true);
-            settings.setLoadsImagesAutomatically(true);
-            settings.setJavaScriptCanOpenWindowsAutomatically(false);
-            settings.setSupportMultipleWindows(false);
-            settings.setAllowFileAccess(false);
-            settings.setAllowContentAccess(false);
-            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-            CookieManager cookies = CookieManager.getInstance();
-            cookies.setAcceptCookie(true);
-            cookies.setAcceptThirdPartyCookies(webView, true);
-            webView.setWebChromeClient(new WebChromeClient());
-            webView.setWebViewClient(new WebViewClient() {
-                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                    Uri target = request.getUrl();
-                    return !"https".equalsIgnoreCase(target.getScheme())
-                            || !isAllowedPlayStationHost(target.getHost());
-                }
-                @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                    Uri target = Uri.parse(url == null ? "" : url);
-                    return !"https".equalsIgnoreCase(target.getScheme())
-                            || !isAllowedPlayStationHost(target.getHost());
-                }
-            });
-            page.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1));
-
-            close.setOnClickListener(v -> dialog.dismiss());
-            dialog.setOnDismissListener(d -> {
-                if (approvalWebView == webView) approvalWebView = null;
-                try { webView.stopLoading(); webView.loadUrl("about:blank"); webView.destroy(); }
-                catch (Exception ignored) {}
-                if (approvalBrowserDialog == dialog) approvalBrowserDialog = null;
-            });
-            dialog.setContentView(page);
-            dialog.show();
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-                dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            }
-            webView.loadUrl(uri.toString());
+            status.setText("Waiting for PlayStation approval in your browser.");
         } catch (Exception error) {
-            Toast.makeText(this, "Could not open the PlayStation sign-in page inside Nyxian.", Toast.LENGTH_LONG).show();
+            String detail = error.getMessage();
+            if (detail == null || detail.trim().isEmpty()) detail = error.getClass().getSimpleName();
+            Toast.makeText(this, "Could not open the PlayStation approval link: " + detail,
+                    Toast.LENGTH_LONG).show();
+            if (qrDetails != null) {
+                qrDetails.setText("Could not open the PlayStation browser. Check that a browser is installed, then tap OPEN PLAYSTATION SIGN-IN again.");
+            }
         }
     }
 
@@ -3499,7 +3448,7 @@ public final class MainActivity extends Activity {
                     qrImage.setVisibility(View.VISIBLE);
                     qrOpenButton.setVisibility(View.VISIBLE);
                     qrOpenButton.setOnClickListener(v -> openPlayStationApproval(approvalUrl));
-                    qrDetails.setText("PlayStation sign-in opened inside Nyxian. Complete approval here, or close the browser with X to use the QR code on another device.\n\nApproval code: "
+                    qrDetails.setText("PlayStation sign-in will open in your browser. Complete approval there, then return to Nyxian.\n\nApproval code: "
                             + userCode + "\n\nWaiting for approval…");
                     openPlayStationApproval(approvalUrl);
                     status.setText("Waiting for PlayStation approval.");
