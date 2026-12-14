@@ -2,6 +2,7 @@ import SwiftUI
 import Foundation
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import SafariServices
 
 @_silgen_name("nyxian_pair_ps5")
 private func nyxian_pair_ps5(_ ip: UnsafePointer<CChar>, _ accountID: UnsafePointer<CChar>, _ pin: UnsafePointer<CChar>) -> UnsafePointer<CChar>
@@ -28,6 +29,8 @@ struct PairingView: View {
     @State private var isPsnPairing = false
     @State private var psnPairState = "idle"
     @State private var psnQRURL = ""
+    @State private var showApprovalBrowser = false
+    @State private var approvalBrowserURL: URL?
     @State private var psnUserCode = ""
     @State private var psnPairElapsed: TimeInterval = 0
     @State private var psnPairAttempt = 0
@@ -114,10 +117,15 @@ struct PairingView: View {
                                 Text("Scan with another device, or open the approval page below.")
                                     .font(.caption).foregroundStyle(.gray).frame(maxWidth: .infinity)
                                 if let approvalURL = URL(string: psnQRURL), ["https", "http"].contains(approvalURL.scheme?.lowercased() ?? "") {
-                                    Link("Open PlayStation approval", destination: approvalURL)
-                                        .font(.subheadline.bold())
-                                        .foregroundStyle(accent)
-                                        .frame(maxWidth: .infinity)
+                                    Button {
+                                        approvalBrowserURL = approvalURL
+                                        showApprovalBrowser = true
+                                    } label: {
+                                        Label("Open PlayStation approval", systemImage: "safari")
+                                            .font(.subheadline.bold())
+                                            .foregroundStyle(accent)
+                                            .frame(maxWidth: .infinity)
+                                    }
                                 } else {
                                     Text("PlayStation returned an invalid approval URL.").font(.caption).foregroundStyle(.red)
                                 }
@@ -249,6 +257,11 @@ struct PairingView: View {
             }
             .toolbarBackground(background, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            .sheet(isPresented: $showApprovalBrowser) {
+                if let url = approvalBrowserURL {
+                    PlayStationApprovalSheet(url: url)
+                }
+            }
         }
         .preferredColorScheme(.dark)
     }
@@ -388,4 +401,45 @@ struct PairingView: View {
             }
         }
     }
+}
+
+
+private struct PlayStationApprovalSheet: View {
+    @Environment(\\.dismiss) private var dismiss
+    let url: URL
+
+    var body: some View {
+        SafariApprovalController(url: url)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack {
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(.white.opacity(0.16), in: Circle())
+                    }
+                    .accessibilityLabel("Close PlayStation approval")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(Color.black)
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .preferredColorScheme(.dark)
+    }
+}
+
+private struct SafariApprovalController: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        let controller = SFSafariViewController(url: url)
+        controller.dismissButtonStyle = .close
+        controller.preferredControlTintColor = .systemBlue
+        return controller
+    }
+
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) { }
 }
