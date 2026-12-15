@@ -405,7 +405,7 @@ struct PairingView: View {
 
 
 private struct PlayStationApprovalSheet: View {
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     let url: URL
 
     var body: some View {
